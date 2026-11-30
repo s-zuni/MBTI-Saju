@@ -1,0 +1,20 @@
+{
+  "id": "byeonghwa_introvert",
+  "title": "의외로 내향적인 일간?",
+  "voice": "ko-KR-SunHiNeural",
+  "rate": "+12%",
+  "scenes": [
+    {"id": "hook",     "bg": "cafe",    "keyword": "",            "text": "모임에서 제일 시끄러운 그 친구, 사실 제일 내향적일 수도 있어요."},
+    {"id": "reveal",   "bg": "sky",     "keyword": "병화 일간",    "text": "바로 병화 일간 이야기예요."},
+    {"id": "sun",      "bg": "sky",     "keyword": "태양",         "text": "병화는 사주에서 하늘의 태양이에요. 어딜 가든 분위기를 환하게 밝히죠."},
+    {"id": "insider",  "bg": "cafe",    "keyword": "인싸?",        "text": "처음 만난 자리에서도 먼저 말 걸고, 리액션도 제일 커요."},
+    {"id": "cut",      "bg": "street",  "keyword": "연락 두절",    "text": "그런데 모임이 끝나면, 연락이 뚝 끊겨요."},
+    {"id": "drained",  "bg": "room",    "keyword": "방전",         "text": "집에 오자마자 불 끄고, 혼자 누워 있거든요."},
+    {"id": "why",      "bg": "space",   "keyword": "에너지 소모",  "text": "태양은 모두를 비추느라, 에너지를 쉬지 않고 내보내요."},
+    {"id": "night",    "bg": "night",   "keyword": "충전 중",      "text": "그래서 해가 지는 시간, 혼자만의 밤이 꼭 필요한 사람이에요."},
+    {"id": "tip",      "bg": "phone",   "keyword": "서운 금지",    "text": "병화 친구 답장이 늦어도, 서운해하지 마세요."},
+    {"id": "sunrise",  "bg": "sunrise", "keyword": "다시 뜬다",    "text": "내일 아침이면, 다시 환하게 떠오를 테니까요."},
+    {"id": "share",    "bg": "sky",     "keyword": "공유",         "text": "주변에 이런 병화 있다면, 이 영상 보내주세요."},
+    {"id": "cta",      "bg": "cta",     "keyword": "내 일간은?",   "text": "내 일간이 궁금하다면, 프로필 링크에서 무료로 확인해 보세요."}
+  ]
+}

@@ -111,11 +111,22 @@ def _publish_gate() -> bool:
 
 def main():
     parser = argparse.ArgumentParser(description="MBTI×사주 릴스&숏츠 자동화 러너 (GitHub Actions / Cron용)")
-    parser.add_argument("--topic", type=str, default="", help="특정 주제 (미지정 시 자동 바이럴 기획)")
+    parser.add_argument("--topic", type=str, default="", help="특정 주제 (미지정 시 구글 시트 대기 주제 -> 자동 기획)")
     parser.add_argument("--series", type=str, default="", help="시리즈 (미지정 시 자동 기획)")
     parser.add_argument("--mbti", type=str, default="", help="MBTI (미지정 시 자동 기획)")
     parser.add_argument("--youtube-schedule-kst", type=str, default="18:30", help="YouTube Shorts KST 예약 공개 시각")
     parser.add_argument("--no-publish", action="store_true", help="게시 건너뛰기 (테스트용)")
+    parser.add_argument(
+        "--engine",
+        type=str,
+        default=os.getenv("REEL_ENGINE", "voxel_3d"),
+        choices=["voxel_3d", "legacy"],
+        help="숏폼 제작 엔진 (기본: voxel_3d 자체 3D 복셀 / legacy: 기존 AI·Flow 파이프라인)",
+    )
+    parser.add_argument("--episode", type=str, default=os.getenv("INPUT_EPISODE", ""), help="구글 시트 특정 EP 번호 지정 (예: EP12)")
+    parser.add_argument("--sheet-id", type=str, default="", help="구글 시트 ID 덮어쓰기")
+    parser.add_argument("--sheet-tab", type=str, default="", help="구글 시트 탭명 덮어쓰기")
+    parser.add_argument("--skip-render-test", action="store_true", help="렌더 전 드라이체크 플래그")
     args = parser.parse_args()
 
     # GitHub Actions 스케줄 큐 지연(새벽 지연 실행) 감지 및 방어
@@ -123,7 +134,7 @@ def main():
     # (수동 실행이나 cron-job.org 등의 workflow_dispatch는 언제든 정상 실행)
     # 새 방식: 일찍 시작해 영상을 만들고, 게시 직전에 목표 시각(18:30 KST)까지 대기. 허용 구간 밖이면 시작 단계에서 즉시 종료.
     publish_gate = None
-    if os.getenv("GITHUB_EVENT_NAME", "").lower() == "schedule":
+    if os.getenv("GITHUB_EVENT_NAME", "").lower() == "schedule" and not args.no_publish:
         state, secs = _publish_window()
         if state == "skip":
             _notify_skip()
@@ -132,7 +143,7 @@ def main():
         publish_gate = _publish_gate
 
     print("=" * 65)
-    print("🚀 [CRON/ACTIONS] MBTI×사주 릴스 자동화 파이프라인 가동")
+    print(f"🚀 [CRON/ACTIONS] MBTI×사주 릴스 자동화 파이프라인 가동 (엔진: {args.engine})")
     print("=" * 65)
 
     topic = args.topic
@@ -141,58 +152,103 @@ def main():
     element = "목(木)"
     trend_hint = ""
     title = topic or "자동 기획 릴스"
+    sheet_row = None
 
-    # 1. 주제가 지정되지 않은 경우, 100만 바이럴 기획기(A/B안)에서 자동 선정
+    # 1. 주제가 지정되지 않은 경우: voxel_3d는 구글 시트('MBTIJU CONTENT') 대기 행 우선 조회 -> 없으면 topic_planner 폴백
     if not topic:
-        try:
-            print("[1/3] 🧠 오늘의 바이럴 토픽 자동 기획 중...")
-            from pipeline.topic_planner import get_planned_reels_proposals
-            proposals = get_planned_reels_proposals()
-            chosen_key = random.choice(["option_a", "option_b"])
-            plan = proposals.get(chosen_key) or proposals.get("option_a")
-            title = plan.get("title", "릴스 영상")
-            series = plan.get("series", "MBTI")
-            mbti = plan.get("mbti", "") or "ENFP"
-            element = plan.get("element", "") or "목(木)"
-            topic = plan.get("topic", "")
-            trend_hint = plan.get("trend_hint", "")
-            print(f"  ✅ 기획 완료: [{series}] {title} ({topic[:40]}...)")
-        except Exception as e:
-            print(f"  ⚠️ 자동 기획 실패({e}), 기본 MBTI 주제로 대체")
-            title = "98년생 임수 INFP 결혼운"
-            topic = "98년생 임수 INFP, 올해 결혼운 언제 터질까?"
-            series = "MBTI"
-            mbti = "INFP"
+        if args.engine == "voxel_3d":
+            try:
+                print("[1/3] 📋 구글 시트(MBTIJU CONTENT / 1개월_플랜)에서 대기 주제 조회 중...")
+                from pipeline.reels_sheet import pick_next_reel_row
 
-    # 2. 텔레그램 시작 알림 발송
-    tg_notify(
-        f"🎬 <b>[GitHub Actions] '{html.escape(title)}' 자동 제작 시작!</b>\n\n"
-        f"• <b>시리즈:</b> {series} ({mbti or element})\n"
-        f"• <b>주제:</b> {html.escape(topic[:80])}\n"
-        f"• <b>프로세스:</b> 대본 ➔ TTS ➔ 9:16 비주얼 ➔ 영상 합성 ➔ Instagram & YouTube 게시\n\n"
-        f"⏳ 약 2~3분 소요됩니다."
+                sheet_row = pick_next_reel_row(
+                    sheet_id=args.sheet_id or None,
+                    tab_name=args.sheet_tab or None,
+                    episode_id=args.episode or None,
+                )
+                if sheet_row is not None:
+                    title = sheet_row.hook_title or " / ".join(sheet_row.thumb_lines)
+                    series = sheet_row.category or "MBTI × 사주"
+                    topic = title
+                    print(f"  ✅ 시트 로드 완료: [{sheet_row.episode_id} · {sheet_row.scheduled_date}] {title}")
+                else:
+                    print("  ℹ️ 시트에 남은 대기 행이 없어 자동 바이럴 기획기로 전환합니다.")
+            except Exception as e:
+                print(f"  ⚠️ 구글 시트 조회 실패({e}), 자동 바이럴 기획기로 전환")
+
+        if not topic:
+            try:
+                print("[1/3] 🧠 오늘의 바이럴 토픽 자동 기획 중...")
+                from pipeline.topic_planner import get_planned_reels_proposals
+
+                proposals = get_planned_reels_proposals()
+                chosen_key = random.choice(["option_a", "option_b"])
+                plan = proposals.get(chosen_key) or proposals.get("option_a")
+                title = plan.get("title", "릴스 영상")
+                series = plan.get("series", "MBTI")
+                mbti = plan.get("mbti", "") or "ENFP"
+                element = plan.get("element", "") or "목(木)"
+                topic = plan.get("topic", "")
+                trend_hint = plan.get("trend_hint", "")
+                print(f"  ✅ 기획 완료: [{series}] {title} ({topic[:40]}...)")
+            except Exception as e:
+                print(f"  ⚠️ 자동 기획 실패({e}), 기본 주제로 대체")
+                title = "성격은 그대로인데 왜 매년 운이 다를까?"
+                topic = "성격은 그대로인데 왜 매년 운이 다를까?"
+                series = "MBTI"
+                mbti = "INFP"
+
+    source_badge = (
+        f"[3D 복셀 · 시트 {sheet_row.episode_id}]"
+        if args.engine == "voxel_3d" and sheet_row is not None
+        else ("[3D 복셀]" if args.engine == "voxel_3d" else "[Legacy]")
     )
 
-    # 3. 원스톱 파이프라인 실행
-    from main import run_pipeline
+    # 2. 텔레그램 시작 알림 발송 (테스트 --no-publish 시에는 알림 생략 가능하지만 기존 동작 유지)
+    if not args.no_publish:
+        tg_notify(
+            f"🎬 <b>[GitHub Actions {source_badge}] '{html.escape(title)}' 자동 제작 시작!</b>\n\n"
+            f"• <b>시리즈:</b> {html.escape(series)}\n"
+            f"• <b>주제:</b> {html.escape(topic[:80])}\n"
+            f"• <b>프로세스:</b> 대본 ➔ TTS/싱크 ➔ 3D 복셀 렌더링(영상+커버) ➔ Instagram & YouTube 게시\n\n"
+            f"⏳ 약 3~6분 소요됩니다."
+        )
 
     publish = not args.no_publish
     try:
         t0 = time.time()
-        res = run_pipeline(
-            series=series,
-            mbti=mbti,
-            element=element,
-            topic=topic,
-            trend_hint=trend_hint,
-            mock_script=False,
-            mock_images=False,
-            upload_gdrive=True,
-            publish_insta=publish,
-            publish_youtube=publish,
-            youtube_schedule_kst=args.youtube_schedule_kst,
-            publish_gate=publish_gate,
-        )
+        if args.engine == "voxel_3d":
+            from pipeline.voxel_3d_runner import run_voxel_3d_pipeline
+
+            res = run_voxel_3d_pipeline(
+                sheet_row=sheet_row,
+                topic=topic,
+                series=series,
+                mbti=mbti,
+                title_override=title if sheet_row is None else "",
+                upload_gdrive=publish,
+                publish_insta=publish,
+                publish_youtube=publish,
+                youtube_schedule_kst=args.youtube_schedule_kst,
+                publish_gate=publish_gate,
+            )
+        else:
+            from main import run_pipeline
+
+            res = run_pipeline(
+                series=series,
+                mbti=mbti,
+                element=element,
+                topic=topic,
+                trend_hint=trend_hint,
+                mock_script=False,
+                mock_images=False,
+                upload_gdrive=True,
+                publish_insta=publish,
+                publish_youtube=publish,
+                youtube_schedule_kst=args.youtube_schedule_kst,
+                publish_gate=publish_gate,
+            )
         elapsed = time.time() - t0
 
         insta = res.get("instagram", {})
@@ -204,7 +260,7 @@ def main():
         drive_link = drive.get("folder_link", "")
 
         msg_lines = [
-            f"🎉 <b>[GitHub Actions] '{html.escape(title)}' 자동 게시 완료!</b> (총 {elapsed:.1f}초)\n"
+            f"🎉 <b>[GitHub Actions {source_badge}] '{html.escape(title)}' 자동 게시 완료!</b> (총 {elapsed:.1f}초)\n"
         ]
 
         if insta_link:
@@ -229,15 +285,17 @@ def main():
         if drive_link:
             msg_lines.append(f"☁️ <b>Google Drive:</b> <a href=\"{drive_link}\">원본 폴더 열기</a>")
 
-        tg_notify("\n".join(msg_lines))
+        if not args.no_publish:
+            tg_notify("\n".join(msg_lines))
         print("\n" + "=" * 65)
         print("🎉 [CRON/ACTIONS] 성공적으로 완료되었습니다!")
         print("=" * 65)
 
     except Exception as e:
-        err_msg = f"❌ <b>[GitHub Actions] '{html.escape(title)}' 제작 실패:</b>\n<code>{html.escape(str(e)[:300])}</code>"
+        err_msg = f"❌ <b>[GitHub Actions {source_badge}] '{html.escape(title)}' 제작 실패:</b>\n<code>{html.escape(str(e)[:300])}</code>"
         print(f"\n[ERROR] 파이프라인 실패: {e}")
-        tg_notify(err_msg)
+        if not args.no_publish:
+            tg_notify(err_msg)
         sys.exit(1)
 
 

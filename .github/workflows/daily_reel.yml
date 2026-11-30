@@ -2,21 +2,28 @@ name: Daily MBTI x Saju Reel & Shorts Automation
 
 on:
   schedule:
-    # 매일 18:25 KST (09:25 UTC). 정각(00/30분) 대기열 병목 회피
-    # cron-job.org 웹훅 설정 시 workflow_dispatch로 오차 0초 즉시 실행 가능
-    - cron: '25 9 * * *'
+    # 매일 18:20 KST (09:20 UTC). 3D 복셀 렌더링(약 3~6분) 후 18:30 KST 게시 목표
+    - cron: '20 9 * * *'
   workflow_dispatch:
     inputs:
       topic:
-        description: '특정 주제 지정 (비워두면 자동 바이럴 기획)'
+        description: '특정 주제 직접 입력 (비워두면 구글 시트 MBTIJU CONTENT 대기 행 자동 사용)'
         required: false
         default: ''
+      episode:
+        description: '구글 시트 특정 EP 번호 지정 (예: EP12, 비워두면 오늘 날짜 대기 행 자동 선택)'
+        required: false
+        default: ''
+      engine:
+        description: '숏폼 제작 엔진 (voxel_3d: 자체 밝은 3D 복셀 기본 / legacy: 기존 AI·Flow 파이프라인)'
+        required: false
+        default: 'voxel_3d'
       youtube_schedule:
         description: 'YouTube Shorts KST 예약 공개 시각 (기본 18:30, none 입력 시 즉시 공개)'
         required: false
         default: '18:30'
       visual_theme:
-        description: '비주얼 컨셉 (human: 사람 인물 공감 기본, auto: 8:2 자동 비율, animal: 고정 동물 캐릭터)'
+        description: '[legacy 전용] 비주얼 컨셉 (human / auto / animal)'
         required: false
         default: 'human'
 
@@ -40,12 +47,22 @@ jobs:
           cache: 'pip'
           cache-dependency-path: marketing_automation/requirements.txt
 
-      - name: Install FFmpeg & Korean Fonts
+      - name: Set up Node.js 20 (for Remotion Three.js 3D Voxel)
+        if: ${{ (github.event.inputs.engine || 'voxel_3d') != 'legacy' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: marketing_automation/motion_reels/package-lock.json
+
+      - name: Install FFmpeg, Korean Fonts & Remotion WebGL System Libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-nanum fonts-noto-cjk
+          sudo apt-get install -y ffmpeg fonts-nanum fonts-noto-cjk libgbm1 libnss3 libatk-bridge2.0-0 libxcomposite1 libxdamage1 libxrandr2 libxkbcommon0 libpango-1.0-0 libcairo2
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
           mkdir -p ~/.fonts
           cp assets/fonts/* ~/.fonts/ 2>/dev/null || true
+          cp motion_reels/public/fonts/* ~/.fonts/ 2>/dev/null || true
           fc-cache -f -v
 
       - name: Install Python Dependencies
@@ -53,7 +70,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Install Playwright Chromium for Google Flow (when FLOW_STORAGE_STATE_B64 is set)
+      - name: Install Motion Reels (Remotion + Three.js) Dependencies & Browser
+        if: ${{ (github.event.inputs.engine || 'voxel_3d') != 'legacy' }}
+        working-directory: marketing_automation/motion_reels
+        run: |
+          npm ci
+          npx remotion browser ensure
+
+      - name: Install Playwright Chromium for Google Flow (legacy only)
+        if: ${{ (github.event.inputs.engine || 'voxel_3d') == 'legacy' }}
         env:
           HAS_FLOW_STATE: ${{ secrets.FLOW_STORAGE_STATE_B64 != '' }}
         run: |
@@ -69,6 +94,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_CLOUD_PROJECT: ${{ secrets.GOOGLE_CLOUD_PROJECT }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_OAUTH_TOKEN_JSON: ${{ secrets.GOOGLE_OAUTH_TOKEN_JSON }}
           GCP_LOCATION: ${{ secrets.GCP_LOCATION || 'us-central1' }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
@@ -84,30 +110,34 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           FLOW_STORAGE_STATE_B64: ${{ secrets.FLOW_STORAGE_STATE_B64 }}
-          USE_GOOGLE_FLOW: ${{ secrets.FLOW_STORAGE_STATE_B64 != '' && 'true' || 'false' }}
+          REEL_ENGINE: ${{ github.event.inputs.engine || 'voxel_3d' }}
+          REMOTION_GL: 'swiftshader'
+          REMOTION_CONCURRENCY: '2'
+          REELS_SHEET_ID: ${{ vars.REELS_SHEET_ID || '1Oxl_qntSqFZoDhZ3eZaoPkdKPYnrealEFYedm99mPsU' }}
+          REELS_SHEET_TAB: ${{ vars.REELS_SHEET_TAB || '1개월_플랜' }}
+          USE_GOOGLE_FLOW: ${{ (github.event.inputs.engine || 'voxel_3d') == 'legacy' && secrets.FLOW_STORAGE_STATE_B64 != '' && 'true' || 'false' }}
           FLOW_HEADLESS: 'true'
           FLOW_MODEL: 'Gemini Omni'
           IMAGE_ENGINE: flux
-          # Flow/스톡/FLUX가 CI에서 실패할 때 단색 플레이스홀더 대신 Gemini 2.5 Flash Image / Vertex 폴백 허용 (Veo API는 USE_VEO_API 미설정으로 계속 차단)
           ALLOW_GEMINI_MEDIA_API: 'true'
           REUSE_FLOW_FOR_CTA: 'true'
           DISABLE_TTS: 'true'
           VISUAL_THEME: ${{ github.event.inputs.visual_theme || 'human' }}
-          # 단색 플레이스홀더(빈 화면) 씬이 섞인 영상은 절대 자동 게시하지 않음 (차단 후 텔레그램 알림)
           ALLOW_PLACEHOLDER_PUBLISH: 'false'
-          # 훅(제목/훅/씬1 음성)에서 출생연도·띠, MBTI 4글자 호명 금지 (ig-audit: 정체성 호명 훅은 조회가 낮았음)
           HOOK_BAN_BIRTHYEAR: 'true'
           HOOK_BAN_MBTI: 'true'
-          # 입력값은 env로 전달 (셸 인젝션/따옴표 문제 방지)
           INPUT_TOPIC: ${{ github.event.inputs.topic }}
+          INPUT_EPISODE: ${{ github.event.inputs.episode }}
           INPUT_YT_SCHEDULE: ${{ github.event.inputs.youtube_schedule }}
         run: |
-          ARGS=()
+          ARGS=(--engine "$REEL_ENGINE")
           if [ -n "$INPUT_TOPIC" ]; then
             ARGS+=(--topic "$INPUT_TOPIC")
+          fi
+          if [ -n "$INPUT_EPISODE" ]; then
+            ARGS+=(--episode "$INPUT_EPISODE")
           fi
           if [ -n "$INPUT_YT_SCHEDULE" ]; then
             ARGS+=(--youtube-schedule-kst "$INPUT_YT_SCHEDULE")
           fi
           python -m pipeline.auto_runner "${ARGS[@]}"
-

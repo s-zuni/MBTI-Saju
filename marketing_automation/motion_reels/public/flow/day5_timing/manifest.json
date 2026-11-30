@@ -1,0 +1,42 @@
+{
+  "reel_id": "day5_timing",
+  "clips": [
+    {
+      "id": "01",
+      "name": "rain_freeze_hook",
+      "status": "failed",
+      "elapsed_s": 26.9
+    },
+    {
+      "id": "02",
+      "name": "hourglass_secret",
+      "status": "failed",
+      "elapsed_s": 26.7
+    },
+    {
+      "id": "03",
+      "name": "four_seasons_mbti_saju",
+      "status": "failed",
+      "elapsed_s": 27.0
+    },
+    {
+      "id": "04",
+      "name": "winter_wait",
+      "status": "failed",
+      "elapsed_s": 27.6
+    },
+    {
+      "id": "05",
+      "name": "spring_bloom_move",
+      "status": "failed",
+      "elapsed_s": 26.8
+    },
+    {
+      "id": "06",
+      "name": "share_friends_sky",
+      "status": "failed",
+      "elapsed_s": 26.8
+    }
+  ],
+  "project_url": "https://flow.google.com/project/caac3ddb-e336-4ea4-9423-9a55c5f2f510"
+}
