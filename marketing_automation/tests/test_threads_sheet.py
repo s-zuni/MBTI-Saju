@@ -166,7 +166,10 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         bp = tsr.build_30day_blueprint(start_day=31, start_date=datetime.date(2026, 12, 23), days=30)
         self.assertEqual(len(bp), 90)
         self.assertEqual(Counter(x.category for x in bp), Counter({"사주": 54, "MBTI": 18, "운세": 18}))
-        self.assertEqual(Counter(x.cta_mode for x in bp), Counter({"direct": 30, "indirect": 48, "none": 12}))
+        # 링크 또는 사진 포함 글 = 27/90 (30.0% 이하 엄수)
+        link_or_img = sum(1 for x in bp if x.cta_mode == "direct" or x.attach_image)
+        self.assertLessEqual(link_or_img, 27)
+        self.assertEqual(link_or_img, 27)
         self.assertEqual(sum(1 for x in bp if x.is_mate), 6)
 
     def test_free_focus_cta_has_no_price_and_proper_image_target(self):
@@ -237,12 +240,16 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         self.assertEqual(len(rows_values), 90)
         self.assertEqual((s_day, e_day), (2, 31))
         self.assertTrue(all(len(r) == 15 for r in rows_values))
-        # 가격 언급 0건
+        # 가격 언급 및 AI 분석 0건
         self.assertFalse(any(re.search(r"\d[\d,]*\s*원", r[9]) for r in rows_values))
-        # 본문 이미지 6편(말랑 사주 메이트), CTA 이미지 72편, 이미지 없음 12편
+        self.assertFalse(any("AI 분석" in r[9] for r in rows_values))
+        # 링크 또는 사진 포함 글 <= 30% (27/90 = 30.0%)
+        link_or_img = sum(1 for r in rows_values if ("http" in r[9]) or bool(r[13]))
+        self.assertLessEqual(link_or_img, 27)
+        self.assertEqual(link_or_img, 27)
         self.assertEqual(sum(1 for r in rows_values if r[14] == "본문"), 6)
-        self.assertEqual(sum(1 for r in rows_values if r[14] == "CTA"), 72)
-        self.assertEqual(sum(1 for r in rows_values if r[14] == ""), 12)
+        self.assertEqual(sum(1 for r in rows_values if r[14] == "CTA"), 21)
+        self.assertEqual(sum(1 for r in rows_values if r[14] == ""), 63)
         reparsed = ts.parse_scheduled_posts([SAMPLE_VALUES[0]] + rows_values)
         self.assertEqual(len(reparsed), 90)
 

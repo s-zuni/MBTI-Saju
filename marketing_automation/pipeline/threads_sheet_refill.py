@@ -206,6 +206,7 @@ class SlotBlueprint:
     format_hint: str
     cta_mode: str  # "direct" | "indirect" | "none"
     is_mate: bool = False
+    attach_image: bool = False
 
 
 class GeneratedSlotItem(BaseModel):
@@ -264,13 +265,85 @@ def compute_next_plan_anchor(
     return next_day, start_date
 
 
+MAX_LINK_OR_IMAGE_RATIO = 0.30
+
+
+def _apply_media_link_cap(plan: List[SlotBlueprint], max_ratio: float = MAX_LINK_OR_IMAGE_RATIO) -> List[SlotBlueprint]:
+    """
+    노출 최적화 정책: 전체 글 중 링크 또는 사진이 포함된 글을 max_ratio(기본 30%) 이하로 제한합니다.
+    - 1순위: 말랑 사주 메이트(is_mate=True) 행은 본문 사진(attach_image=True) 유지
+    - 2순위: 남은 예산만큼 evening direct 행을 균등 간격으로 선택해 링크+CTA 사진 유지
+    - 그 외 행: 링크 0개 · 사진 0장 순수 텍스트 (간접 유도는 약 20%만 텍스트 1줄 유지, 나머지는 '없음')
+    """
+    total = len(plan)
+    if total == 0:
+        return plan
+    budget = int(total * max_ratio)
+
+    mate_indices = [i for i, bp in enumerate(plan) if bp.is_mate]
+    if len(mate_indices) > budget:
+        mate_indices = mate_indices[:budget]
+    selected_mate = set(mate_indices)
+
+    rem_budget = max(0, budget - len(selected_mate))
+    direct_candidates = [i for i, bp in enumerate(plan) if bp.cta_mode == "direct" and i not in selected_mate]
+    selected_direct: set = set()
+    if rem_budget > 0 and direct_candidates:
+        if len(direct_candidates) <= rem_budget:
+            selected_direct = set(direct_candidates)
+        else:
+            step = len(direct_candidates) / rem_budget
+            for k in range(rem_budget):
+                selected_direct.add(direct_candidates[min(int(k * step), len(direct_candidates) - 1)])
+
+    # 텍스트 전용 간접 유도는 최대 20% 선으로 제한하고 나머지는 완전 단독 텍스트('none')로 비움
+    indirect_candidates = [
+        i for i, bp in enumerate(plan)
+        if bp.cta_mode == "indirect" and i not in selected_mate and i not in selected_direct
+    ]
+    text_indirect_budget = max(0, int(total * 0.20))
+    selected_text_indirect: set = set()
+    if text_indirect_budget > 0 and indirect_candidates:
+        step = max(1.0, len(indirect_candidates) / text_indirect_budget)
+        for k in range(min(text_indirect_budget, len(indirect_candidates))):
+            selected_text_indirect.add(indirect_candidates[min(int(k * step), len(indirect_candidates) - 1)])
+
+    capped: List[SlotBlueprint] = []
+    for i, bp in enumerate(plan):
+        if i in selected_mate:
+            capped.append(SlotBlueprint(
+                day_num=bp.day_num, scheduled_date=bp.scheduled_date, slot=bp.slot,
+                category=bp.category, topic_tag=bp.topic_tag, format_hint=bp.format_hint,
+                cta_mode=bp.cta_mode, is_mate=True, attach_image=True,
+            ))
+        elif i in selected_direct:
+            capped.append(SlotBlueprint(
+                day_num=bp.day_num, scheduled_date=bp.scheduled_date, slot=bp.slot,
+                category=bp.category, topic_tag=bp.topic_tag, format_hint=bp.format_hint,
+                cta_mode="direct", is_mate=False, attach_image=True,
+            ))
+        elif i in selected_text_indirect:
+            capped.append(SlotBlueprint(
+                day_num=bp.day_num, scheduled_date=bp.scheduled_date, slot=bp.slot,
+                category=bp.category, topic_tag=bp.topic_tag, format_hint=bp.format_hint,
+                cta_mode="indirect", is_mate=False, attach_image=False,
+            ))
+        else:
+            capped.append(SlotBlueprint(
+                day_num=bp.day_num, scheduled_date=bp.scheduled_date, slot=bp.slot,
+                category=bp.category, topic_tag=bp.topic_tag, format_hint=bp.format_hint,
+                cta_mode="none", is_mate=False, attach_image=False,
+            ))
+    return capped
+
+
 def build_30day_blueprint(
     start_day: int,
     start_date: datetime.date,
     days: int = DEFAULT_REFILL_DAYS,
     theme: Optional[str] = None,
 ) -> List[SlotBlueprint]:
-    """지정한 일수(기본 30일 = 90행)의 슬롯·카테고리·CTA 모드 청사진을 생성합니다."""
+    """지정한 일수(기본 30일 = 90행)의 슬롯·카테고리·CTA 모드 청사진을 생성합니다 (링크·사진 ≤ 30% 강제)."""
     active = _active_theme(theme)
     plan: List[SlotBlueprint] = []
     for d_idx in range(days):
@@ -289,9 +362,10 @@ def build_30day_blueprint(
                     format_hint=fmt_hint,
                     cta_mode=cta_mode,
                     is_mate=is_mate,
+                    attach_image=False,
                 )
             )
-    return plan
+    return _apply_media_link_cap(plan)
 
 
 def pick_service_images_for_row(
@@ -300,13 +374,17 @@ def pick_service_images_for_row(
     is_mate: bool = False,
     day_num: int = 1,
     slot: str = "morning",
+    attach_image: bool = True,
 ) -> Tuple[str, str]:
     """
     글 유형에 맞춰 (image_urls_str, image_target_label)을 반환합니다.
+    - attach_image=False: ('', '') (링크·사진 30% 상한 정책)
     - 말랑 사주 메이트 글: 본문('본문')에 캐릭터 이미지 2~3장 캐러셀 첨부
     - 그 외 CTA 답글이 있는 행: CTA 답글('CTA')에 실제 서비스 이미지 1장 첨부
     - CTA 답글이 없는 순수 글('없음'): ('', '')
     """
+    if not attach_image:
+        return "", ""
     if is_mate:
         img_set = SAJU_MATE_IMAGE_SETS[day_num % len(SAJU_MATE_IMAGE_SETS)]
         return ", ".join(img_set), "본문"
@@ -475,8 +553,9 @@ def _generate_batch_with_llm(
 
     system_prompt = (
         f"{STYLE_GUIDE}\n\n"
-        "[배치 생성 추가 규칙]\n"
-        "- 본문(main_post)과 답글(reply1, reply2)에 서비스 홍보, URL, 가격(원), '프로필 링크' 언급 절대 금지 (CTA는 시스템이 별도 컬럼에 자동 매핑함).\n"
+        "[배치 생성 추가 규칙 — 51만뷰 바이럴 검증 공식]\n"
+        "- 본문 첫 줄 <제목>에 어려운 사주/자미두수 전문용어(임수, 갑목, 정화, 기토, 경금, 계수, 재백궁, 천이궁, 복덕궁, 공망, 관인상생, 식신생재, 무관, 양인살 등)를 넣지 마라. 일반인 누구나 0.1초 만에 멈추는 일상·연애·카톡·직장 상황 훅으로 제목을 뽑고, 사주/자미두수 원인은 본문 중반부에 반전 해부로 넣어라.\n"
+        "- 본문(main_post)과 답글(reply1, reply2)에 서비스 홍보, URL, 가격(원), '프로필 링크', 'AI 분석' 언급 절대 금지 (CTA는 시스템이 별도 컬럼에 자동 매핑함).\n"
         "- 모든 글은 서로 주제·일간·신살·MBTI 조합·질문 결이 겹치지 않게 다양하게 작성할 것.\n"
         "- 타로 3택 슬롯이 아닌 일반 슬롯은 reply1과 reply2를 반드시 빈 문자열('')로 둘 것."
     )
@@ -626,6 +705,7 @@ def generate_30day_sheet_rows(
                 is_mate=bp.is_mate,
                 day_num=bp.day_num,
                 slot=bp.slot,
+                attach_image=bp.attach_image,
             )
 
             for check_txt in (main_clean, r1_clean, r2_clean, cta_clean):
