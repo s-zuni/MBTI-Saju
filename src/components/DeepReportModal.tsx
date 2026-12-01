@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { Loader2, Info, Clock } from 'lucide-react';
+import { Loader2, Info, Clock, Sparkles, CheckCircle2 } from 'lucide-react';
 import { requestPayment } from '../payment';
 import { readGuestProfile } from '../hooks/useGuestProfile';
+import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
+import { usePromoPass, savePendingDeepPromo, formatRemainingPassTime } from '../utils/promoPass';
 import {
   DEEP_REPORT_ORIGINAL_PRICE,
   DEEP_REPORT_SALE_PRICE,
@@ -56,7 +58,12 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
       relationshipCustom: '',
     }
   });
-  const amount = DEEP_REPORT_SALE_PRICE;
+  const { pass, verified, canUseDeepReport, applyManualCode } = usePromoPass();
+  const isHalfOffApplied = Boolean(verified && canUseDeepReport && pass?.code);
+  const amount = isHalfOffApplied ? YEAR_END_EVENT.deepReportEventPrice : DEEP_REPORT_SALE_PRICE;
+  const [promoInput, setPromoInput] = useState('');
+  const [promoStatusMsg, setPromoStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [promoApplying, setPromoApplying] = useState(false);
   const [availability, setAvailability] = useState<Record<string, boolean>>({});
 
   // 다음 4일 계산 (오늘 포함)
@@ -141,6 +148,28 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
     }
   };
 
+  const handleApplyPromoCode = async () => {
+    const trimmed = promoInput.trim();
+    if (!trimmed) {
+      setPromoStatusMsg({ type: 'err', text: '할인코드를 입력해 주세요.' });
+      return;
+    }
+    setPromoApplying(true);
+    setPromoStatusMsg(null);
+    const res = await applyManualCode(trimmed);
+    setPromoApplying(false);
+    if (res.valid && res.pass && !res.pass.deepReportUsed) {
+      setPromoStatusMsg({
+        type: 'ok',
+        text: `50% 반값 할인코드(${res.pass.code})가 적용되었습니다! (${formatWon(YEAR_END_EVENT.deepReportEventPrice)})`,
+      });
+    } else if (res.valid && res.pass?.deepReportUsed) {
+      setPromoStatusMsg({ type: 'err', text: '이미 3년 심층 리포트 할인에 사용된 코드입니다.' });
+    } else {
+      setPromoStatusMsg({ type: 'err', text: res.message || '유효하지 않은 할인코드입니다.' });
+    }
+  };
+
   const handlePayment = async () => {
     // Guest checkout is allowed. If session is missing, we proceed as guest.
     // We will use a guest customer key for TOSS payments.
@@ -169,8 +198,10 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
       const orderId = `DEEPREPORT_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
       const dbReportType = DEEP_REPORT_TYPE_LABEL[formData.reportType];
+      const appliedPromoCode = isHalfOffApplied ? pass!.code : null;
+      savePendingDeepPromo(appliedPromoCode);
 
-      const { error: insertError } = await supabase.from('deep_report_requests').insert({
+      const insertPayload: Record<string, any> = {
         order_id: orderId,
         user_id: session?.user?.id || null,
         email: formData.email,
@@ -189,7 +220,12 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
           mbti: formData.partnerInfo.mbti,
           relationship: formData.partnerInfo.relationship === 'custom' ? formData.partnerInfo.relationshipCustom : formData.partnerInfo.relationship
         } : null
-      });
+      };
+      if (appliedPromoCode) {
+        insertPayload.promo_code = appliedPromoCode;
+      }
+
+      const { error: insertError } = await supabase.from('deep_report_requests').insert(insertPayload);
 
       if (insertError) {
         console.error('Insert error:', insertError);
@@ -212,7 +248,8 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
         customerEmail: formData.email,
         customerName: session?.user?.user_metadata?.full_name || '비회원 이용자',
         metadata: {
-            productId: 'deep_report'
+            productId: 'deep_report',
+            ...(appliedPromoCode ? { promoCode: appliedPromoCode } : {}),
         }
       });
 
@@ -253,10 +290,21 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
 
         <div className="px-8 md:px-10 py-8 overflow-y-auto custom-scrollbar">
           
-          <div className="flex justify-center mb-8">
-            <span className="px-4 py-2 bg-rose-500 text-white text-xs font-black rounded-full shadow-lg shadow-rose-500/20 animate-pulse tracking-widest uppercase">
-              {`출시 기념 ${DEEP_REPORT_DISCOUNT_RATE}% 특별 할인가 적용 중! (${formatWon(DEEP_REPORT_ORIGINAL_PRICE)} → ${formatWon(DEEP_REPORT_SALE_PRICE)})`}
+          <div className="flex flex-col items-center gap-2 mb-8">
+            <span className={`px-4 py-2 text-xs font-black rounded-full shadow-lg tracking-widest uppercase ${
+              isHalfOffApplied
+                ? 'bg-gradient-to-r from-rose-500 to-violet-600 text-white shadow-rose-500/20'
+                : 'bg-rose-500 text-white shadow-rose-500/20 animate-pulse'
+            }`}>
+              {isHalfOffApplied
+                ? `990원 이용 고객 50% 반값 적용 중! (${formatWon(DEEP_REPORT_SALE_PRICE)} → ${formatWon(amount)})`
+                : `출시 기념 ${DEEP_REPORT_DISCOUNT_RATE}% 특별 할인가 적용 중! (${formatWon(DEEP_REPORT_ORIGINAL_PRICE)} → ${formatWon(DEEP_REPORT_SALE_PRICE)})`}
             </span>
+            {isHalfOffApplied && pass?.expiresAt && (
+              <span className="text-xs font-bold text-rose-600">
+                코드 {pass.code} 자동 적용 ({formatRemainingPassTime(pass.expiresAt)})
+              </span>
+            )}
           </div>
 
           <div className="space-y-6">
@@ -593,14 +641,68 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
                   placeholder="요즘 가장 큰 고민(이직·연애·재물 등)이나 분석에서 집중적으로 다뤄졌으면 하는 부분을 자세히 적어주세요. 작성하신 내용은 리포트 맨 앞 '나의 고민에 대한 마스터의 답'에서 우선 다룹니다."
                 />
              </div>
+
+             {isYearEndEventActive() && (
+               <div className="space-y-2 pt-4 border-t border-slate-100">
+                 <label className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                   <Sparkles className="w-4 h-4 text-rose-500" />
+                   990원 사주 고객 50% 반값 할인코드 (선택)
+                 </label>
+                 {isHalfOffApplied && pass?.code ? (
+                   <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2 text-xs font-bold text-rose-700">
+                     <span className="inline-flex items-center gap-1.5">
+                       <CheckCircle2 className="w-4 h-4 text-rose-600 shrink-0" />
+                       코드 {pass.code} 적용됨 ({formatWon(DEEP_REPORT_SALE_PRICE)} → {formatWon(amount)})
+                     </span>
+                     <span className="text-[11px] font-black text-rose-600">
+                       {formatRemainingPassTime(pass.expiresAt)}
+                     </span>
+                   </div>
+                 ) : (
+                   <div className="flex gap-2">
+                     <input
+                       type="text"
+                       value={promoInput}
+                       onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                       placeholder="예: NY27-XXXX-XXXX"
+                       className="flex-1 bg-white border border-slate-200 px-4 py-2.5 rounded-xl text-sm font-bold uppercase outline-none focus:ring-2 focus:ring-rose-400"
+                     />
+                     <button
+                       type="button"
+                       onClick={handleApplyPromoCode}
+                       disabled={promoApplying}
+                       className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shrink-0 disabled:opacity-40"
+                     >
+                       {promoApplying ? '확인 중...' : '적용'}
+                     </button>
+                   </div>
+                 )}
+                 {promoStatusMsg && (
+                   <p className={`text-xs font-bold ${promoStatusMsg.type === 'ok' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                     {promoStatusMsg.text}
+                   </p>
+                 )}
+               </div>
+             )}
           </div>
         </div>
 
         <div className="p-8 border-t border-slate-100 bg-slate-50 shrink-0">
-           <div className="flex justify-center mb-4">
+           <div className="flex flex-col items-center gap-1.5 mb-4">
              <span className="px-3 py-1 bg-amber-50 text-amber-600 text-xs font-black rounded-full border border-amber-200 animate-pulse flex items-center gap-1">
                <Clock className="w-3 h-3" /> 실시간 분석 진행 중! (주문 순차 제작)
              </span>
+             <p className="text-xs font-bold text-slate-600">
+               최종 결제 금액:{' '}
+               {isHalfOffApplied ? (
+                 <>
+                   <span className="line-through text-slate-400 mr-1">{formatWon(DEEP_REPORT_SALE_PRICE)}</span>
+                   <span className="text-rose-600 font-black">{formatWon(amount)} (50% 반값 적용)</span>
+                 </>
+               ) : (
+                 <span className="text-slate-900 font-black">{formatWon(amount)}</span>
+               )}
+             </p>
            </div>
            <button 
              onClick={handlePayment} 

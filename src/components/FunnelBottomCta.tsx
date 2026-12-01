@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, MessageCircle, ArrowRight } from 'lucide-react';
+import { FileText, MessageCircle, ArrowRight, Sparkles, Clock } from 'lucide-react';
 import { DEEP_REPORT_ORIGINAL_PRICE, DEEP_REPORT_SALE_PRICE } from '../config/deepReportConfig';
-import { KAKAO_CHANNEL_CHAT_URL, KAKAO_CONSULT_PRODUCTS } from '../config/kakaoConsult';
-import { track } from '../utils/analytics';
+import { KAKAO_CHANNEL_CHAT_URL, KAKAO_CONSULT_PRODUCTS, buildKakaoPromoInquiryText } from '../config/kakaoConsult';
+import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
+import { usePromoPass, formatRemainingPassTime } from '../utils/promoPass';
+import { track, trackOnce } from '../utils/analytics';
 
 interface FunnelBottomCtaProps {
   from?: string;
@@ -19,9 +21,27 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
   subtitle = '단건 요약 분석에서 다 다루지 못한 향후 3년 정밀 대운 리포트와 1:1 전문가 맞춤 상담을 이어서 받아보세요.',
 }) => {
   const navigate = useNavigate();
+  const { pass, verified, canUseDeepReport, canUseKakaoConsult } = usePromoPass();
+  const eventActive = isYearEndEventActive();
+  const showDeepHalfOff = verified && canUseDeepReport && Boolean(pass?.code);
+  const showKakaoHalfOff = verified && canUseKakaoConsult && Boolean(pass?.code);
+  const remainingText = formatRemainingPassTime(pass?.expiresAt);
+
+  useEffect(() => {
+    if (showDeepHalfOff || showKakaoHalfOff) {
+      trackOnce('ny_event_cta_view', {
+        from,
+        deepHalfOff: showDeepHalfOff,
+        kakaoHalfOff: showKakaoHalfOff,
+      });
+    }
+  }, [from, showDeepHalfOff, showKakaoHalfOff]);
 
   const handleReportClick = () => {
     track('funnel_bottom_report_click', { from });
+    if (showDeepHalfOff) {
+      track('ny_event_report_click', { from });
+    }
     if (onOpenDeepReport) {
       onOpenDeepReport();
     } else {
@@ -29,30 +49,57 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
     }
   };
 
-  const handleKakaoConsultClick = () => {
+  const handleKakaoConsultClick = async () => {
     track('funnel_bottom_kakao_consult_click', { from });
+    if (showKakaoHalfOff && pass?.code) {
+      track('ny_event_kakao_copy', { from });
+      try {
+        await navigator.clipboard.writeText(buildKakaoPromoInquiryText(pass.code));
+        alert(`990원 이용 고객 전용 50% 할인코드(${pass.code})가 복사되었습니다!\n카톡 채팅창에 붙여넣기 하시면 1문항 4,900원 · 3문항 9,900원으로 접수해 드립니다.`);
+      } catch {
+        alert(`카톡 상담 시 할인코드 '${pass.code}'를 함께 말씀해 주시면 50% 반값(4,900원/9,900원)이 적용됩니다.`);
+      }
+    }
     window.open(KAKAO_CHANNEL_CHAT_URL, '_blank', 'noopener,noreferrer');
   };
 
   return (
     <section className="mt-10 pt-8 border-t border-stone-200 space-y-5 text-left animate-fade-up">
       <div className="space-y-1.5 px-1">
-        <p className="text-sm font-bold text-stone-500">심층 해답 · 1:1 전문가 솔루션</p>
+        <p className="text-sm font-bold text-stone-500">
+          {showDeepHalfOff || showKakaoHalfOff
+            ? '연말·새해 990원 이용 고객 전용 · 50% 반값 패스 발급 완료'
+            : '심층 해답 · 1:1 전문가 솔루션'}
+        </p>
         <h4 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight break-keep">
-          {title}
+          {showDeepHalfOff || showKakaoHalfOff
+            ? '방금 990원 분석을 이용하신 고객님께만 3년 리포트 & 1:1 상담을 50% 반값으로 열어드렸어요!'
+            : title}
         </h4>
         <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed break-keep">
           {subtitle}
         </p>
+        {(showDeepHalfOff || showKakaoHalfOff) && remainingText && (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black mt-1">
+            <Clock className="w-3.5 h-3.5" />
+            <span>반값 패스 유효기간: {remainingText} (코드: {pass?.code})</span>
+          </div>
+        )}
       </div>
 
       <div className="space-y-4">
         {/* 1. 3년 심층 사주 리포트 받기 */}
         <div className="rounded-2xl bg-slate-900 text-white p-6 sm:p-7 border border-slate-800 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-amber-200">
-              <FileText className="w-4 h-4" /> A4 20장 분량 · 전문가 수기 검수
-            </span>
+            {showDeepHalfOff ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500 text-white text-xs font-black">
+                <Sparkles className="w-3.5 h-3.5" /> 990원 고객 50% 반값 적용 중
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-amber-200">
+                <FileText className="w-4 h-4" /> A4 20장 분량 · 전문가 수기 검수
+              </span>
+            )}
             <span className="text-xs font-bold text-stone-300">비회원 즉시 신청 가능</span>
           </div>
 
@@ -65,21 +112,41 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
             </p>
           </div>
 
-          <div className="flex items-baseline gap-2.5 pt-1">
-            <span className="text-sm text-slate-400 line-through">
-              {DEEP_REPORT_ORIGINAL_PRICE.toLocaleString()}원
-            </span>
-            <span className="text-xl font-bold text-amber-300">
-              {DEEP_REPORT_SALE_PRICE.toLocaleString()}원
-            </span>
-          </div>
+          {showDeepHalfOff ? (
+            <div className="flex items-baseline gap-2.5 pt-1 flex-wrap">
+              <span className="text-xs text-slate-400 line-through">
+                {DEEP_REPORT_ORIGINAL_PRICE.toLocaleString()}원
+              </span>
+              <span className="text-sm text-slate-300 line-through">
+                {DEEP_REPORT_SALE_PRICE.toLocaleString()}원
+              </span>
+              <span className="text-2xl font-black text-amber-300">
+                {YEAR_END_EVENT.deepReportEventPrice.toLocaleString()}원
+              </span>
+              <span className="text-xs font-black text-rose-300">(반값 50% OFF)</span>
+            </div>
+          ) : (
+            <div className="flex items-baseline gap-2.5 pt-1">
+              <span className="text-sm text-slate-400 line-through">
+                {DEEP_REPORT_ORIGINAL_PRICE.toLocaleString()}원
+              </span>
+              <span className="text-xl font-bold text-amber-300">
+                {DEEP_REPORT_SALE_PRICE.toLocaleString()}원
+              </span>
+              {eventActive && !pass && (
+                <span className="text-xs font-bold text-rose-300">
+                  · 990원 사주 이용 시 14,500원 반값
+                </span>
+              )}
+            </div>
+          )}
 
           <button
             type="button"
             onClick={handleReportClick}
             className="w-full py-4 px-5 rounded-xl bg-white hover:bg-stone-100 text-slate-950 font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
           >
-            <span>3년 심층 리포트 받기</span>
+            <span>{showDeepHalfOff ? '50% 반값으로 3년 심층 리포트 받기' : '3년 심층 리포트 받기'}</span>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </div>
@@ -88,7 +155,8 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
         <div className="rounded-2xl bg-[#FAF7F0] border border-[#E6DFD1] p-6 sm:p-7 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEE500] text-[#191919] text-xs font-bold">
-              <MessageCircle className="w-3.5 h-3.5" /> 카카오톡 채널 1:1 상담
+              <MessageCircle className="w-3.5 h-3.5" />
+              {showKakaoHalfOff ? '카카오톡 1:1 상담 · 50% 반값 적용' : '카카오톡 채널 1:1 상담'}
             </span>
             <span className="text-xs sm:text-sm font-semibold text-stone-700">평일 24시간 내 답변</span>
           </div>
@@ -103,16 +171,33 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
           </div>
 
           <div className="space-y-2 pt-1">
-            {Object.values(KAKAO_CONSULT_PRODUCTS).map((p) => (
-              <div
-                key={p.id}
-                className="bg-white border border-stone-200 rounded-xl px-4 py-2.5 flex items-center justify-between"
-              >
-                <span className="text-sm font-semibold text-slate-800">{p.name}</span>
-                <span className="text-sm sm:text-base font-bold text-slate-950">{p.price.toLocaleString()}원</span>
-              </div>
-            ))}
+            {Object.values(KAKAO_CONSULT_PRODUCTS).map((p) => {
+              const discountedPrice = YEAR_END_EVENT.kakaoEventPrices[p.id];
+              return (
+                <div
+                  key={p.id}
+                  className="bg-white border border-stone-200 rounded-xl px-4 py-2.5 flex items-center justify-between"
+                >
+                  <span className="text-sm font-semibold text-slate-800">{p.name}</span>
+                  {showKakaoHalfOff ? (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-xs text-slate-400 line-through">{p.price.toLocaleString()}원</span>
+                      <span className="text-sm sm:text-base font-black text-rose-600">{discountedPrice.toLocaleString()}원</span>
+                    </div>
+                  ) : (
+                    <span className="text-sm sm:text-base font-bold text-slate-950">{p.price.toLocaleString()}원</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
+
+          {showKakaoHalfOff && pass?.code && (
+            <div className="bg-white/90 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs font-bold text-slate-700">
+              <span>내 50% 반값 할인코드</span>
+              <span className="font-black text-rose-600 tracking-wider">{pass.code}</span>
+            </div>
+          )}
 
           <button
             type="button"
@@ -120,7 +205,7 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
             className="w-full py-4 px-5 rounded-xl bg-[#FEE500] hover:bg-[#FDD835] text-[#191919] font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
           >
             <MessageCircle className="w-4 h-4 shrink-0" />
-            <span>카카오톡 1:1 상담하기</span>
+            <span>{showKakaoHalfOff ? '할인코드 복사하고 반값 카톡 상담하기' : '카카오톡 1:1 상담하기'}</span>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </div>

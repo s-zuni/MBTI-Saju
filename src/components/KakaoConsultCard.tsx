@@ -1,10 +1,13 @@
 import React from 'react';
-import { MessageCircle, ChevronRight } from 'lucide-react';
+import { MessageCircle, ChevronRight, Sparkles, Clock } from 'lucide-react';
 import {
     KAKAO_CHANNEL_CHAT_URL,
     KAKAO_CONSULT_PRODUCTS,
     KAKAO_CONSULT_RESPONSE_TEXT,
+    buildKakaoPromoInquiryText,
 } from '../config/kakaoConsult';
+import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
+import { usePromoPass, formatRemainingPassTime } from '../utils/promoPass';
 import { track } from '../utils/analytics';
 
 interface KakaoConsultCardProps {
@@ -16,8 +19,25 @@ interface KakaoConsultCardProps {
 }
 
 const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'full', className = '' }) => {
-    const handleClick = () => track('kakao_consult_click', { from });
+    const { pass, verified, canUseKakaoConsult } = usePromoPass();
+    const showHalfOff = verified && canUseKakaoConsult && Boolean(pass?.code);
+    const eventActive = isYearEndEventActive();
     const { single, triple } = KAKAO_CONSULT_PRODUCTS;
+
+    const handleClick = async (e?: React.MouseEvent) => {
+        track('kakao_consult_click', { from });
+        if (showHalfOff && pass?.code) {
+            e?.preventDefault();
+            track('ny_event_kakao_copy', { from });
+            try {
+                await navigator.clipboard.writeText(buildKakaoPromoInquiryText(pass.code));
+                alert(`990원 이용 고객 전용 50% 할인코드(${pass.code})가 복사되었습니다!\n카톡 채팅창에 붙여넣기 하시면 1문항 4,900원 · 3문항 9,900원으로 접수해 드립니다.`);
+            } catch {
+                alert(`카톡 상담 시 할인코드 '${pass.code}'를 함께 말씀해 주시면 50% 반값(4,900원/9,900원)이 적용됩니다.`);
+            }
+            window.open(KAKAO_CHANNEL_CHAT_URL, '_blank', 'noopener,noreferrer');
+        }
+    };
 
     if (variant === 'compact') {
         return (
@@ -32,9 +52,13 @@ const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'fu
                     <MessageCircle size={24} />
                 </div>
                 <div className="text-left flex-1 min-w-0">
-                    <h3 className="font-black text-[#191919]">카톡으로 1:1 사주 상담받기</h3>
-                    <p className="text-xs text-[#191919]/70 font-medium mt-0.5">
-                        {single.price.toLocaleString()}원부터 · {KAKAO_CONSULT_RESPONSE_TEXT}
+                    <h3 className="font-black text-[#191919]">
+                        {showHalfOff ? '카톡 1:1 사주 상담 50% 반값 받기' : '카톡으로 1:1 사주 상담받기'}
+                    </h3>
+                    <p className="text-xs text-[#191919]/75 font-medium mt-0.5">
+                        {showHalfOff
+                            ? `${YEAR_END_EVENT.kakaoEventPrices.single.toLocaleString()}원부터 (990원 고객 특가) · ${KAKAO_CONSULT_RESPONSE_TEXT}`
+                            : `${single.price.toLocaleString()}원부터 · ${KAKAO_CONSULT_RESPONSE_TEXT}`}
                     </p>
                 </div>
                 <ChevronRight className="text-[#191919]/50 shrink-0" size={20} />
@@ -44,7 +68,21 @@ const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'fu
 
     return (
         <div className={`bg-white rounded-3xl border border-slate-200 p-6 md:p-8 ${className}`}>
-            <p className="text-xs font-black text-violet-600 tracking-widest mb-2">카카오톡 1:1 상담</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <p className="text-xs font-black text-violet-600 tracking-widest">카카오톡 1:1 상담</p>
+                {showHalfOff && pass?.expiresAt && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-600 text-[11px] font-black">
+                        <Clock size={12} /> {formatRemainingPassTime(pass.expiresAt)}
+                    </span>
+                )}
+            </div>
+
+            {showHalfOff && (
+                <div className="mb-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500 text-white text-xs font-black">
+                    <Sparkles size={13} /> 990원 사주 이용 고객 50% 반값 혜택 적용됨
+                </div>
+            )}
+
             <h3 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight mb-2">
                 고민 하나만 콕 집어, 카톡으로 물어보세요
             </h3>
@@ -52,14 +90,35 @@ const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'fu
                 사주와 MBTI를 함께 보고, 운세 서비스 전문가가 AI 분석 초안을 직접 검수해 답변드려요.
             </p>
 
-            <ul className="space-y-2 mb-6">
-                {[single, triple].map(p => (
-                    <li key={p.id} className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
-                        <span className="text-sm font-bold text-slate-800">{p.name}</span>
-                        <span className="text-sm font-black text-slate-900">{p.price.toLocaleString()}원</span>
-                    </li>
-                ))}
+            <ul className="space-y-2 mb-5">
+                {[single, triple].map(p => {
+                    const eventPrice = YEAR_END_EVENT.kakaoEventPrices[p.id];
+                    return (
+                        <li key={p.id} className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
+                            <span className="text-sm font-bold text-slate-800">{p.name}</span>
+                            {showHalfOff ? (
+                                <span className="flex items-baseline gap-2">
+                                    <span className="text-xs text-slate-400 line-through">{p.price.toLocaleString()}원</span>
+                                    <span className="text-sm font-black text-rose-600">{eventPrice.toLocaleString()}원</span>
+                                </span>
+                            ) : (
+                                <span className="text-sm font-black text-slate-900">{p.price.toLocaleString()}원</span>
+                            )}
+                        </li>
+                    );
+                })}
             </ul>
+
+            {showHalfOff && pass?.code ? (
+                <div className="mb-4 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-700">
+                    <span>내 전용 50% 할인코드</span>
+                    <span className="font-black text-rose-600 tracking-wider">{pass.code}</span>
+                </div>
+            ) : eventActive && (
+                <p className="mb-4 rounded-2xl bg-violet-50 border border-violet-100 px-4 py-2.5 text-xs font-bold text-violet-700 text-center">
+                    990원 사주 이용 고객님은 1:1 상담 50% 반값(4,900원 / 9,900원) 패스가 자동 발급됩니다.
+                </p>
+            )}
 
             <a
                 href={KAKAO_CHANNEL_CHAT_URL}
@@ -69,7 +128,7 @@ const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'fu
                 className="w-full py-4 bg-[#FEE500] text-[#191919] rounded-2xl font-black flex items-center justify-center gap-2 hover:brightness-95 transition-all"
             >
                 <MessageCircle size={20} />
-                카카오톡 채널로 상담 시작하기
+                {showHalfOff ? '할인코드 복사하고 반값 상담 시작하기' : '카카오톡 채널로 상담 시작하기'}
             </a>
             <p className="mt-3 text-[11px] text-slate-400 leading-relaxed text-center">
                 {KAKAO_CONSULT_RESPONSE_TEXT} · 계좌이체 결제 · 답변 발송 전 전액 환불

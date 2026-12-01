@@ -19,6 +19,8 @@ import {
     KakaoConsultProductId,
     buildDepositGuide,
 } from '../../config/kakaoConsult';
+import { YEAR_END_EVENT, normalizePromoCode } from '../../config/eventConfig';
+import { validatePromoCodeApi } from '../../utils/promoPass';
 
 type PaymentStatus = 'awaiting' | 'paid' | 'refunded' | 'cancelled';
 
@@ -43,6 +45,7 @@ interface KakaoConsultation {
     status: 'pending' | 'answered';
     answered_at: string | null;
     memo: string | null;
+    promo_code?: string | null;
     created_at: string;
 }
 
@@ -64,6 +67,7 @@ const EMPTY_FORM = {
     gender: '' as '' | 'male' | 'female',
     mbti: '',
     question_text: '',
+    promo_code: '',
 };
 
 const fmt = (iso: string | null) =>
@@ -102,6 +106,9 @@ const AdminKakaoConsultations: React.FC = () => {
     const [view, setView] = useState<'list' | 'new' | 'detail'>('list');
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [form, setForm] = useState(EMPTY_FORM);
+    const [verifiedPromoCode, setVerifiedPromoCode] = useState<string | null>(null);
+    const [promoCheckMsg, setPromoCheckMsg] = useState<string | null>(null);
+    const [promoChecking, setPromoChecking] = useState(false);
     const [answerText, setAnswerText] = useState('');
     const [busy, setBusy] = useState<null | 'save' | 'draft' | 'answer' | 'payment'>(null);
 
@@ -139,6 +146,27 @@ const AdminKakaoConsultations: React.FC = () => {
         setView('detail');
     };
 
+    const handleCheckPromo = async () => {
+        const clean = normalizePromoCode(form.promo_code);
+        if (!clean) {
+            setVerifiedPromoCode(null);
+            setPromoCheckMsg('할인코드를 입력해 주세요.');
+            return;
+        }
+        setPromoChecking(true);
+        setPromoCheckMsg(null);
+        const res = await validatePromoCodeApi(clean, 'kakao_consult');
+        setPromoChecking(false);
+        if (res.valid && res.data && !res.data.kakaoConsultUsed) {
+            setVerifiedPromoCode(res.data.code);
+            setForm(prev => ({ ...prev, promo_code: res.data!.code }));
+            setPromoCheckMsg(`확인 완료: 990원(${res.data.sourceServiceType || '사주'}) 결제 고객 · 50% 반값 적용 가능`);
+        } else {
+            setVerifiedPromoCode(null);
+            setPromoCheckMsg(res.message || '사용할 수 없는 할인코드입니다.');
+        }
+    };
+
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!form.customer_name.trim() || !form.question_text.trim()) return;
@@ -146,27 +174,55 @@ const AdminKakaoConsultations: React.FC = () => {
         setBusy('save');
         try {
             const receipt_code = await nextReceiptCode();
+            const isPromoApplied = Boolean(verifiedPromoCode);
+            const finalPrice = isPromoApplied
+                ? YEAR_END_EVENT.kakaoEventPrices[form.product]
+                : KAKAO_CONSULT_PRODUCTS[form.product].price;
+
+            if (isPromoApplied && verifiedPromoCode) {
+                const { data: { session } } = await supabase.auth.getSession();
+                const useRes = await fetch('/api/payment?action=use_promo_kakao', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+                    },
+                    body: JSON.stringify({ code: verifiedPromoCode, receiptCode: receipt_code }),
+                });
+                const useJson = await useRes.json();
+                if (!useRes.ok || !useJson?.success) {
+                    throw new Error(useJson?.message || '할인코드 소진 처리에 실패했습니다.');
+                }
+            }
+
+            const insertPayload: Record<string, any> = {
+                receipt_code,
+                product: form.product,
+                price_paid: finalPrice,
+                customer_name: form.customer_name.trim(),
+                kakao_nickname: form.kakao_nickname.trim() || null,
+                depositor_name: form.depositor_name.trim() || null,
+                birth_date: form.birth_date || null,
+                birth_time: form.birth_time || null,
+                is_lunar: form.is_lunar,
+                gender: form.gender || null,
+                mbti: form.mbti.trim().toUpperCase() || null,
+                question_text: form.question_text.trim(),
+            };
+            if (isPromoApplied && verifiedPromoCode) {
+                insertPayload.promo_code = verifiedPromoCode;
+            }
+
             const { data, error } = await supabase
                 .from('kakao_consultations')
-                .insert({
-                    receipt_code,
-                    product: form.product,
-                    price_paid: KAKAO_CONSULT_PRODUCTS[form.product].price,
-                    customer_name: form.customer_name.trim(),
-                    kakao_nickname: form.kakao_nickname.trim() || null,
-                    depositor_name: form.depositor_name.trim() || null,
-                    birth_date: form.birth_date || null,
-                    birth_time: form.birth_time || null,
-                    is_lunar: form.is_lunar,
-                    gender: form.gender || null,
-                    mbti: form.mbti.trim().toUpperCase() || null,
-                    question_text: form.question_text.trim(),
-                })
+                .insert(insertPayload)
                 .select()
                 .single();
             if (error) throw error;
 
             setForm(EMPTY_FORM);
+            setVerifiedPromoCode(null);
+            setPromoCheckMsg(null);
             await fetchRows();
             openDetail(data as KakaoConsultation);
         } catch (err: any) {
@@ -266,20 +322,63 @@ const AdminKakaoConsultations: React.FC = () => {
                     <div>
                         <span className={labelClass}>상품</span>
                         <div className="grid grid-cols-2 gap-3">
-                            {Object.values(KAKAO_CONSULT_PRODUCTS).map(p => (
-                                <button
-                                    type="button"
-                                    key={p.id}
-                                    onClick={() => setForm({ ...form, product: p.id })}
-                                    className={`p-4 rounded-2xl border-2 text-left transition-all ${
-                                        form.product === p.id ? 'border-slate-950 bg-slate-50' : 'border-slate-100 hover:border-slate-200'
-                                    }`}
-                                >
-                                    <div className="text-sm font-black text-slate-900">{p.name}</div>
-                                    <div className="text-xs text-slate-500 font-bold mt-0.5">{p.price.toLocaleString()}원</div>
-                                </button>
-                            ))}
+                            {Object.values(KAKAO_CONSULT_PRODUCTS).map(p => {
+                                const displayPrice = verifiedPromoCode
+                                    ? YEAR_END_EVENT.kakaoEventPrices[p.id]
+                                    : p.price;
+                                return (
+                                    <button
+                                        type="button"
+                                        key={p.id}
+                                        onClick={() => setForm({ ...form, product: p.id })}
+                                        className={`p-4 rounded-2xl border-2 text-left transition-all ${
+                                            form.product === p.id ? 'border-slate-950 bg-slate-50' : 'border-slate-100 hover:border-slate-200'
+                                        }`}
+                                    >
+                                        <div className="text-sm font-black text-slate-900">{p.name}</div>
+                                        <div className="text-xs font-bold mt-0.5 flex items-baseline gap-1.5">
+                                            {verifiedPromoCode ? (
+                                                <>
+                                                    <span className="text-slate-400 line-through">{p.price.toLocaleString()}원</span>
+                                                    <span className="text-rose-600 font-black">{displayPrice.toLocaleString()}원 (50% 반값)</span>
+                                                </>
+                                            ) : (
+                                                <span className="text-slate-500">{p.price.toLocaleString()}원</span>
+                                            )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
                         </div>
+                    </div>
+
+                    <div className="bg-rose-50/60 border border-rose-200 rounded-2xl p-4 space-y-2">
+                        <span className={labelClass}>연말·새해 990원 사주 50% 반값 할인코드 (선택)</span>
+                        <div className="flex gap-2">
+                            <input
+                                className={inputClass}
+                                placeholder="예: NY27-XXXX-XXXX"
+                                value={form.promo_code}
+                                onChange={e => {
+                                    setForm({ ...form, promo_code: e.target.value.toUpperCase() });
+                                    setVerifiedPromoCode(null);
+                                    setPromoCheckMsg(null);
+                                }}
+                            />
+                            <button
+                                type="button"
+                                onClick={handleCheckPromo}
+                                disabled={promoChecking}
+                                className="px-4 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-black shrink-0 hover:bg-black disabled:opacity-40"
+                            >
+                                {promoChecking ? '확인 중...' : '코드 확인'}
+                            </button>
+                        </div>
+                        {promoCheckMsg && (
+                            <p className={`text-xs font-bold ${verifiedPromoCode ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                {promoCheckMsg}
+                            </p>
+                        )}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -393,10 +492,15 @@ const AdminKakaoConsultations: React.FC = () => {
                                 <div><span className="text-slate-400 font-bold">금액:</span> {selected.price_paid.toLocaleString()}원</div>
                                 <div><span className="text-slate-400 font-bold">입금자명:</span> {selected.depositor_name || '-'}</div>
                                 <div><span className="text-slate-400 font-bold">입금확인:</span> {fmt(selected.paid_at)}</div>
+                                {selected.promo_code && (
+                                    <div className="col-span-2 text-xs font-black text-rose-600">
+                                        적용 할인코드: {selected.promo_code} (990원 고객 50% 반값)
+                                    </div>
+                                )}
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 <button
-                                    onClick={() => copyText(buildDepositGuide(selected.receipt_code, selected.product), '입금 안내문을 복사했습니다. 카톡에 붙여 넣으세요.')}
+                                    onClick={() => copyText(buildDepositGuide(selected.receipt_code, selected.product, { customPrice: selected.price_paid, promoCode: selected.promo_code }), '입금 안내문을 복사했습니다. 카톡에 붙여 넣으세요.')}
                                     className="px-3 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold hover:bg-slate-200 flex items-center gap-1.5"
                                 >
                                     <Copy size={13} /> 입금 안내문 복사

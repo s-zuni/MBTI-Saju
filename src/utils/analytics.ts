@@ -29,7 +29,12 @@ export type FunnelEvent =
     | 'saju_mate_landing_view'
     | 'saju_mate_payment_success'
     | 'saju_mate_result_view'
-    | 'saju_mate_error';
+    | 'saju_mate_error'
+    | 'ny_event_pass_issued'
+    | 'ny_event_cta_view'
+    | 'ny_event_report_click'
+    | 'ny_event_report_paid'
+    | 'ny_event_kakao_copy';
 
 const ANON_KEY = 'mbtiju_anon_id';
 

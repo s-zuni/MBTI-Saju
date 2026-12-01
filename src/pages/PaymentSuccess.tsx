@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2, Home, Receipt, Copy, Check } from 'lucide-react'
 import { supabase } from '../supabaseClient';
 import { clearPendingCheckout } from '../utils/pendingCheckout';
 import { getPendingServiceOrder, promotePendingOrderToTicket } from '../utils/servicePayCheckout';
+import { savePromoPass, consumePendingDeepPromo, markPromoDeepReportUsed } from '../utils/promoPass';
 import { track } from '../utils/analytics';
 
 const PaymentSuccess: React.FC = () => {
@@ -46,6 +47,11 @@ const PaymentSuccess: React.FC = () => {
                 return;
             }
 
+            const isDeepReportOrder = orderId.startsWith('DEEPREPORT');
+            const pendingDeepPromoCode = isDeepReportOrder
+                ? (consumePendingDeepPromo() || searchParams.get('promoCode') || undefined)
+                : undefined;
+
             try {
                 const headers: Record<string, string> = { 'Content-Type': 'application/json' };
                 if (currentSession?.access_token) {
@@ -60,6 +66,7 @@ const PaymentSuccess: React.FC = () => {
                         orderId,
                         amount: Number(amount),
                         userId: finalUserId,
+                        ...(pendingDeepPromoCode ? { promoCode: pendingDeepPromoCode } : {}),
                     }),
                 });
 
@@ -101,6 +108,10 @@ const PaymentSuccess: React.FC = () => {
                         data?.data?.remainingUses,
                         data?.data?.serviceType
                     );
+                    if (data?.data?.promoPass?.code) {
+                        savePromoPass(data.data.promoPass);
+                        track('ny_event_pass_issued', { serviceType: data?.data?.serviceType || null });
+                    }
                     if (data?.data?.serviceType === 'SAJU_MATE') {
                         track('saju_mate_payment_success', { amount: Number(amount) });
                     }
@@ -113,6 +124,10 @@ const PaymentSuccess: React.FC = () => {
                 }
 
                 if (orderId?.startsWith('DEEPREPORT')) {
+                    if (data?.data?.promoUsed) {
+                        markPromoDeepReportUsed();
+                        track('ny_event_report_paid', { amount: Number(amount) });
+                    }
                     setIsGenerating(true);
                     fetch('/api/generate-and-save-report', {
                         method: 'POST',

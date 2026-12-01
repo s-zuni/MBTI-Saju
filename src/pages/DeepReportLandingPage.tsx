@@ -1,11 +1,13 @@
 import React, { useEffect } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, Sparkles, Clock } from 'lucide-react';
 import {
   DEEP_REPORT_ORIGINAL_PRICE,
   DEEP_REPORT_SALE_PRICE,
   DEEP_REPORT_DISCOUNT_RATE,
   formatWon,
 } from '../config/deepReportConfig';
+import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
+import { usePromoPass, formatRemainingPassTime } from '../utils/promoPass';
 import KakaoConsultCard from '../components/KakaoConsultCard';
 
 interface DeepReportLandingPageProps {
@@ -60,12 +62,17 @@ const Shot: React.FC<{ src: string; alt: string; className?: string }> = ({ src,
 );
 
 const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDeepReport }) => {
+  const { pass, verified, canUseDeepReport } = usePromoPass();
+  const showHalfOff = verified && canUseDeepReport && Boolean(pass?.code);
+  const eventActive = isYearEndEventActive();
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
-  const price = formatWon(DEEP_REPORT_SALE_PRICE);
+  const price = formatWon(showHalfOff ? YEAR_END_EVENT.deepReportEventPrice : DEEP_REPORT_SALE_PRICE);
   const original = formatWon(DEEP_REPORT_ORIGINAL_PRICE);
+  const regularSale = formatWon(DEEP_REPORT_SALE_PRICE);
 
   return (
     <div className="bg-white text-slate-950 min-h-screen overflow-x-hidden">
@@ -87,11 +94,34 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
               A4 20장 내외의 개인 맞춤 리포트입니다. 막연한 운세 대신 &lsquo;언제, 무엇을 할지&rsquo;까지 알려드립니다.
             </p>
 
-            <div className="mt-8 flex items-baseline gap-3 flex-wrap">
-              <span className="text-sm text-slate-400 line-through">{original}</span>
-              <span className="text-3xl md:text-4xl font-black tracking-tight">{price}</span>
-              <span className="text-xs font-black text-white bg-violet-600 px-2 py-1 rounded-md">{DEEP_REPORT_DISCOUNT_RATE}% 할인</span>
-            </div>
+            {showHalfOff ? (
+              <div className="mt-8 space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500 text-white text-xs font-black">
+                  <Sparkles className="w-3.5 h-3.5" /> 990원 사주 이용 고객 50% 반값 적용됨
+                </div>
+                <div className="flex items-baseline gap-3 flex-wrap">
+                  <span className="text-xs text-slate-400 line-through">{original}</span>
+                  <span className="text-sm text-slate-500 line-through">{regularSale}</span>
+                  <span className="text-3xl md:text-4xl font-black tracking-tight text-rose-600">{price}</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200">
+                    <Clock className="w-3 h-3" /> {formatRemainingPassTime(pass?.expiresAt)}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-8 space-y-2.5">
+                <div className="flex items-baseline gap-3 flex-wrap">
+                  <span className="text-sm text-slate-400 line-through">{original}</span>
+                  <span className="text-3xl md:text-4xl font-black tracking-tight">{price}</span>
+                  <span className="text-xs font-black text-white bg-violet-600 px-2 py-1 rounded-md">{DEEP_REPORT_DISCOUNT_RATE}% 할인</span>
+                </div>
+                {eventActive && (
+                  <p className="inline-block text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">
+                    연말·새해 이벤트: 990원 사주 이용 고객은 50% 반값(14,500원)으로 자동 할인됩니다.
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="mt-6 flex flex-col sm:flex-row gap-3">
               <button
@@ -225,11 +255,12 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
         <div className="max-w-3xl mx-auto text-center">
           <div className="text-xs font-bold tracking-widest text-[#FFB7B2] mb-4">요금 안내</div>
           <h2 className="text-2xl md:text-4xl font-black tracking-tight leading-tight">
-            지금 신청하면 {DEEP_REPORT_DISCOUNT_RATE}% 할인
+            {showHalfOff ? '990원 이용 고객 전용 50% 반값 혜택 적용' : `지금 신청하면 ${DEEP_REPORT_DISCOUNT_RATE}% 할인`}
           </h2>
-          <div className="mt-8 flex items-baseline justify-center gap-3">
+          <div className="mt-8 flex items-baseline justify-center gap-3 flex-wrap">
             <span className="text-base text-slate-500 line-through">{original}</span>
-            <span className="text-4xl md:text-5xl font-black tracking-tight">{price}</span>
+            {showHalfOff && <span className="text-lg text-slate-400 line-through">{regularSale}</span>}
+            <span className={`text-4xl md:text-5xl font-black tracking-tight ${showHalfOff ? 'text-amber-300' : ''}`}>{price}</span>
           </div>
 
           <ul className="mt-10 grid sm:grid-cols-2 gap-x-8 gap-y-3 text-left max-w-xl mx-auto">
