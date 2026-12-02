@@ -483,6 +483,14 @@ def compose_reels_video(
     if not ffmpeg_bin:
         raise RuntimeError("FFmpeg 실행 파일을 찾을 수 없습니다. utils.ffmpeg_check를 확인하세요.")
 
+    # 안전영역 점검(경고만, 레이아웃은 바꾸지 않음)
+    try:
+        from pipeline.safe_zone import audit_subtitle_layout
+        for _w in audit_subtitle_layout(SUBTITLE_Y, SUBTITLE_FONT_SIZE, 2, SUBTITLE_MAX_WIDTH):
+            print(f"[SAFE_ZONE][WARN] {_w}")
+    except Exception:
+        pass
+
     if output_video_path is None:
         output_video_path = Path("assets/output/final_reel.mp4")
     else:

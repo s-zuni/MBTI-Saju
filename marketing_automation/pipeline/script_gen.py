@@ -202,6 +202,10 @@ SYSTEM_PROMPT = """
    - MBTI 유형(예: INFP, ENTJ, ESFJ) 및 'MBTI' 단어는 본문 대사 시 반드시 표준 영문 대문자(예: INFP, MBTI)로 작성하세요.
    - narration과 title에는 한자(漢字)를 절대 포함하지 마세요. 본문은 실제 사람이 말하는 순수 한글 대화체만 사용합니다.
    - title(화면 제목)은 공백 포함 14~22자 내외로, 말이 중간에 끊기지 않고 명사나 서술어로 완결되는 핵심 주제 문장으로 작성하세요. (예: "겉은 다정한데 손절 칼같은 이유", "헤어진 그 사람, 연락하면 망하는 이유")
+5-1. 씬 1 훅 3요소 분리 법칙 (훅 = 화면 동작 + 나레이션 첫 대사 + 화면 제목, 서로 같은 말을 반복하지 않음):
+   - title(화면 제목)은 씬 1 나레이션을 그대로 옮기지 말고, 소리를 끈 시청자도 이해할 한 줄 약속으로 보완하세요.
+   - 훅 구조는 다음 중 주제에 맞는 하나를 고르세요: 선택형("A랑 B 중 누가 더 ~?"), 통념 뒤집기(모두 아는 말 → "근데 정말 그럴까?"), 구체적 일상 장면 POV, 질문형(시청자가 실제로 검색할 말).
+   - 훅은 약속이므로 씬 4~5에서 반드시 답을 줍니다. 근거 없는 단정·과장("100% 맞는다", "반드시 헤어진다")과 공포 조장은 쓰지 마세요.
 6. visual_prompt (밝은 인물 중심 대화 숏폼 가이드):
    - 반드시 '영문(English)'으로 작성, Vertical 9:16 세로 풀스크린 비율.
    - 어두운 밤/검은 배경 금지! 따뜻하고 밝은 자연광 카페나 실내 조명 아래 한국 2030 인물의 표정과 얼굴이 선명하게 보이는 미디엄 클로즈업 구도(bright warm cafe daylight, clear expressive Korean person portrait centered in medium close-up, speaking naturally in Korean conversation with expressive facial reactions)로 작성하세요. no text, no watermark, no CGI.

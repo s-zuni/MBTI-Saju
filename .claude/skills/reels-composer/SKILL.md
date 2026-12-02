@@ -81,3 +81,18 @@ description: insta_auto 저장소의 MBTI×사주 릴스/숏츠 파이프라인�
 `carousel_composer.render_cover`: 1080x1350 풀블리드 이미지(16:9 → 4:5 중앙 크롭) + 위→아래 검정 그라디언트(알파 0→100%).
 우상단 슬로건 `MBTIJU: MBTI와 사주가 만나다.`(Black 26, 우측 x=1023, 중심 y=103), 브랜드 `MBTIJU`(Black 48, x=74, 중심 y=829),
 헤드라인(SemiBold 68, x=60, top 850, 폭 996, 줄 높이 150, 최대 3줄, 넘으면 비례 축소).
+
+## 9. 안전영역 (`pipeline/safe_zone.py`)
+
+- 1080x1920 기준 교차 플랫폼 안전영역: 위 230px, **아래 y=1420 이후 500px**, 좌 180px, 우 230px. 핵심 텍스트는 y=230~1420, 폭 약 670px 안에 둔다.
+- 현재 자막은 `SUBTITLE_Y=1430`, 폭 940이라 **하단 UI 영역과 겹친다**. `compose_reels_video()` 시작 시 `[SAFE_ZONE][WARN]`이 출력된다.
+  경고만 하며 자동 이동은 하지 않는다. 자막 위치 변경은 확정된 디자인(§1)을 바꾸는 일이므로 사용자 확인 후 `composer.py`의 `SUBTITLE_Y`/`SUBTITLE_MAX_WIDTH`를 조정한다.
+
+## 10. 훅 3요소 분리 (`script_gen.py` SYSTEM_PROMPT 5-1)
+
+- 훅 = 화면 동작 + 나레이션 첫 대사 + 화면 제목. 제목은 나레이션을 복사하지 않고 소리 끈 시청자용 한 줄 약속으로 보완한다.
+- 선택형 / 통념 뒤집기 / 일상 POV / 검색형 질문 중 택1. 단정·과장·공포 조장 금지. 용어 금지는 `hook_guard.py`가 계속 담당.
+
+## 11. Remotion 자막·전환 참고
+
+`references/remotion-captions-transitions.md` (Remotion 4.0.548 기준 메모, 현재 4.0.290이라 미적용).

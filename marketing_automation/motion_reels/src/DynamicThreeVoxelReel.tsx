@@ -4,8 +4,8 @@ import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame } from "remo
 import activeReel from "../data/active_voxel_reel.json";
 import { appear, pop, secToF } from "./anim";
 import { C, FPS, H, W } from "./theme";
-import { BackdropKey, BrightVoxelStage, PaletteKey } from "./three/BrightVoxelScenes";
-import { VoxelMood } from "./three/VoxelCharacter";
+import { BackdropKey, BrightVoxelStage, CamPreset, PaletteKey } from "./three/BrightVoxelScenes";
+import { VoxelAction, VoxelEffect, VoxelMood } from "./three/VoxelCharacter";
 
 type Word = { w: string; s: number; e: number };
 export type DynamicSceneT = {
@@ -14,6 +14,10 @@ export type DynamicSceneT = {
   mood?: VoxelMood;
   palette?: PaletteKey;
   partnerPalette?: PaletteKey | null;
+  camera?: CamPreset;
+  action?: VoxelAction;
+  partnerAction?: VoxelAction;
+  effect?: VoxelEffect;
   keyword?: string;
   keywordColor?: string;
   text: string;
@@ -32,6 +36,8 @@ export type ActiveVoxelReelT = {
   coverBackdrop?: BackdropKey;
   coverPalette?: PaletteKey;
   coverPartnerPalette?: PaletteKey | null;
+  heroTag?: string;
+  heroLabel?: string;
   audioFile?: string;
   duration: number;
   scenes: DynamicSceneT[];
@@ -40,14 +46,21 @@ export type ActiveVoxelReelT = {
 const DATA = activeReel as ActiveVoxelReelT;
 const INDIGO = "#281e54";
 
+const MAX_CLAUSE_CHARS = 15;
 const clauses = (words: Word[]) => {
   const out: Word[][] = [];
   let cur: Word[] = [];
-  words.forEach((w) => {
+  let chars = 0;
+  words.forEach((w, i) => {
     cur.push(w);
-    if (/[,.?!]$/.test(w.w) || cur.length >= 6) {
+    chars += w.w.replace(/[\s,.?!]/g, "").length;
+    const next = words[i + 1];
+    const nextLen = next ? next.w.replace(/[\s,.?!]/g, "").length : 0;
+    const punct = /[,.?!]$/.test(w.w);
+    if (punct || chars + nextLen > MAX_CLAUSE_CHARS) {
       out.push(cur);
       cur = [];
+      chars = 0;
     }
   });
   if (cur.length) out.push(cur);
@@ -179,7 +192,7 @@ const BrightNameplate: React.FC<{ tag: string; label: string; x: number; y: numb
           boxShadow: "0 8px 20px rgba(40,30,84,0.28)",
         }}
       >
-        <span style={{ color: C.yellow }}>[{tag}]</span> {label}
+        <span style={{ color: C.yellow }}>[{tag}]</span>{label ? ` ${label}` : ""}
       </div>
     </div>
   );
@@ -256,13 +269,24 @@ const CtaRouletteOverlay: React.FC<{ f: number; dur: number }> = ({ f, dur }) =>
   );
 };
 
-const SceneView: React.FC<{ s: DynamicSceneT; dur: number; isFirst: boolean; isLast: boolean }> = ({
+const FALLBACK_ACTIONS: VoxelAction[] = ["surprise", "think", "point", "nod", "cheer", "lean", "sway"];
+const FALLBACK_CAMS: CamPreset[] = ["push", "orbitL", "close", "orbitR", "low", "wide", "high"];
+const FALLBACK_EFFECTS: VoxelEffect[] = ["question", "dots", "spark", "none", "heart", "none", "spark"];
+
+const SceneView: React.FC<{ s: DynamicSceneT; dur: number; isFirst: boolean; isLast: boolean; index: number; startF: number }> = ({
   s,
   dur,
   isFirst,
   isLast,
+  index,
+  startF,
 }) => {
   const f = useCurrentFrame();
+  const tAbs = (startF + f) / FPS;
+  const speaking = s.words.some((w) => tAbs >= w.s - 0.03 && tAbs <= w.e + 0.05);
+  const action = s.action || FALLBACK_ACTIONS[index % FALLBACK_ACTIONS.length];
+  const camera = s.camera || FALLBACK_CAMS[index % FALLBACK_CAMS.length];
+  const effect = s.effect || FALLBACK_EFFECTS[index % FALLBACK_EFFECTS.length];
   const backdrop: BackdropKey = s.backdrop || (isLast ? "sky" : "cafe");
   const mood: VoxelMood = s.mood || (isLast ? "joy" : isFirst ? "puzzled" : "happy");
   const palette: PaletteKey = s.palette || "water";
@@ -280,8 +304,14 @@ const SceneView: React.FC<{ s: DynamicSceneT; dur: number; isFirst: boolean; isL
           palette={palette}
           partnerPalette={partnerPalette}
           talk
+          speaking={speaking}
+          action={action}
+          partnerAction={s.partnerAction}
+          effect={effect}
+          camera={camera}
+          variant={index}
           wave={isLast}
-          jump={mood === "joy" || isLast}
+          jump={mood === "joy" && action === "cheer" ? true : isLast}
         />
       </ThreeCanvas>
 
@@ -308,6 +338,9 @@ const SceneView: React.FC<{ s: DynamicSceneT; dur: number; isFirst: boolean; isL
       />
 
       {s.id === "secret" && <BrightNameplate tag="MBTI × 사주" label={DATA.category || "핵심 풀이"} x={540} y={185} delay={4} />}
+      {DATA.heroTag && !isLast && (index === 0 || s.id === "saju_deep") && (
+        <BrightNameplate tag={DATA.heroTag} label={DATA.heroLabel || ""} x={540} y={1370} delay={10} />
+      )}
       {isLast && <CtaRouletteOverlay f={f} dur={dur} />}
       {showKw && <BrightKeyword text={s.keyword || ""} color={s.keywordColor || C.yellow} y={s.id === "secret" ? 285 : 245} />}
     </AbsoluteFill>
@@ -371,15 +404,23 @@ const TopTitle: React.FC<{ lines: string[]; until: number }> = ({ lines, until }
   );
 };
 
+const SUB_LEAD = 0.06; // 자막이 음성보다 살짝 먼저 뜨도록
+const SUB_TAIL = 0.28; // 마지막 단어 뒤 유지 시간
+
 const Subtitles: React.FC = () => {
   const f = useCurrentFrame();
   const t = f / FPS;
-  const all = DATA.scenes.flatMap((s) => clauses(s.words));
-  const idx = all.findIndex((c, i) => t >= c[0].s && t < (all[i + 1]?.[0].s ?? DATA.duration));
+  const all = React.useMemo(() => DATA.scenes.flatMap((s) => clauses(s.words)), []);
+  const idx = all.findIndex((c, i) => {
+    const start = c[0].s - SUB_LEAD;
+    const nextStart = all[i + 1] ? all[i + 1][0].s - SUB_LEAD : DATA.duration;
+    const end = Math.min(nextStart, c[c.length - 1].e + SUB_TAIL);
+    return t >= start && t < end;
+  });
   if (idx < 0) return null;
   const c = all[idx];
-  const local = f - secToF(c[0].s);
-  const p = appear(local, 0, 5);
+  const local = f - secToF(c[0].s - SUB_LEAD);
+  const p = appear(local, 0, 4);
   return (
     <div
       style={{
@@ -392,12 +433,13 @@ const Subtitles: React.FC = () => {
         flexWrap: "wrap",
         columnGap: 18,
         rowGap: 4,
-        transform: `translateY(${(1 - p) * 16}px)`,
+        transform: `translateY(${(1 - p) * 14}px)`,
         opacity: p,
       }}
     >
       {c.map((w, i) => {
-        const on = t >= w.s - 0.02;
+        const started = t >= w.s - 0.02;
+        const current = started && t < w.e;
         return (
           <span
             key={i}
@@ -405,10 +447,12 @@ const Subtitles: React.FC = () => {
               fontSize: 64,
               fontWeight: 900,
               lineHeight: 1.25,
-              color: on ? "#ffffff" : "rgba(255,255,255,0.74)",
+              color: current ? "#ffe066" : started ? "#ffffff" : "rgba(255,255,255,0.62)",
               WebkitTextStroke: `13px ${INDIGO}`,
               paintOrder: "stroke fill",
               textShadow: "0 5px 0 rgba(40,30,84,0.35)",
+              display: "inline-block",
+              transform: current ? "scale(1.07)" : "scale(1)",
             }}
           >
             {w.w}
@@ -433,7 +477,7 @@ export const DynamicThreeVoxelReel: React.FC = () => {
         const dur = Math.max(1, to - from);
         return (
           <Sequence key={`${s.id}-${i}`} from={from} durationInFrames={dur}>
-            <SceneView s={s} dur={dur} isFirst={i === 0} isLast={i === DATA.scenes.length - 1 || s.id === "cta"} />
+            <SceneView s={s} dur={dur} isFirst={i === 0} isLast={i === DATA.scenes.length - 1 || s.id === "cta"} index={i} startF={from} />
           </Sequence>
         );
       })}

@@ -165,8 +165,10 @@ def _build_llm_prompt(
 3. 중반부(`mbti_saju`, `secret`)에서 MBTI 성향과 사주 오행/일간/십성 기질을 자연스럽게 연결해 소름 돋는 이유를 설명하세요.
 4. 나레이션에 URL, 가격(490원/990원 등), "크레딧", "회원가입 필수", "마인크래프트/Minecraft" 단어를 절대 쓰지 마세요.
 5. 마지막 7번째 씬(`cta`) 나레이션은 반드시 "프로필 링크에서 무료로 확인해 보세요." 로 자연스럽게 마무리하세요.
-6. 각 씬의 `backdrop`은 다음 6개 밝은 3D 월드 중 상황에 맞게 선택하세요: `"cafe"`, `"office"`, `"garden"`, `"sunset"`, `"mint"`, `"sky"`.
+6. 각 씬의 `backdrop`은 다음 6개 밝은 3D 월드 중 상황에 맞게 선택하세요: `"cafe"`, `"office"`, `"garden"`, `"sunset"`, `"mint"`, `"sky"`, `"ocean"`(물·강·바다·흐름·감정 주제에 어울림).
 7. `mood`는 `"puzzled"`, `"curious"`, `"happy"`, `"tired"`, `"joy"` 중 선택, `palette`와 `partnerPalette`는 `"water"`, `"fire"`, `"wood"` 또는 `null` 중 선택하세요.
+8. 씬 나레이션은 한 문장 20~35자로 짧게 끊고, 문장마다 쉼표/마침표/물음표를 정확히 찍으세요(자막·음성 싱크 품질에 직결됩니다). 숫자·영문 약어는 한글로 읽히는 표기를 우선하세요.
+9. 연기 다양성(선택, 비워도 자동 배정됨): `action`은 "surprise","think","shrug","point","cheer","nod","lean","sway","facepalm" 중, `camera`는 "push","orbitL","orbitR","low","high","close","wide" 중, `effect`는 "question","exclaim","heart","spark","dots","drop","none" 중에서 **인접 씬과 겹치지 않게** 고르세요.
 
 [출력 JSON 스키마 — 순수 JSON만 반환]
 {{
@@ -347,24 +349,217 @@ def _generate_7scene_plan(
     }
 
 
+def _norm_chars(text: str) -> str:
+    return re.sub(r"[^0-9A-Za-z\uac00-\ud7a3]", "", text or "")
+
+
 def _align_words_to_script(script_text: str, whisper_words: list, dur_s: float, gap: float = 0.20) -> List[Dict[str, Any]]:
+    """대본 어절을 Whisper 실측 단어 타이밍에 문자 단위로 정렬한다.
+
+    예전 구현은 어절을 글자 수 비례로 균등 분배해서 실제 발화 리듬(쉼표 휴지·강세)과 어긋났다.
+    Whisper 단어의 시작/끝을 글자 단위로 펼친 뒤, 대본 글자와 SequenceMatcher로 앵커를 잡고
+    매칭 안 된 구간은 선형 보간한다.
+    """
+    import difflib
+
     tokens = [tok for tok in script_text.strip().split() if tok]
     if not tokens:
         return []
-    if whisper_words:
-        s0 = max(0.0, float(whisper_words[0].get("start", 0.0)))
-        e0 = min(dur_s, float(whisper_words[-1].get("end", dur_s)))
-    else:
-        s0, e0 = 0.0, max(dur_s - gap, 0.5)
-    span = max(e0 - s0, 0.5)
-    total_chars = sum(max(len(t), 1) for t in tokens)
-    out = []
-    cur = s0
+
+    def _proportional() -> List[Dict[str, Any]]:
+        if whisper_words:
+            s0 = max(0.0, float(whisper_words[0].get("start", 0.0)))
+            e0 = min(dur_s, float(whisper_words[-1].get("end", dur_s)))
+        else:
+            s0, e0 = 0.0, max(dur_s - gap, 0.5)
+        span = max(e0 - s0, 0.5)
+        total_chars = sum(max(len(t), 1) for t in tokens)
+        out, cur = [], s0
+        for tok in tokens:
+            w_dur = span * (max(len(tok), 1) / total_chars)
+            out.append({"w": tok, "s": round(cur, 3), "e": round(cur + w_dur, 3)})
+            cur += w_dur
+        return out
+
+    # Whisper 글자 타임라인
+    w_chars: List[str] = []
+    w_s: List[float] = []
+    w_e: List[float] = []
+    for ww in whisper_words or []:
+        txt = _norm_chars(str(ww.get("word", "")))
+        if not txt:
+            continue
+        st = float(ww.get("start", 0.0))
+        en = max(float(ww.get("end", st)), st + 0.02)
+        step = (en - st) / len(txt)
+        for k, ch in enumerate(txt):
+            w_chars.append(ch)
+            w_s.append(st + step * k)
+            w_e.append(st + step * (k + 1))
+    if len(w_chars) < 2:
+        return _proportional()
+
+    # 대본 글자 (어절별 [시작,끝) 인덱스)
+    s_chars: List[str] = []
+    spans: List[tuple] = []
     for tok in tokens:
-        w_dur = span * (max(len(tok), 1) / total_chars)
-        out.append({"w": tok, "s": round(cur, 3), "e": round(cur + w_dur, 3)})
-        cur += w_dur
-    return out
+        n = _norm_chars(tok)
+        spans.append((len(s_chars), len(s_chars) + len(n)))
+        s_chars.extend(list(n))
+    if not s_chars:
+        return _proportional()
+
+    ns, nw = len(s_chars), len(w_chars)
+    sm = difflib.SequenceMatcher(None, s_chars, w_chars, autojunk=False)
+    anchors = {0: 0.0, ns: float(nw)}
+    for blk in sm.get_matching_blocks():
+        for k in range(blk.size):
+            anchors[blk.a + k] = float(blk.b + k)
+    keys = sorted(anchors)
+    mapped = [0.0] * (ns + 1)
+    ki = 0
+    for i in range(ns + 1):
+        while ki + 1 < len(keys) and keys[ki + 1] <= i:
+            ki += 1
+        k0 = keys[ki]
+        k1 = keys[ki + 1] if ki + 1 < len(keys) else k0
+        if i == k0 or k1 == k0:
+            mapped[i] = anchors[k0]
+        else:
+            mapped[i] = anchors[k0] + (anchors[k1] - anchors[k0]) * (i - k0) / (k1 - k0)
+
+    def t_at(idx_f: float, end: bool) -> float:
+        i = min(max(int(idx_f), 0), nw - 1)
+        return w_e[i] if end else w_s[i]
+
+    out: List[Dict[str, Any]] = []
+    prev_e = max(0.0, w_s[0])
+    for tok, (i0, i1) in zip(tokens, spans):
+        if i1 <= i0:  # 문장부호만 있는 토큰
+            st = prev_e
+            en = prev_e + 0.05
+        else:
+            st = t_at(mapped[i0], end=False)
+            en = t_at(max(mapped[i1] - 1, mapped[i0]), end=True)
+        st = max(st, prev_e)
+        en = max(en, st + 0.06)
+        out.append({"w": tok, "s": st, "e": en})
+        prev_e = en
+    # 어절 사이 작은 틈은 다음 어절 시작에 붙여 깜빡임을 없앤다(0.22s 이상 쉼은 보존)
+    for i in range(len(out) - 1):
+        gap_s = out[i + 1]["s"] - out[i]["e"]
+        if 0 < gap_s < 0.22:
+            out[i]["e"] = out[i + 1]["s"]
+    end_cap = max(dur_s - 0.02, out[-1]["s"] + 0.06)
+    for o in out:
+        o["s"] = round(min(o["s"], end_cap), 3)
+        o["e"] = round(min(max(o["e"], o["s"] + 0.05), end_cap), 3)
+    return enforce_min_word_duration(out)
+
+
+def enforce_min_word_duration(words: List[Dict[str, Any]], per_char: float = 0.075) -> List[Dict[str, Any]]:
+    """Whisper가 짧은 어절을 0.05초대로 뭉개는 경우(자막 깜빡임/싱크 어긋남)를 이웃 어절에서 시간을 빌려 보정한다."""
+    n = len(words)
+
+    def need(i: int) -> float:
+        return per_char * max(len(_norm_chars(words[i]["w"])), 1)
+
+    for _ in range(2):
+        for i in range(n):
+            dur = words[i]["e"] - words[i]["s"]
+            lack = need(i) - dur
+            if lack <= 0:
+                continue
+            if i + 1 < n and abs(words[i]["e"] - words[i + 1]["s"]) < 1e-6:
+                slack = (words[i + 1]["e"] - words[i + 1]["s"]) - need(i + 1)
+                take = min(lack, max(slack, 0.0))
+                if take > 0:
+                    words[i]["e"] = round(words[i]["e"] + take, 3)
+                    words[i + 1]["s"] = round(words[i + 1]["s"] + take, 3)
+                    lack -= take
+            if lack > 0 and i > 0 and abs(words[i]["s"] - words[i - 1]["e"]) < 1e-6:
+                slack = (words[i - 1]["e"] - words[i - 1]["s"]) - need(i - 1)
+                take = min(lack, max(slack, 0.0))
+                if take > 0:
+                    words[i]["s"] = round(words[i]["s"] - take, 3)
+                    words[i - 1]["e"] = round(words[i - 1]["e"] - take, 3)
+                    lack -= take
+            if lack > 0:
+                # 이웃이 맞닿아 있지 않다면(휴지 존재) 뒤쪽 휴지로 늘린다
+                nxt = words[i + 1]["s"] if i + 1 < n else words[i]["e"] + lack
+                words[i]["e"] = round(min(words[i]["e"] + lack, nxt), 3)
+    return words
+
+
+# ---------------------------------------------------------------------------
+# 연출(카메라/동작/이펙트) 자동 배정 — 인접 씬 반복 금지, 역할(id)별 기본 연기
+# ---------------------------------------------------------------------------
+_ROLE_DIRECTION = {
+    "hook": ("surprise", "push", "question"),
+    "empathy": ("think", "orbitL", "dots"),
+    "secret": ("point", "close", "spark"),
+    "saju_deep": ("nod", "orbitR", "drop"),
+    "solution": ("cheer", "low", "heart"),
+    "share": ("lean", "wide", "heart"),
+    "cta": ("cheer", "high", "spark"),
+}
+_ACTION_POOL = ["think", "shrug", "point", "nod", "lean", "sway", "surprise", "cheer", "facepalm"]
+_CAM_POOL = ["orbitL", "orbitR", "close", "low", "wide", "push", "high"]
+_EFFECT_POOL = ["question", "spark", "dots", "heart", "drop", "exclaim", "none"]
+_VALID_ACTIONS = set(_ACTION_POOL) | {"idle", "walk"}
+_VALID_CAMS = set(_CAM_POOL) | {"front"}
+_VALID_EFFECTS = set(_EFFECT_POOL)
+_ALL_BACKDROPS = ["cafe", "office", "garden", "sunset", "mint", "sky", "ocean"]
+
+
+def _pick_distinct(preferred: Optional[str], pool: List[str], prev: Optional[str], used: List[str], valid: set) -> str:
+    """preferred가 유효하고 직전 씬과 다르면 사용, 아니면 아직 덜 쓰인 후보를 고른다."""
+    if preferred in valid and preferred != prev:
+        return str(preferred)
+    for cand in sorted(pool, key=lambda c: used.count(c)):
+        if cand != prev:
+            return cand
+    return pool[0]
+
+
+def _assign_direction(scenes: List[Dict[str, Any]]) -> None:
+    acts: List[str] = []
+    cams: List[str] = []
+    effs: List[str] = []
+    for i, sc in enumerate(scenes):
+        role = _ROLE_DIRECTION.get(str(sc.get("id")), (None, None, None))
+        want_a = sc.get("action") if sc.get("action") in _VALID_ACTIONS else role[0]
+        want_c = sc.get("camera") if sc.get("camera") in _VALID_CAMS else role[1]
+        want_e = sc.get("effect") if sc.get("effect") in _VALID_EFFECTS else role[2]
+        sc["action"] = _pick_distinct(want_a, _ACTION_POOL, acts[-1] if acts else None, acts, _VALID_ACTIONS)
+        sc["camera"] = _pick_distinct(want_c, _CAM_POOL, cams[-1] if cams else None, cams, _VALID_CAMS)
+        sc["effect"] = _pick_distinct(want_e, _EFFECT_POOL, effs[-1] if effs else None, effs, _VALID_EFFECTS)
+        acts.append(sc["action"])
+        cams.append(sc["camera"])
+        effs.append(sc["effect"])
+    # 같은 배경이 3연속이면 가운데 씬 배경을 바꿔 시각 단조로움을 막는다
+    for i in range(1, len(scenes) - 1):
+        if scenes[i - 1]["backdrop"] == scenes[i]["backdrop"] == scenes[i + 1]["backdrop"]:
+            for cand in _ALL_BACKDROPS:
+                if cand != scenes[i]["backdrop"]:
+                    scenes[i]["backdrop"] = cand
+                    break
+
+
+_GAN_LABEL = {
+    "갑": "큰 나무", "을": "덩굴 꽃", "병": "태양", "정": "촛불", "무": "큰 산",
+    "기": "논밭", "경": "바위 도끼", "신": "보석", "임": "큰 강물", "계": "이슬비",
+}
+_GAN_PALETTE = {"갑": "wood", "을": "wood", "병": "fire", "정": "fire", "임": "water", "계": "water"}
+
+
+def _detect_hero(title: str) -> Dict[str, str]:
+    m = re.search(r"([갑을병정무기경신임계])(?:[목화토금수])?\s*일간", title or "")
+    if not m:
+        return {}
+    gan = m.group(1)
+    elem = {"갑": "목", "을": "목", "병": "화", "정": "화", "무": "토", "기": "토", "경": "금", "신": "금", "임": "수", "계": "수"}[gan]
+    return {"tag": f"{gan}{elem} 일간", "label": _GAN_LABEL.get(gan, ""), "gan": gan}
 
 
 def _synthesize_tts_and_timeline(scenes_raw: List[Dict[str, Any]], ffmpeg_bin: str) -> tuple[Path, float, List[Dict[str, Any]]]:
@@ -380,7 +575,7 @@ def _synthesize_tts_and_timeline(scenes_raw: List[Dict[str, Any]], ffmpeg_bin: s
     tmp_dir.mkdir(parents=True, exist_ok=True)
     gap = 0.20
 
-    valid_backdrops = {"cafe", "office", "garden", "sunset", "mint", "sky"}
+    valid_backdrops = set(_ALL_BACKDROPS)
     valid_moods = {"happy", "puzzled", "curious", "tired", "joy"}
     valid_palettes = {"water", "fire", "wood"}
 
@@ -452,6 +647,9 @@ def _synthesize_tts_and_timeline(scenes_raw: List[Dict[str, Any]], ffmpeg_bin: s
                 "partnerPalette": pp,
                 "keyword": sanitize_title(str(sc.get("keyword") or "")),
                 "keywordColor": str(sc.get("keywordColor") or "#ffe066"),
+                "action": sc.get("action"),
+                "camera": sc.get("camera"),
+                "effect": sc.get("effect"),
                 "text": text,
                 "start": round(t, 3),
                 "end": round(t + d, 3),
@@ -464,6 +662,7 @@ def _synthesize_tts_and_timeline(scenes_raw: List[Dict[str, Any]], ffmpeg_bin: s
 
     if not parts:
         raise RuntimeError("TTS 생성된 씬이 없습니다.")
+    _assign_direction(scenes_out)
 
     lst = tmp_dir / "list.txt"
     lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8")
@@ -572,8 +771,23 @@ def run_voxel_3d_pipeline(
     if cover_partner is None and cover_backdrop in ("cafe", "office", "mint", "sunset"):
         cover_partner = "fire"
 
+    hero = _detect_hero(title) or _detect_hero(" ".join(thumb_lines))
+    if hero:
+        gan_pal = _GAN_PALETTE.get(hero["gan"])
+        if gan_pal:
+            for sc in scenes:
+                sc["palette"] = gan_pal
+        if hero["gan"] in ("임", "계"):
+            # 물 일간은 바다 배경을 핵심 씬(훅/사주 풀이)에 고정해 주제-비주얼 일관성을 맞춘다
+            for sc in scenes:
+                if sc["id"] in ("hook", "saju_deep"):
+                    sc["backdrop"] = "ocean"
+            cover_palette = gan_pal
+
     spec = {
         "id": episode_id,
+        "heroTag": hero.get("tag", ""),
+        "heroLabel": hero.get("label", ""),
         "category": category,
         "title": title,
         "hookLines": hook_lines[:2],

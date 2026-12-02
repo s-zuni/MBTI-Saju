@@ -96,6 +96,32 @@ Reply "yes" to log it, or tell me what to change.
 posts it. On "yes", append to `~/.claude/instagram/log.md` with the date, the
 hook formula used and the first line, so `/ig-audit` has a history later.
 
+## A hook is three components (added from the marketingskills hook system)
+
+Write all three columns for every hook candidate. They must complement, never
+repeat each other:
+
+| Component | Job | Example |
+|---|---|---|
+| Visual action (0-3s) | stop the thumb | a read-but-unanswered chat screen |
+| Spoken line | open the loop | "Why do the nicest people ghost first?" |
+| On-screen caption | anchor the claim for sound-off viewers | "THE REAL REASON" |
+
+If the spoken line and the caption say the same words, two slots are wasted.
+
+Generate across a matrix, not down one column: segment (who, in one situation)
+x motivation (their own words from comments/DMs) x format. Ten different cells
+beat thirty rewordings of one.
+
+**Contrast openers** to cycle through, alongside the 26 formulas: choice ("A or
+B, who wins?"), old vs new, us vs them, false assumption ("everyone says X"),
+declaration then question. Each needs a real answer in the body by the halfway
+mark.
+
+MBTIJU guardrails: no certainty claims ("100% match", "you will break up"), no
+fear selling, and keep the jargon ban in `pipeline/hook_guard.py`. A false
+assumption hook must stay fair to the thing it challenges.
+
 ## On-screen text is a separate script
 
 Write it separately, every time. It is read before it is heard.
@@ -104,9 +130,10 @@ Write it separately, every time. It is read before it is heard.
   who is not listening yet.
 - **The hook card is up at frame 1**, not after a beat of silence.
 - **Keep it inside the safe zone.** On a 1080x1920 frame, nothing above y=230
-  or below y=1440, and keep the right 230 pixels clear. The interface sits on
-  top of everything outside that box: the caption, the action rail, the audio
-  strip.
+  or below y=1420 (the bottom 500px is the caption/music/CTA stack), keep the
+  left 180 and right 230 pixels clear. That leaves a text band of about
+  670x1190. The interface sits on top of everything outside that box. The
+  numbers are mirrored in `marketing_automation/pipeline/safe_zone.py`.
 - **Never put the hook where the caption sits.** That is the bottom of the
   frame and it is covered.
 - **Burn in captions for the body.** Most people watch muted first.

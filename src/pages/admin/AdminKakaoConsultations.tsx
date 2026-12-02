@@ -179,22 +179,6 @@ const AdminKakaoConsultations: React.FC = () => {
                 ? YEAR_END_EVENT.kakaoEventPrices[form.product]
                 : KAKAO_CONSULT_PRODUCTS[form.product].price;
 
-            if (isPromoApplied && verifiedPromoCode) {
-                const { data: { session } } = await supabase.auth.getSession();
-                const useRes = await fetch('/api/payment?action=use_promo_kakao', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-                    },
-                    body: JSON.stringify({ code: verifiedPromoCode, receiptCode: receipt_code }),
-                });
-                const useJson = await useRes.json();
-                if (!useRes.ok || !useJson?.success) {
-                    throw new Error(useJson?.message || '할인코드 소진 처리에 실패했습니다.');
-                }
-            }
-
             const insertPayload: Record<string, any> = {
                 receipt_code,
                 product: form.product,
@@ -219,6 +203,24 @@ const AdminKakaoConsultations: React.FC = () => {
                 .select()
                 .single();
             if (error) throw error;
+
+            // 접수 행을 먼저 만든 뒤 쿠폰을 소진한다. 소진 실패 시 접수 행을 되돌려 코드가 헛소진되지 않게 한다.
+            if (isPromoApplied && verifiedPromoCode) {
+                const { data: { session } } = await supabase.auth.getSession();
+                const useRes = await fetch('/api/payment?action=use_promo_kakao', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+                    },
+                    body: JSON.stringify({ code: verifiedPromoCode, receiptCode: receipt_code }),
+                });
+                const useJson = await useRes.json().catch(() => ({}));
+                if (!useRes.ok || !useJson?.success) {
+                    await supabase.from('kakao_consultations').delete().eq('id', (data as any).id);
+                    throw new Error(useJson?.message || '할인코드 소진 처리에 실패했습니다.');
+                }
+            }
 
             setForm(EMPTY_FORM);
             setVerifiedPromoCode(null);

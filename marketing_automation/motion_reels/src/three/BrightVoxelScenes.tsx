@@ -1,10 +1,11 @@
-import React, { useEffect } from "react";
+import React, { createContext, useContext, useLayoutEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import { interpolate } from "remotion";
-import { VOXEL_PALETTES, VoxelCharacter, VoxelMood } from "./VoxelCharacter";
+import { VOXEL_PALETTES, VoxelAction, VoxelCharacter, VoxelEffect, VoxelEntrance, VoxelMood } from "./VoxelCharacter";
 
 export type PaletteKey = keyof typeof VOXEL_PALETTES;
-export type BackdropKey = "cafe" | "office" | "garden" | "sunset" | "mint" | "sky";
+export type BackdropKey = "cafe" | "office" | "garden" | "sunset" | "mint" | "sky" | "ocean";
+export type CamPreset = "front" | "orbitL" | "orbitR" | "low" | "high" | "close" | "wide" | "push";
 
 export type SceneStageProps = {
   frame: number;
@@ -16,6 +17,42 @@ export type SceneStageProps = {
   wave?: boolean;
   jump?: boolean;
   coverMode?: boolean;
+  /** 씬 연출(카메라/동작/이펙트). 미지정이면 기존 고정 연출 */
+  camera?: CamPreset;
+  action?: VoxelAction;
+  partnerAction?: VoxelAction;
+  effect?: VoxelEffect;
+  /** TTS 단어 구간과 입 모양 동기화 (true=말하는 중) */
+  speaking?: boolean;
+  /** 씬 번호(0..) — 입장 방식/좌우 배치 변주에 사용 */
+  variant?: number;
+};
+
+type Direction = {
+  camera: CamPreset;
+  action?: VoxelAction;
+  partnerAction?: VoxelAction;
+  effect?: VoxelEffect;
+  speaking?: boolean;
+  variant: number;
+  frame: number;
+  dur: number;
+  cover: boolean;
+};
+const DirectionCtx = createContext<Direction>({ camera: "front", variant: 0, frame: 0, dur: 1, cover: false });
+
+const PARTNER_REACT: Record<string, VoxelAction> = {
+  surprise: "surprise",
+  think: "nod",
+  point: "nod",
+  nod: "sway",
+  cheer: "cheer",
+  lean: "nod",
+  shrug: "shrug",
+  facepalm: "shrug",
+  sway: "sway",
+  idle: "idle",
+  walk: "walk",
 };
 
 const resolvePalette = (k?: string) => {
@@ -24,22 +61,83 @@ const resolvePalette = (k?: string) => {
   return VOXEL_PALETTES.water;
 };
 
+const lerpN = (a: number, b: number, p: number) => a + (b - a) * p;
+
+const applyCam = (
+  pos: [number, number, number],
+  look: [number, number, number],
+  preset: CamPreset,
+  p: number,
+): { pos: [number, number, number]; look: [number, number, number]; fov: number } => {
+  const R = Math.hypot(pos[0] - look[0], pos[2] - look[2]);
+  switch (preset) {
+    case "orbitL": {
+      const a = lerpN(-0.55, -0.12, p);
+      return { pos: [look[0] + Math.sin(a) * R, pos[1] + 0.15, look[2] + Math.cos(a) * R], look, fov: 38 };
+    }
+    case "orbitR": {
+      const a = lerpN(0.55, 0.12, p);
+      return { pos: [look[0] + Math.sin(a) * R, pos[1] + 0.15, look[2] + Math.cos(a) * R], look, fov: 38 };
+    }
+    case "low":
+      return { pos: [pos[0] * 0.5, 0.85, look[2] + R * 0.95], look: [look[0], 2.15, look[2]], fov: 40 };
+    case "high":
+      return { pos: [pos[0], 4.6, look[2] + R * 0.95], look: [look[0], 1.2, look[2]], fov: 38 };
+    case "close":
+      return { pos: [pos[0], 2.35, look[2] + R * lerpN(0.7, 0.62, p)], look: [look[0], 2.05, look[2]], fov: 34 };
+    case "wide":
+      return { pos: [pos[0], 3.1, look[2] + R * 1.18], look, fov: 44 };
+    case "push":
+      return { pos: [pos[0], pos[1], look[2] + R * lerpN(1.25, 0.97, p)], look, fov: 38 };
+    default:
+      return { pos, look, fov: 38 };
+  }
+};
+
 /** Deterministic per-frame camera controller (zero jitter in Remotion) */
 const CamRig: React.FC<{
   pos: [number, number, number];
   lookAt: [number, number, number];
   fov?: number;
-}> = ({ pos, lookAt, fov = 38 }) => {
+}> = ({ pos, lookAt }) => {
   const { camera } = useThree();
-  useEffect(() => {
-    camera.position.set(pos[0], pos[1], pos[2]);
-    if ("fov" in camera && (camera as any).fov !== fov) {
-      (camera as any).fov = fov;
+  const d = useContext(DirectionCtx);
+  const preset: CamPreset = d.cover ? "front" : d.camera;
+  const p = Math.min(1, d.frame / Math.max(d.dur, 1));
+  const c = applyCam(pos, lookAt, preset, p);
+  useLayoutEffect(() => {
+    camera.position.set(c.pos[0], c.pos[1], c.pos[2]);
+    if ("fov" in camera && (camera as any).fov !== c.fov) {
+      (camera as any).fov = c.fov;
       (camera as any).updateProjectionMatrix();
     }
-    camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
-  }, [camera, pos[0], pos[1], pos[2], lookAt[0], lookAt[1], lookAt[2], fov]);
+    camera.lookAt(c.look[0], c.look[1], c.look[2]);
+    camera.updateMatrixWorld();
+  });
   return null;
+};
+
+const ENTRANCES: VoxelEntrance[] = ["drop", "slide", "pop", "slide"];
+
+/** 컨텍스트 연출(동작/이펙트/입모양/입장)을 주인공에 적용 */
+const Hero: React.FC<React.ComponentProps<typeof VoxelCharacter>> = (props) => {
+  const d = useContext(DirectionCtx);
+  return (
+    <VoxelCharacter
+      action={d.action}
+      effect={d.effect}
+      speaking={d.speaking}
+      entrance={d.cover ? "none" : ENTRANCES[d.variant % ENTRANCES.length]}
+      entranceDir={d.variant % 2 ? 1 : -1}
+      {...props}
+    />
+  );
+};
+
+const Partner: React.FC<React.ComponentProps<typeof VoxelCharacter>> = (props) => {
+  const d = useContext(DirectionCtx);
+  const act = d.partnerAction || (d.action ? PARTNER_REACT[d.action] : undefined);
+  return <VoxelCharacter action={act} entrance={d.cover ? "none" : "pop"} {...props} />;
 };
 
 const TwoOrOneCharacters: React.FC<{
@@ -57,7 +155,7 @@ const TwoOrOneCharacters: React.FC<{
     const p2 = resolvePalette(partnerPalette);
     return (
       <>
-        <VoxelCharacter
+        <Hero
           frame={frame}
           palette={p1}
           mood={mood}
@@ -68,7 +166,7 @@ const TwoOrOneCharacters: React.FC<{
           wave={wave}
           jump={jump}
         />
-        <VoxelCharacter
+        <Partner
           frame={frame}
           palette={p2}
           mood={mood === "tired" ? "curious" : "happy"}
@@ -77,13 +175,14 @@ const TwoOrOneCharacters: React.FC<{
           scale={0.94}
           phase={14}
           talk={false}
+          speaking={false}
           jump={jump}
         />
       </>
     );
   }
   return (
-    <VoxelCharacter
+    <Hero
       frame={frame}
       palette={p1}
       mood={mood}
@@ -351,7 +450,7 @@ export const CloudGarden3D: React.FC<SceneStageProps> = ({
       {partnerPalette ? (
         <TwoOrOneCharacters frame={frame} mood={mood} palette={palette} partnerPalette={partnerPalette} talk={talk} wave={wave} jump={jump} spacing={1.15} />
       ) : (
-        <VoxelCharacter frame={frame} palette={resolvePalette(palette)} mood={mood} position={[-0.75, 0, 0.2]} rotation={[0, 0.28, 0]} talk={talk} wave={wave} jump={jump} />
+        <Hero frame={frame} palette={resolvePalette(palette)} mood={mood} position={[-0.75, 0, 0.2]} rotation={[0, 0.28, 0]} talk={talk} wave={wave} jump={jump} />
       )}
     </>
   );
@@ -544,27 +643,158 @@ export const RainbowSky3D: React.FC<SceneStageProps> = ({
       </group>
 
       {/* Hero + 2 Friends */}
-      <VoxelCharacter frame={frame} palette={VOXEL_PALETTES.wood} mood="happy" position={[-1.75, 0, -0.2]} rotation={[0, 0.25, 0]} scale={0.9} phase={8} jump={jump} />
-      <VoxelCharacter frame={frame} palette={resolvePalette(palette)} mood={mood} position={[0, 0, 0.35]} wave={wave} talk={talk} />
-      <VoxelCharacter frame={frame} palette={VOXEL_PALETTES.fire} mood="happy" position={[1.75, 0, -0.2]} rotation={[0, -0.25, 0]} scale={0.9} phase={16} jump={jump} />
+      <VoxelCharacter frame={frame} palette={VOXEL_PALETTES.wood} mood="happy" position={[-1.5, 0, -0.2]} rotation={[0, 0.25, 0]} scale={0.9} phase={8} jump={jump} action="sway" />
+      <Hero frame={frame} palette={resolvePalette(palette)} mood={mood} position={[0, 0, 0.35]} wave={wave} talk={talk} />
+      <VoxelCharacter frame={frame} palette={VOXEL_PALETTES.fire} mood="happy" position={[1.5, 0, -0.2]} rotation={[0, -0.25, 0]} scale={0.9} phase={16} jump={jump} action="cheer" />
+    </>
+  );
+};
+
+/** 7. OceanDock3D: 임수(큰 강/바다)용 — 출렁이는 파스텔 바다 + 나무 부두 + 돛단배 + 구름 */
+export const OceanDock3D: React.FC<SceneStageProps> = ({
+  frame,
+  dur,
+  mood = "curious",
+  palette = "water",
+  partnerPalette = null,
+  talk = true,
+  wave = false,
+  jump = false,
+  coverMode = false,
+}) => {
+  const p = Math.min(1, frame / Math.max(dur, 1));
+  const camZ = coverMode ? 10.2 : interpolate(p, [0, 1], [9.8, 8.8]);
+  const boatX = interpolate(p, [0, 1], [-4.2, 4.6]);
+  const tiles: React.ReactNode[] = [];
+  for (let gx = -6; gx <= 6; gx++) {
+    for (let gz = -9; gz <= 3; gz++) {
+      const w = Math.sin(frame / 14 + gx * 0.75 + gz * 0.55) * 0.13;
+      const dark = (gx + gz) % 2 === 0;
+      tiles.push(
+        <mesh key={`${gx}_${gz}`} position={[gx * 1.3, -0.55 + w, gz * 1.3]}>
+          <boxGeometry args={[1.26, 0.5, 1.26]} />
+          <meshStandardMaterial color={dark ? "#4dabf7" : "#74c0fc"} roughness={0.35} />
+        </mesh>,
+      );
+    }
+  }
+  return (
+    <>
+      <color attach="background" args={["#c5ecff"]} />
+      <fog attach="fog" args={["#d8f3ff", 13, 30]} />
+      <CamRig pos={[Math.sin(frame / 52) * 0.2, coverMode ? 2.55 : 2.3, camZ]} lookAt={[0, coverMode ? 2.05 : 1.5, 0]} />
+
+      <hemisphereLight args={["#ffffff", "#74c0fc", 1.2]} />
+      <directionalLight position={[4, 8, 6]} intensity={1.35} color="#fff9db" castShadow />
+
+      {tiles}
+
+      {/* Wooden dock */}
+      <group position={[0, 0, 0.1]}>
+        <mesh position={[0, -0.12, 0]} receiveShadow castShadow>
+          <boxGeometry args={[5.6, 0.24, 3.4]} />
+          <meshStandardMaterial color="#d9a066" roughness={0.75} />
+        </mesh>
+        {[-2.2, -0.75, 0.75, 2.2].map((px, i) => (
+          <mesh key={i} position={[px, -0.12, 0]} receiveShadow>
+            <boxGeometry args={[0.06, 0.26, 3.42]} />
+            <meshStandardMaterial color="#b9834a" roughness={0.8} />
+          </mesh>
+        ))}
+        {[-2.6, 2.6].map((px, i) => (
+          <mesh key={i} position={[px, 0.35, -1.5]} castShadow>
+            <boxGeometry args={[0.2, 0.9, 0.2]} />
+            <meshStandardMaterial color="#b07d56" roughness={0.8} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Sailboat drifting behind */}
+      <group position={[boatX, 0.05 + Math.sin(frame / 12) * 0.08, -4.2]} rotation={[0, 0, Math.sin(frame / 12) * 0.05]}>
+        <mesh position={[0, 0.1, 0]} castShadow>
+          <boxGeometry args={[1.8, 0.4, 0.8]} />
+          <meshStandardMaterial color="#ffa8a8" roughness={0.6} />
+        </mesh>
+        <mesh position={[0, 0.95, 0]}>
+          <boxGeometry args={[0.08, 1.5, 0.08]} />
+          <meshStandardMaterial color="#b07d56" />
+        </mesh>
+        <mesh position={[0.35, 1.0, 0]}>
+          <boxGeometry args={[0.9, 1.2, 0.05]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.8} />
+        </mesh>
+      </group>
+
+      {/* Sun + clouds */}
+      <mesh position={[3.4, 5.2, -7]} rotation={[0, frame * 0.012, 0]}>
+        <boxGeometry args={[1.6, 1.6, 1.6]} />
+        <meshStandardMaterial color="#fff9db" emissive="#ffd43b" emissiveIntensity={1.4} />
+      </mesh>
+      {[[-2.6, 4.6, -5.2], [1.2, 5.2, -6.2]].map(([cx, cy, cz], i) => (
+        <group key={i} position={[cx + Math.sin(frame / 55 + i) * 0.3, cy, cz]}>
+          <mesh>
+            <boxGeometry args={[2.0, 0.6, 1.0]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.9} />
+          </mesh>
+          <mesh position={[0, 0.38, 0]}>
+            <boxGeometry args={[1.1, 0.42, 0.8]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.9} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Rising bubbles */}
+      {Array.from({ length: 14 }).map((_, i) => (
+        <mesh key={i} position={[((i * 53) % 100) / 14 - 3.5, ((frame * 0.03 + i * 0.5) % 3.6) + 0.2, -1.5 - ((i * 17) % 100) / 30]}>
+          <boxGeometry args={[0.1, 0.1, 0.1]} />
+          <meshStandardMaterial color="#e7f5ff" emissive="#a5d8ff" emissiveIntensity={0.7} transparent opacity={0.85} />
+        </mesh>
+      ))}
+
+      {partnerPalette ? (
+        <TwoOrOneCharacters frame={frame} mood={mood} palette={palette} partnerPalette={partnerPalette} talk={talk} wave={wave} jump={jump} spacing={1.2} />
+      ) : (
+        <Hero frame={frame} palette={resolvePalette(palette)} mood={mood} position={[0, 0, 0.3]} rotation={[0, 0.1, 0]} talk={talk} wave={wave} jump={jump} />
+      )}
     </>
   );
 };
 
 export const BrightVoxelStage: React.FC<SceneStageProps & { backdrop: BackdropKey }> = ({ backdrop, ...rest }) => {
+  const dir: Direction = {
+    camera: rest.camera || "front",
+    action: rest.action,
+    partnerAction: rest.partnerAction,
+    effect: rest.effect,
+    speaking: rest.speaking,
+    variant: rest.variant || 0,
+    frame: rest.frame,
+    dur: rest.dur,
+    cover: Boolean(rest.coverMode),
+  };
+  let scene: React.ReactNode;
   switch (backdrop) {
     case "cafe":
-      return <SunnyCafe3D {...rest} />;
+      scene = <SunnyCafe3D {...rest} />;
+      break;
     case "office":
-      return <PastelOffice3D {...rest} />;
+      scene = <PastelOffice3D {...rest} />;
+      break;
     case "garden":
-      return <CloudGarden3D {...rest} />;
+      scene = <CloudGarden3D {...rest} />;
+      break;
     case "sunset":
-      return <SunsetTerrace3D {...rest} />;
+      scene = <SunsetTerrace3D {...rest} />;
+      break;
     case "mint":
-      return <MintRoom3D {...rest} />;
+      scene = <MintRoom3D {...rest} />;
+      break;
+    case "ocean":
+      scene = <OceanDock3D {...rest} />;
+      break;
     case "sky":
     default:
-      return <RainbowSky3D {...rest} />;
+      scene = <RainbowSky3D {...rest} />;
   }
+  return <DirectionCtx.Provider value={dir}>{scene}</DirectionCtx.Provider>;
 };
