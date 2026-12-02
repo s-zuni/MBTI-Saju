@@ -1,14 +1,14 @@
-// 연말·새해 990원 사주 이용자 대상 50% 반값 업셀 이벤트 공용 설정 (프론트엔드 & API 서버 공용)
+// 연말·새해 990원 사주 이용자 대상 업셀 이벤트 공용 설정 (3년 리포트 특별가 9,800원, 카톡 상담 50% 반값) (프론트엔드 & API 서버 공용)
 
 export const YEAR_END_EVENT = {
   id: 'ny2027_half_off',
-  name: '연말·새해 990원 사주 고객 50% 반값 특별전',
+  name: '연말·새해 990원 사주 고객 특별 혜택',
   enabled: true,
   startAt: '2026-12-01T00:00:00+09:00',
   endAt: '2027-01-31T23:59:59+09:00',
   eligibleAmount: 990,
   passValidHours: 72,
-  deepReportEventPrice: 14500,
+  deepReportEventPrice: 9800,
   kakaoEventPrices: {
     single: 4900,
     triple: 9900,

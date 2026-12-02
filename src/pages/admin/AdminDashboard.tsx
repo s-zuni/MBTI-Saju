@@ -120,7 +120,7 @@ const AdminDashboard: React.FC = () => {
                 // 6. 서비스별 크레딧 사용 내역 (레거시)
                 supabase.from('credit_usages').select('service_type').gte('used_at', weekISO),
                 // 7. 단건 결제 내역 (migration 18 적용 전에도 graceful 처리)
-                supabase.from('service_orders').select('id, order_id, service_type, service_name, amount, status, created_at').order('created_at', { ascending: false }),
+                supabase.from('service_orders').select('*').order('created_at', { ascending: false }),
             ]);
 
             const singleServiceReady =
@@ -128,7 +128,8 @@ const AdminDashboard: React.FC = () => {
                 !serviceOrdersResult.value.error &&
                 Array.isArray(serviceOrdersResult.value.data);
 
-            const svcRows: any[] = singleServiceReady ? (serviceOrdersResult.value as any).data : [];
+            // 테스트 키(is_test) 결제는 매출·건수 집계에서 제외
+            const svcRows: any[] = singleServiceReady ? (serviceOrdersResult.value as any).data.filter((row: any) => !row.is_test) : [];
             const singleServiceSales = svcRows
                 .filter((row: any) => row.status !== 'refunded' && row.status !== 'cancelled')
                 .reduce((sum: number, row: any) => sum + (Number(row.amount) || 0), 0);
@@ -228,6 +229,7 @@ const AdminDashboard: React.FC = () => {
                 Array.isArray(serviceOrdersResult.value.data)
             ) {
                 serviceOrdersResult.value.data.forEach((row: any) => {
+                    if (row.is_test) return;
                     if (row.status === 'refunded' || row.status === 'cancelled') return;
                     if (row.created_at && row.created_at < weekISO) return;
                     const svc = String(row.service_type || '');

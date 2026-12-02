@@ -97,7 +97,7 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
             {showHalfOff ? (
               <div className="mt-8 space-y-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500 text-white text-xs font-black">
-                  <Sparkles className="w-3.5 h-3.5" /> 990원 사주 이용 고객 50% 반값 적용됨
+                  <Sparkles className="w-3.5 h-3.5" /> 990원 사주 이용 고객 특별가 적용됨
                 </div>
                 <div className="flex items-baseline gap-3 flex-wrap">
                   <span className="text-xs text-slate-400 line-through">{original}</span>
@@ -117,7 +117,7 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
                 </div>
                 {eventActive && (
                   <p className="inline-block text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">
-                    연말·새해 이벤트: 990원 사주 이용 고객은 50% 반값(14,500원)으로 자동 할인됩니다.
+                    연말·새해 이벤트: 990원 사주 이용 고객은 특별가(9,800원)로 자동 할인됩니다.
                   </p>
                 )}
               </div>
@@ -255,7 +255,7 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
         <div className="max-w-3xl mx-auto text-center">
           <div className="text-xs font-bold tracking-widest text-[#FFB7B2] mb-4">요금 안내</div>
           <h2 className="text-2xl md:text-4xl font-black tracking-tight leading-tight">
-            {showHalfOff ? '990원 이용 고객 전용 50% 반값 혜택 적용' : `지금 신청하면 ${DEEP_REPORT_DISCOUNT_RATE}% 할인`}
+            {showHalfOff ? '990원 이용 고객 전용 특별가 혜택 적용' : `지금 신청하면 ${DEEP_REPORT_DISCOUNT_RATE}% 할인`}
           </h2>
           <div className="mt-8 flex items-baseline justify-center gap-3 flex-wrap">
             <span className="text-base text-slate-500 line-through">{original}</span>

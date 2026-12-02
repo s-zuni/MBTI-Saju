@@ -31,6 +31,7 @@ interface Payment {
         email: string;
     } | null;
     email?: string;
+    is_test?: boolean;
 }
 
 const PaymentManagement: React.FC = () => {
@@ -38,6 +39,7 @@ const PaymentManagement: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [typeFilter, setTypeFilter] = useState<'all' | 'single_service' | 'deep_report' | 'credit'>('all');
+    const [showTest, setShowTest] = useState(false);
     const [serviceOrdersMissing, setServiceOrdersMissing] = useState(false);
     const [refundingId, setRefundingId] = useState<string | null>(null);
     const [selectedPaymentInfo, setSelectedPaymentInfo] = useState<any>(null);
@@ -125,7 +127,8 @@ const PaymentManagement: React.FC = () => {
                     order_id: p.order_id,
                     payment_method: p.payment_method,
                     profiles: { name: displayName, email: displayEmail },
-                    email: displayEmail
+                    email: displayEmail,
+                    is_test: Boolean(p.is_test),
                 };
             });
 
@@ -144,6 +147,7 @@ const PaymentManagement: React.FC = () => {
                 payment_id: s.payment_key || '-',
                 order_id: s.order_id,
                 payment_method: s.payment_method || '카드',
+                is_test: Boolean(s.is_test),
                 profiles: {
                     name: s.customer_name || (s.user_id ? '회원' : '비회원'),
                     email: s.service_type || '-'
@@ -244,6 +248,7 @@ const PaymentManagement: React.FC = () => {
 
 
     const filteredPayments = payments.filter(p => {
+        if (p.is_test && !showTest) return false;
         if (typeFilter !== 'all' && p.type !== typeFilter) return false;
         const q = searchTerm.toLowerCase().trim();
         if (!q) return true;
@@ -382,7 +387,11 @@ const PaymentManagement: React.FC = () => {
                     <h2 className="text-2xl font-black text-slate-800 tracking-tight">결제 / 단건주문 관리</h2>
                     <p className="text-slate-500 font-medium text-sm">비회원 단건 결제(490·990원), 심층 리포트 및 기존 크레딧 내역을 통합 조회·환불합니다.</p>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex gap-3 items-center">
+                    <label className="flex items-center gap-1.5 text-xs font-bold text-slate-500 whitespace-nowrap cursor-pointer">
+                        <input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} />
+                        테스트 결제 표시
+                    </label>
                     <div className="relative">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
                         <input
@@ -467,7 +476,7 @@ const PaymentManagement: React.FC = () => {
                                                     <span className="bg-blue-50 text-blue-600 text-[10px] px-2 py-0.5 rounded-md font-black whitespace-nowrap mt-0.5">크레딧충전</span>
                                                 )}
                                                 <div>
-                                                    <div className="text-slate-800 font-bold">{p.profiles?.name || '비회원'}</div>
+                                                    <div className="text-slate-800 font-bold">{p.profiles?.name || '비회원'}{p.is_test && <span className="ml-1.5 bg-amber-100 text-amber-700 text-[10px] px-1.5 py-0.5 rounded font-black">테스트</span>}</div>
                                                     <div className="text-xs text-slate-400">{p.profiles?.email || '-'}</div>
                                                     {p.order_id && (
                                                         <div className="text-[10px] text-slate-400 mt-0.5 font-mono truncate max-w-[230px]" title={p.order_id}>

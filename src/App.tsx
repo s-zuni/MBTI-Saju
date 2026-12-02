@@ -42,7 +42,7 @@ import KakaoConsultCard from './components/KakaoConsultCard';
 import { trackOnce } from './utils/analytics';
 const AnalysisModal = lazy(() => import('./components/AnalysisModal'));
 const MbtiSajuModal = lazy(() => import('./components/MbtiSajuModal'));
-const DeepReportModal = lazy(() => import('./components/DeepReportModal'));
+const DeepReportApplyPage = lazy(() => import('./pages/DeepReportApplyPage'));
 const RecommendationModal = lazy(() => import('./components/RecommendationModal'));
 const CompatibilityModal = lazy(() => import('./components/CompatibilityModal'));
 const CreditPurchaseModal = lazy(() => import('./components/CreditPurchaseModal'));
@@ -320,7 +320,7 @@ function AppContent({
                   <Route path="/support" element={<SupportPage session={session} />} />
                   <Route path="/mypage" element={
                     <MyPage
-                      onOpenDeepReport={(reportType) => openModal('deepReport', undefined, { reportType })}
+                      onOpenDeepReport={(reportType) => navigate(reportType ? `/premium/apply?type=${reportType}` : '/premium/apply')}
                       onOpenMbtiSaju={() => openModal('mbtiSaju')}
                       onJamidusuClick={() => navigate('/myluck?type=jamidusu')}
                       onOpenCompatibility={() => navigate('/relationship')}
@@ -379,7 +379,8 @@ function AppContent({
                   <Route path="/chat" element={<ConsultationPage session={session} />} />
                   <Route path="/relationship" element={<RelationshipPage session={session} />} />
                   <Route path="/gold" element={<GoldPage session={session} />} />
-                  <Route path="/premium" element={<DeepReportLandingPage onOpenDeepReport={(reportType) => openModal('deepReport', undefined, { reportType })} />} />
+                  <Route path="/premium" element={<DeepReportLandingPage onOpenDeepReport={(reportType) => navigate(reportType ? `/premium/apply?type=${reportType}` : '/premium/apply')} />} />
+                  <Route path="/premium/apply" element={<DeepReportApplyPage session={session} />} />
                   <Route path="/myluck" element={<MyLuckPage session={session} />} />
                   <Route path="/today-fortune" element={<Navigate to="/myluck?type=today" replace />} />
                   <Route path="/today-tarot" element={<Navigate to="/myluck?type=tarot" replace />} />
@@ -409,18 +410,13 @@ function AppContent({
                 onNavigate={(service) => {
                   closeAllModals();
                   if (service === 'fortune') navigate('/myluck?type=today');
-                  else openModal((service === 'mbti' ? 'deepReport' : service) as any);
+                  else if (service === 'mbti') navigate('/premium/apply');
+                  else openModal(service as any);
                 }}
                 refreshCredits={refreshCredits}
                 credits={credits}
                 session={session}
-                onOpenDeepReport={(reportType) => openModal('deepReport', undefined, { reportType })}
-              />
-              <DeepReportModal
-                isOpen={modals?.deepReport?.isOpen || false}
-                onClose={() => closeModal('deepReport')}
-                session={session}
-                initialReportType={modals?.deepReport?.data?.reportType}
+                onOpenDeepReport={(reportType) => navigate(reportType ? `/premium/apply?type=${reportType}` : '/premium/apply')}
               />
 
               <RecommendationModal

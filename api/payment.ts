@@ -124,7 +124,7 @@ async function validatePromoCoupon(
     sourceOrder?: any;
 }> {
     if (!isYearEndEventActive()) {
-        return { valid: false, reason: '연말·새해 반값 이벤트 기간이 종료되었습니다.' };
+        return { valid: false, reason: '연말·새해 특별 이벤트 기간이 종료되었습니다.' };
     }
 
     const code = normalizePromoCode(rawCode);
@@ -167,7 +167,7 @@ async function validatePromoCoupon(
         }
 
         if (target === 'deep_report' && coupon.deep_report_used_at) {
-            return { valid: false, reason: '이 코드는 이미 3년 심층 리포트 반값 할인에 사용되었습니다.' };
+            return { valid: false, reason: '이 코드는 이미 3년 심층 리포트 특별가 할인에 사용되었습니다.' };
         }
 
         if (target === 'kakao_consult' && coupon.kakao_consult_used_at) {
@@ -516,6 +516,8 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
         }
 
         const approvedAmount = Number(tossData.totalAmount || amount);
+        // 테스트 키 결제는 매출 집계에서 제외하기 위해 표시한다(라이브 결제에는 컬럼을 쓰지 않는다).
+        const isTestPayment = String(process.env.TOSS_SECRET_KEY || '').startsWith('test_') || tossData.mId === 'tosstest';
         const productId = tossData.metadata?.productId || (isSingleServiceOrder ? 'single_service' : 'credit_custom');
         const metadataUserId = tossData.metadata?.userId || tossData.customerKey || tossData.metadata?.customerKey;
         const isNamedUser = (val?: string | null) => Boolean(val && val !== 'ANONYMOUS' && !val.startsWith('GUEST_'));
@@ -559,6 +561,7 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
                     user_id: authedUser?.id || null,
                     customer_name: tossData.customerName || null,
                     client_ip: getClientIp(req),
+                    ...(isTestPayment ? { is_test: true } : {}),
                 });
 
             if (insertOrderError) {
@@ -695,6 +698,7 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
                 status: 'paid',
                 payment_id: paymentKey,
                 amount: approvedAmount,
+                ...(isTestPayment ? { is_test: true } : {}),
             };
             if (appliedDeepPromoCode) {
                 deepUpdatePayload.promo_code = appliedDeepPromoCode;
@@ -707,6 +711,14 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
 
             if (updateError) {
                 console.error('Failed to update deep report status:', updateError);
+                if (appliedDeepPromoCode) {
+                    // 쿠폰만 소진되고 주문이 미반영되면 재시도 시 반값이 거부되므로 소진 상태를 되돌린다.
+                    await supabaseAdmin
+                        .from('promo_coupons')
+                        .update({ deep_report_used_at: null, deep_report_order_id: null })
+                        .eq('code', appliedDeepPromoCode)
+                        .eq('deep_report_order_id', String(orderId));
+                }
                 throw updateError;
             }
 

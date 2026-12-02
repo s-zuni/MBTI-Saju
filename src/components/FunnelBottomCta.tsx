@@ -68,12 +68,12 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
       <div className="space-y-1.5 px-1">
         <p className="text-sm font-bold text-stone-500">
           {showDeepHalfOff || showKakaoHalfOff
-            ? '연말·새해 990원 이용 고객 전용 · 50% 반값 패스 발급 완료'
+            ? '연말·새해 990원 이용 고객 전용 · 특별 혜택 패스 발급 완료'
             : '심층 해답 · 1:1 전문가 솔루션'}
         </p>
         <h4 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight break-keep">
           {showDeepHalfOff || showKakaoHalfOff
-            ? '방금 990원 분석을 이용하신 고객님께만 3년 리포트 & 1:1 상담을 50% 반값으로 열어드렸어요!'
+            ? '방금 990원 분석을 이용하신 고객님께만 3년 리포트 특별가 & 1:1 상담 반값 혜택을 열어드렸어요!'
             : title}
         </h4>
         <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed break-keep">
@@ -82,7 +82,7 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
         {(showDeepHalfOff || showKakaoHalfOff) && remainingText && (
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black mt-1">
             <Clock className="w-3.5 h-3.5" />
-            <span>반값 패스 유효기간: {remainingText} (코드: {pass?.code})</span>
+            <span>혜택 패스 유효기간: {remainingText} (코드: {pass?.code})</span>
           </div>
         )}
       </div>
@@ -93,7 +93,7 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             {showDeepHalfOff ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500 text-white text-xs font-black">
-                <Sparkles className="w-3.5 h-3.5" /> 990원 고객 50% 반값 적용 중
+                <Sparkles className="w-3.5 h-3.5" /> 990원 고객 특별가 적용 중
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-amber-200">
@@ -123,7 +123,7 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
               <span className="text-2xl font-black text-amber-300">
                 {YEAR_END_EVENT.deepReportEventPrice.toLocaleString()}원
               </span>
-              <span className="text-xs font-black text-rose-300">(반값 50% OFF)</span>
+              <span className="text-xs font-black text-rose-300">(특별가 66% OFF)</span>
             </div>
           ) : (
             <div className="flex items-baseline gap-2.5 pt-1">
@@ -135,7 +135,7 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
               </span>
               {eventActive && !pass && (
                 <span className="text-xs font-bold text-rose-300">
-                  · 990원 사주 이용 시 14,500원 반값
+                  · 990원 사주 이용 시 9,800원 특별가
                 </span>
               )}
             </div>
@@ -146,7 +146,7 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
             onClick={handleReportClick}
             className="w-full py-4 px-5 rounded-xl bg-white hover:bg-stone-100 text-slate-950 font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
           >
-            <span>{showDeepHalfOff ? '50% 반값으로 3년 심층 리포트 받기' : '3년 심층 리포트 받기'}</span>
+            <span>{showDeepHalfOff ? '특별가로 3년 심층 리포트 받기' : '3년 심층 리포트 받기'}</span>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </div>

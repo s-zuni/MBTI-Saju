@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { Loader2, Info, Clock, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Loader2, Info, Clock, Sparkles, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { requestPayment } from '../payment';
 import { readGuestProfile } from '../hooks/useGuestProfile';
 import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
@@ -14,11 +15,8 @@ import {
   type DeepReportType,
 } from '../config/deepReportConfig';
 
-interface DeepReportModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+interface DeepReportApplyPageProps {
   session: any;
-  initialReportType?: string;
 }
 
 interface PreviewRow {
@@ -29,9 +27,18 @@ interface PreviewRow {
   total: number;
 }
 
+// 예약 일자 선택은 폐지: 접수일(오늘)을 기록용으로만 저장한다.
+const todayLocalDate = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0] as string;
+};
+
 const SCORE_LABELS: [keyof PreviewRow['scores'], string][] = [['wealth', '재물'], ['career', '커리어'], ['love', '인연'], ['health', '건강']];
 
-const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, session, initialReportType }) => {
+const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialReportType = searchParams.get('type') || undefined;
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<PreviewRow[] | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -46,7 +53,6 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
     gender: '',
     reportType: (initialReportType === 'saju' ? 'saju' : 'mbti_saju') as DeepReportType,
     specialRequest: '',
-    reservationDate: '',
     partnerInfo: {
       includePartner: false,
       name: '',
@@ -64,33 +70,9 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
   const [promoInput, setPromoInput] = useState('');
   const [promoStatusMsg, setPromoStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [promoApplying, setPromoApplying] = useState(false);
-  const [availability, setAvailability] = useState<Record<string, boolean>>({});
-
-  // 다음 4일 계산 (오늘 포함)
-  const availableDates = React.useMemo(() => {
-    return Array.from({ length: 4 }).map((_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      return (new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0] as string);
-    });
-  }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      const setAllAvailable = () => {
-        const newAvail: Record<string, boolean> = {};
-        availableDates.forEach(d => {
-          newAvail[d] = true;
-        });
-        setAvailability(newAvail);
-        setFormData(prev => ({ ...prev, reservationDate: prev.reservationDate || availableDates[0] || "" }));
-      };
-      setAllAvailable();
-    }
-  }, [isOpen, availableDates]);
-
-  useEffect(() => {
-    if (!isOpen) return;
+    window.scrollTo(0, 0);
     const guest = readGuestProfile();
     const meta = session?.user?.user_metadata;
     setFormData(prev => ({
@@ -101,26 +83,13 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
       mbti: prev.mbti || meta?.mbti || guest.mbti || '',
       gender: prev.gender || meta?.gender || guest.gender || '',
     }));
-  }, [isOpen, session]);
+  }, [session]);
 
   useEffect(() => {
-    if (isOpen && initialReportType) {
+    if (initialReportType) {
       setFormData(prev => ({ ...prev, reportType: initialReportType === 'saju' ? 'saju' : 'mbti_saju' }));
     }
-  }, [isOpen, initialReportType]);
-
-  // ESC 키로 닫기
-  useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleEsc);
-    }
-    return () => window.removeEventListener('keydown', handleEsc);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  }, [initialReportType]);
 
   // 무료 미리보기: 올해 남은 기간 + 앞으로 3개년 점수표 (AI 호출 없는 서버 계산값)
   const handlePreview = async () => {
@@ -161,7 +130,7 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
     if (res.valid && res.pass && !res.pass.deepReportUsed) {
       setPromoStatusMsg({
         type: 'ok',
-        text: `50% 반값 할인코드(${res.pass.code})가 적용되었습니다! (${formatWon(YEAR_END_EVENT.deepReportEventPrice)})`,
+        text: `특별가 할인코드(${res.pass.code})가 적용되었습니다! (${formatWon(YEAR_END_EVENT.deepReportEventPrice)})`,
       });
     } else if (res.valid && res.pass?.deepReportUsed) {
       setPromoStatusMsg({ type: 'err', text: '이미 3년 심층 리포트 할인에 사용된 코드입니다.' });
@@ -183,10 +152,6 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
     if (!formData.birthDate.trim()) {
       setLoading(false);
       return alert('생년월일(및 시간)을 입력해주세요.');
-    }
-    if (!formData.reservationDate) {
-      setLoading(false);
-      return alert('예약 일자를 선택해주세요.');
     }
     if (!formData.gender) {
       setLoading(false);
@@ -213,7 +178,7 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
         special_requests: formData.specialRequest,
         amount: amount,
         status: 'pending_payment',
-        reservation_date: formData.reservationDate,
+        reservation_date: todayLocalDate(),
         partner_info: formData.partnerInfo.includePartner ? {
           name: formData.partnerInfo.name,
           birth_info: `${formData.partnerInfo.birthDate} ${formData.partnerInfo.birthTime}`,
@@ -265,39 +230,36 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="fixed inset-0 bg-slate-950/90 backdrop-blur-xl flex justify-center items-end sm:items-center z-[1000] p-0 sm:p-6 overflow-y-auto"
-    >
-      <div className="relative w-full max-w-3xl max-h-[92vh] bg-white rounded-t-[32px] sm:rounded-[32px] overflow-hidden flex flex-col sm:my-auto shadow-2xl">
-        <button onClick={onClose} className="absolute top-6 right-6 p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200 transition-colors z-10">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+    <div className="bg-slate-50 min-h-screen pt-24 md:pt-28 pb-28 md:pb-16 px-4 text-slate-950">
+      <div className="w-full max-w-2xl mx-auto">
+        <button
+          type="button"
+          onClick={() => navigate('/premium')}
+          className="mb-5 inline-flex items-center gap-1 text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" /> 리포트 소개로 돌아가기
         </button>
 
-        <div className="p-8 md:p-10 pb-6 shrink-0 bg-[#0A0A0A] text-white">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl flex items-center justify-center shadow-lg">
-              <span className="material-symbols-outlined text-white text-3xl">auto_awesome</span>
-            </div>
+        <div className="mb-8">
+          <div className="inline-flex items-center gap-2 mb-3">
+            <span className="w-2 h-2 rounded-full bg-[#FFB7B2]" />
+            <span className="text-xs font-bold tracking-widest text-violet-600">3년 심층 사주 리포트</span>
           </div>
-          <h2 className="text-3xl md:text-4xl font-newsreader font-light tracking-tight mb-4">운명 심층 분석 리포트 신청</h2>
-          <p className="text-slate-400 text-base md:text-lg font-manrope font-light leading-relaxed max-w-2xl">
-            <strong className="text-white font-medium">정밀 만세력 연산과 최신 MBTI 심리 모델의 교차 분석</strong>을 바탕으로, 전문가가 직접 당신만의 특별한 <span className="text-white italic underline underline-offset-4 decoration-white/30 font-medium">A4 20장 내외</span> 분량의 정밀 리포트를 작성해 드립니다.
+          <h1 className="text-3xl md:text-4xl font-black tracking-tight leading-tight">리포트 신청</h1>
+          <p className="mt-3 text-sm md:text-base text-slate-600 leading-relaxed">
+            만세력 계산과 MBTI 교차 분석으로 만드는 A4 20장 내외의 맞춤 리포트입니다. 아래 정보를 입력하고 결제하면 이메일로 보내드려요.
           </p>
         </div>
 
-        <div className="px-8 md:px-10 py-8 overflow-y-auto custom-scrollbar">
-          
-          <div className="flex flex-col items-center gap-2 mb-8">
-            <span className={`px-4 py-2 text-xs font-black rounded-full shadow-lg tracking-widest uppercase ${
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 md:p-8">
+          <div className="flex flex-col items-start gap-2 mb-8">
+            <span className={`px-4 py-2 text-xs font-black rounded-full shadow-lg tracking-wide ${
               isHalfOffApplied
                 ? 'bg-gradient-to-r from-rose-500 to-violet-600 text-white shadow-rose-500/20'
-                : 'bg-rose-500 text-white shadow-rose-500/20 animate-pulse'
+                : 'bg-rose-500 text-white shadow-rose-500/20'
             }`}>
               {isHalfOffApplied
-                ? `990원 이용 고객 50% 반값 적용 중! (${formatWon(DEEP_REPORT_SALE_PRICE)} → ${formatWon(amount)})`
+                ? `990원 이용 고객 특별가 적용 중! (${formatWon(DEEP_REPORT_SALE_PRICE)} → ${formatWon(amount)})`
                 : `출시 기념 ${DEEP_REPORT_DISCOUNT_RATE}% 특별 할인가 적용 중! (${formatWon(DEEP_REPORT_ORIGINAL_PRICE)} → ${formatWon(DEEP_REPORT_SALE_PRICE)})`}
             </span>
             {isHalfOffApplied && pass?.expiresAt && (
@@ -308,49 +270,6 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
           </div>
 
           <div className="space-y-6">
-            <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-               <div className="flex items-center gap-2 mb-3">
-                 <span className="material-symbols-outlined text-slate-900">calendar_month</span>
-                 <h3 className="text-sm font-black text-slate-900">리포트 예약 일자 선택 <span className="text-rose-500">*</span></h3>
-               </div>
-                <p className="text-xs text-slate-600 mb-4 font-bold flex flex-col gap-1.5 leading-relaxed">
-                  <span className="flex items-center gap-1"><Info className="w-4 h-4 text-violet-600 shrink-0" /> 프리미엄 수기 분석을 받으실 예약 일자를 선택해주세요.</span>
-                  <span className="text-rose-500 font-extrabold flex items-center gap-1">
-                    <span className="material-symbols-outlined text-xs">info</span>
-                    실제 분석과 정밀한 검증에 하루 정도 소요되므로 오늘 신청 시 빠르면 내일, 늦어도 이틀 뒤에 받아보실 수 있습니다.
-                  </span>
-                </p>
-               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {availableDates.map(date => {
-                    const isAvailable = availability[date] !== false;
-                    const isSelected = formData.reservationDate === date;
-                    const dateObj = new Date(date);
-                    const formattedDisplay = `${dateObj.getMonth() + 1}/${dateObj.getDate()} (${['일','월','화','수','목','금','토'][dateObj.getDay()]})`;
-                    
-                    return (
-                      <button
-                        type="button"
-                        key={date}
-                        disabled={!isAvailable}
-                        onClick={() => setFormData({...formData, reservationDate: date})}
-                        className={`py-3 px-2 rounded-xl border-2 text-center transition-all ${
-                          !isAvailable 
-                            ? 'bg-slate-100 border-transparent text-slate-400 cursor-not-allowed opacity-60' 
-                            : isSelected
-                              ? 'bg-violet-600 border-violet-600 text-white shadow-md shadow-violet-600/20'
-                              : 'bg-white border-violet-200 text-slate-700 hover:border-violet-400'
-                        }`}
-                      >
-                        <div className="font-black text-sm">{formattedDisplay}</div>
-                        <div className={`text-[10px] font-bold mt-1 ${isSelected ? 'text-violet-200' : !isAvailable ? 'text-slate-400' : 'text-violet-500'}`}>
-                          {!isAvailable ? '예약 마감' : '예약 가능'}
-                        </div>
-                      </button>
-                    );
-                  })}
-               </div>
-            </div>
-
             <div className="grid md:grid-cols-2 gap-6">
                <div className="space-y-2">
                  <label className="text-sm font-black text-slate-800">받으실 이메일 <span className="text-rose-500">*</span></label>
@@ -646,7 +565,7 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
                <div className="space-y-2 pt-4 border-t border-slate-100">
                  <label className="text-sm font-black text-slate-800 flex items-center gap-1.5">
                    <Sparkles className="w-4 h-4 text-rose-500" />
-                   990원 사주 고객 50% 반값 할인코드 (선택)
+                   990원 사주 고객 특별가 할인코드 (선택)
                  </label>
                  {isHalfOffApplied && pass?.code ? (
                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2 text-xs font-bold text-rose-700">
@@ -687,17 +606,17 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
           </div>
         </div>
 
-        <div className="p-8 border-t border-slate-100 bg-slate-50 shrink-0">
+        <div className="mt-6 pt-6 border-t border-slate-100">
            <div className="flex flex-col items-center gap-1.5 mb-4">
-             <span className="px-3 py-1 bg-amber-50 text-amber-600 text-xs font-black rounded-full border border-amber-200 animate-pulse flex items-center gap-1">
-               <Clock className="w-3 h-3" /> 실시간 분석 진행 중! (주문 순차 제작)
+             <span className="px-3 py-1 bg-amber-50 text-amber-600 text-xs font-black rounded-full border border-amber-200 flex items-center gap-1">
+               <Clock className="w-3 h-3" /> 결제 후 분석·검증에 약 하루가 걸려요 (주문 순차 제작)
              </span>
              <p className="text-xs font-bold text-slate-600">
                최종 결제 금액:{' '}
                {isHalfOffApplied ? (
                  <>
                    <span className="line-through text-slate-400 mr-1">{formatWon(DEEP_REPORT_SALE_PRICE)}</span>
-                   <span className="text-rose-600 font-black">{formatWon(amount)} (50% 반값 적용)</span>
+                   <span className="text-rose-600 font-black">{formatWon(amount)} (990원 고객 특별가)</span>
                  </>
                ) : (
                  <span className="text-slate-900 font-black">{formatWon(amount)}</span>
@@ -727,13 +646,8 @@ const DeepReportModal: React.FC<DeepReportModalProps> = ({ isOpen, onClose, sess
            </p>
         </div>
       </div>
-      <style dangerouslySetInnerHTML={{__html: `
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-      `}} />
     </div>
   );
 };
 
-export default DeepReportModal;
+export default DeepReportApplyPage;
