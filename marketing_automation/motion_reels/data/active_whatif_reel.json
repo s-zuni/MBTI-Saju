@@ -1,0 +1,682 @@
+{
+ "id": "whatif_mbti_II",
+ "title": "MBTI가 I인 사람끼리 연애한다면?",
+ "titleLines": [
+  "MBTI가 I인 사람끼리",
+  "연애한다면?"
+ ],
+ "endCard": "내 사주 궁합은? 프로필 링크",
+ "hero": {
+  "name": "I",
+  "gender": "♂",
+  "sub": "생각하는 I",
+  "traits": [
+   "혼자",
+   "충전",
+   "신중"
+  ],
+  "palette": "fire",
+  "color": "#ffa94d"
+ },
+ "partner": {
+  "name": "I",
+  "gender": "♀",
+  "sub": "말없는 I",
+  "traits": [
+   "침묵",
+   "생각",
+   "귀찮"
+  ],
+  "palette": "water",
+  "color": "#a5d8ff"
+ },
+ "gaugeTitle": "연애 온도",
+ "startGauge": 36.5,
+ "audioFile": "audio/voice_auto.wav",
+ "duration": 40.17,
+ "scenes": [
+  {
+   "id": "hook",
+   "text": "MBTI가 I인 사람끼리 연애한다면?",
+   "chapter": null,
+   "chip": null,
+   "prop": null,
+   "gauge": 36.5,
+   "gaugeLabel": null,
+   "backdrop": "cafe",
+   "cams": [
+    "front"
+   ],
+   "solo": null,
+   "action": "idle",
+   "partnerAction": "idle",
+   "effect": "none",
+   "palette": "fire",
+   "partnerPalette": "water",
+   "start": 0.0,
+   "end": 2.941,
+   "words": [
+    {
+     "w": "MBTI가",
+     "s": 0.0,
+     "e": 0.96
+    },
+    {
+     "w": "I인",
+     "s": 0.96,
+     "e": 1.38
+    },
+    {
+     "w": "사람끼리",
+     "s": 1.38,
+     "e": 2.0
+    },
+    {
+     "w": "연애한다면?",
+     "s": 2.0,
+     "e": 2.64
+    }
+   ]
+  },
+  {
+   "id": "beat1",
+   "text": "첫 만남부터 카톡은 백 통에 답장은 응응.",
+   "chapter": "첫 만남",
+   "chip": "#철벽남",
+   "prop": "phone",
+   "gauge": 10.0,
+   "gaugeLabel": null,
+   "backdrop": "mint",
+   "cams": [
+    "orbitL",
+    "close"
+   ],
+   "solo": "fire",
+   "action": "think",
+   "partnerAction": "idle",
+   "effect": "dots",
+   "palette": "fire",
+   "partnerPalette": null,
+   "start": 2.941,
+   "end": 6.648,
+   "words": [
+    {
+     "w": "첫",
+     "s": 2.941,
+     "e": 3.221
+    },
+    {
+     "w": "만남부터",
+     "s": 3.221,
+     "e": 3.941
+    },
+    {
+     "w": "카톡은",
+     "s": 3.941,
+     "e": 4.717
+    },
+    {
+     "w": "백",
+     "s": 4.717,
+     "e": 4.989
+    },
+    {
+     "w": "통에",
+     "s": 4.989,
+     "e": 5.261
+    },
+    {
+     "w": "답장은",
+     "s": 5.261,
+     "e": 6.141
+    },
+    {
+     "w": "응응.",
+     "s": 6.141,
+     "e": 6.441
+    }
+   ]
+  },
+  {
+   "id": "beat2",
+   "text": "데이트 날짜를 잡는데 백 년이 걸린다.",
+   "chapter": null,
+   "chip": "#느림보",
+   "prop": "calendar",
+   "gauge": 20.0,
+   "gaugeLabel": null,
+   "backdrop": "sunset",
+   "cams": [
+    "push",
+    "orbitR"
+   ],
+   "solo": "water",
+   "action": "shrug",
+   "partnerAction": "think",
+   "effect": "question",
+   "palette": "water",
+   "partnerPalette": null,
+   "start": 6.648,
+   "end": 9.435,
+   "words": [
+    {
+     "w": "데이트",
+     "s": 6.648,
+     "e": 7.048
+    },
+    {
+     "w": "날짜를",
+     "s": 7.048,
+     "e": 7.508
+    },
+    {
+     "w": "잡는데",
+     "s": 7.508,
+     "e": 8.16
+    },
+    {
+     "w": "백",
+     "s": 8.16,
+     "e": 8.504
+    },
+    {
+     "w": "년이",
+     "s": 8.504,
+     "e": 8.848
+    },
+    {
+     "w": "걸린다.",
+     "s": 8.848,
+     "e": 9.228
+    }
+   ]
+  },
+  {
+   "id": "beat3",
+   "text": "카페에 앉아서 각자 폰만 백 시간 본다.",
+   "chapter": "일상",
+   "chip": "#각자도생",
+   "prop": "checklist",
+   "gauge": 5.0,
+   "gaugeLabel": null,
+   "backdrop": "garden",
+   "cams": [
+    "low",
+    "wide"
+   ],
+   "solo": null,
+   "action": "idle",
+   "partnerAction": "idle",
+   "effect": "drop",
+   "palette": "fire",
+   "partnerPalette": "water",
+   "start": 9.435,
+   "end": 12.73,
+   "words": [
+    {
+     "w": "카페에",
+     "s": 9.435,
+     "e": 10.115
+    },
+    {
+     "w": "앉아서",
+     "s": 10.115,
+     "e": 10.615
+    },
+    {
+     "w": "각자",
+     "s": 10.615,
+     "e": 11.275
+    },
+    {
+     "w": "폰만",
+     "s": 11.275,
+     "e": 11.795
+    },
+    {
+     "w": "백",
+     "s": 11.795,
+     "e": 11.995
+    },
+    {
+     "w": "시간",
+     "s": 11.995,
+     "e": 12.195
+    },
+    {
+     "w": "본다.",
+     "s": 12.195,
+     "e": 12.515
+    }
+   ]
+  },
+  {
+   "id": "beat4",
+   "text": "말이 없으니 오해도 백 배로 커진다.",
+   "chapter": null,
+   "chip": "#침묵전쟁",
+   "prop": "xmark",
+   "gauge": 0.0,
+   "gaugeLabel": null,
+   "backdrop": "office",
+   "cams": [
+    "high",
+    "orbitL"
+   ],
+   "solo": "fire",
+   "action": "point",
+   "partnerAction": "facepalm",
+   "effect": "spark",
+   "palette": "fire",
+   "partnerPalette": null,
+   "start": 12.73,
+   "end": 16.0,
+   "words": [
+    {
+     "w": "말이",
+     "s": 12.73,
+     "e": 13.13
+    },
+    {
+     "w": "없으니",
+     "s": 13.13,
+     "e": 14.19
+    },
+    {
+     "w": "오해도",
+     "s": 14.19,
+     "e": 14.59
+    },
+    {
+     "w": "백",
+     "s": 14.59,
+     "e": 14.85
+    },
+    {
+     "w": "배로",
+     "s": 14.85,
+     "e": 15.37
+    },
+    {
+     "w": "커진다.",
+     "s": 15.37,
+     "e": 15.79
+    }
+   ]
+  },
+  {
+   "id": "beat5",
+   "text": "서로 집에 가고 싶어 백만 번 고민한다.",
+   "chapter": "위기",
+   "chip": "#집순이",
+   "prop": "house",
+   "gauge": 15.0,
+   "gaugeLabel": null,
+   "backdrop": "sky",
+   "cams": [
+    "close",
+    "push"
+   ],
+   "solo": "water",
+   "action": "walk",
+   "partnerAction": "walk",
+   "effect": "dots",
+   "palette": "water",
+   "partnerPalette": null,
+   "start": 16.0,
+   "end": 19.202,
+   "words": [
+    {
+     "w": "서로",
+     "s": 16.0,
+     "e": 16.38
+    },
+    {
+     "w": "집에",
+     "s": 16.38,
+     "e": 16.82
+    },
+    {
+     "w": "가고",
+     "s": 16.82,
+     "e": 17.22
+    },
+    {
+     "w": "싶어",
+     "s": 17.22,
+     "e": 17.76
+    },
+    {
+     "w": "백만",
+     "s": 17.76,
+     "e": 18.22
+    },
+    {
+     "w": "번",
+     "s": 18.22,
+     "e": 18.46
+    },
+    {
+     "w": "고민한다.",
+     "s": 18.46,
+     "e": 18.96
+    }
+   ]
+  },
+  {
+   "id": "beat6",
+   "text": "연락 두절에 백지장처럼 아득해진다.",
+   "chapter": null,
+   "chip": "#단절",
+   "prop": "letter",
+   "gauge": 8.0,
+   "gaugeLabel": null,
+   "backdrop": "ocean",
+   "cams": [
+    "orbitR",
+    "low"
+   ],
+   "solo": "fire",
+   "action": "surprise",
+   "partnerAction": "idle",
+   "effect": "question",
+   "palette": "fire",
+   "partnerPalette": null,
+   "start": 19.202,
+   "end": 22.327,
+   "words": [
+    {
+     "w": "연락",
+     "s": 19.202,
+     "e": 19.642
+    },
+    {
+     "w": "두절에",
+     "s": 19.642,
+     "e": 20.422
+    },
+    {
+     "w": "백지장처럼",
+     "s": 20.422,
+     "e": 21.362
+    },
+    {
+     "w": "아득해진다.",
+     "s": 21.362,
+     "e": 22.082
+    }
+   ]
+  },
+  {
+   "id": "beat7",
+   "text": "결국 마음의 문을 백 년 동안 닫는다.",
+   "chapter": "결별",
+   "chip": "#동굴",
+   "prop": "heartbreak",
+   "gauge": 0.0,
+   "gaugeLabel": null,
+   "backdrop": "mint",
+   "cams": [
+    "wide",
+    "high"
+   ],
+   "solo": null,
+   "action": "shrug",
+   "partnerAction": "shrug",
+   "effect": "drop",
+   "palette": "fire",
+   "partnerPalette": "water",
+   "start": 22.327,
+   "end": 25.947,
+   "words": [
+    {
+     "w": "결국",
+     "s": 22.327,
+     "e": 22.987
+    },
+    {
+     "w": "마음의",
+     "s": 22.987,
+     "e": 23.747
+    },
+    {
+     "w": "문을",
+     "s": 23.747,
+     "e": 24.307
+    },
+    {
+     "w": "백",
+     "s": 24.307,
+     "e": 24.627
+    },
+    {
+     "w": "년",
+     "s": 24.627,
+     "e": 24.827
+    },
+    {
+     "w": "동안",
+     "s": 24.827,
+     "e": 25.147
+    },
+    {
+     "w": "닫는다.",
+     "s": 25.147,
+     "e": 25.747
+    }
+   ]
+  },
+  {
+   "id": "clash",
+   "text": "안 맞는 사람끼리 만나면 고생만 한다.",
+   "chapter": null,
+   "chip": null,
+   "prop": null,
+   "gauge": 0.0,
+   "gaugeLabel": null,
+   "backdrop": "sunset",
+   "cams": [
+    "orbitL",
+    "close"
+   ],
+   "solo": null,
+   "action": "facepalm",
+   "partnerAction": "facepalm",
+   "effect": "drop",
+   "palette": "fire",
+   "partnerPalette": "water",
+   "start": 25.947,
+   "end": 29.393,
+   "words": [
+    {
+     "w": "안",
+     "s": 25.947,
+     "e": 26.267
+    },
+    {
+     "w": "맞는",
+     "s": 26.267,
+     "e": 26.627
+    },
+    {
+     "w": "사람끼리",
+     "s": 26.627,
+     "e": 27.367
+    },
+    {
+     "w": "만나면",
+     "s": 27.367,
+     "e": 28.047
+    },
+    {
+     "w": "고생만",
+     "s": 28.047,
+     "e": 28.927
+    },
+    {
+     "w": "한다.",
+     "s": 28.927,
+     "e": 29.167
+    }
+   ]
+  },
+  {
+   "id": "turn",
+   "text": "그런데 놀랍게도 완벽한 평화가 찾아온다.",
+   "chapter": null,
+   "chip": null,
+   "prop": null,
+   "gauge": 0.0,
+   "gaugeLabel": null,
+   "backdrop": "garden",
+   "cams": [
+    "push",
+    "orbitR"
+   ],
+   "solo": null,
+   "action": "nod",
+   "partnerAction": "nod",
+   "effect": "exclaim",
+   "palette": "fire",
+   "partnerPalette": "water",
+   "start": 29.393,
+   "end": 33.488,
+   "words": [
+    {
+     "w": "그런데",
+     "s": 29.393,
+     "e": 30.173
+    },
+    {
+     "w": "놀랍게도",
+     "s": 30.173,
+     "e": 31.433
+    },
+    {
+     "w": "완벽한",
+     "s": 31.433,
+     "e": 32.013
+    },
+    {
+     "w": "평화가",
+     "s": 32.013,
+     "e": 32.673
+    },
+    {
+     "w": "찾아온다.",
+     "s": 32.673,
+     "e": 33.293
+    }
+   ]
+  },
+  {
+   "id": "reveal",
+   "text": "혼자만의 시간을 완벽히 이해해 준다.",
+   "chapter": "알고 보니",
+   "chip": null,
+   "prop": null,
+   "gauge": 36.5,
+   "gaugeLabel": "딱 좋은 온도",
+   "backdrop": "sky",
+   "cams": [
+    "low",
+    "wide"
+   ],
+   "solo": null,
+   "action": "lean",
+   "partnerAction": "lean",
+   "effect": "heart",
+   "palette": "fire",
+   "partnerPalette": "water",
+   "start": 33.488,
+   "end": 36.236,
+   "words": [
+    {
+     "w": "혼자만의",
+     "s": 33.488,
+     "e": 34.108
+    },
+    {
+     "w": "시간을",
+     "s": 34.108,
+     "e": 34.768
+    },
+    {
+     "w": "완벽히",
+     "s": 34.768,
+     "e": 35.388
+    },
+    {
+     "w": "이해해",
+     "s": 35.388,
+     "e": 35.76
+    },
+    {
+     "w": "준다.",
+     "s": 35.76,
+     "e": 36.008
+    }
+   ]
+  },
+  {
+   "id": "tag",
+   "text": "주변에 I끼리 커플 있으면 댓글로 소환해 보세요.",
+   "chapter": null,
+   "chip": null,
+   "prop": null,
+   "gauge": 36.5,
+   "gaugeLabel": "딱 좋은 온도",
+   "backdrop": "cafe",
+   "cams": [
+    "high",
+    "orbitL",
+    "close"
+   ],
+   "solo": null,
+   "action": "cheer",
+   "partnerAction": "cheer",
+   "effect": "heart",
+   "palette": "fire",
+   "partnerPalette": "water",
+   "start": 36.236,
+   "end": 39.67,
+   "words": [
+    {
+     "w": "주변에",
+     "s": 36.236,
+     "e": 36.876
+    },
+    {
+     "w": "I끼리",
+     "s": 36.876,
+     "e": 37.256
+    },
+    {
+     "w": "커플",
+     "s": 37.256,
+     "e": 37.556
+    },
+    {
+     "w": "있으면",
+     "s": 37.556,
+     "e": 37.936
+    },
+    {
+     "w": "댓글로",
+     "s": 37.936,
+     "e": 38.796
+    },
+    {
+     "w": "소환해",
+     "s": 38.796,
+     "e": 39.196
+    },
+    {
+     "w": "보세요.",
+     "s": 39.196,
+     "e": 39.436
+    }
+   ]
+  }
+ ]
+}

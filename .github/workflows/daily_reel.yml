@@ -15,9 +15,9 @@ on:
         required: false
         default: ''
       engine:
-        description: '숏폼 제작 엔진 (voxel_3d: 자체 밝은 3D 복셀 기본 / legacy: 기존 AI·Flow 파이프라인)'
+        description: '숏폼 제작 엔진 (whatif: 만약에 상황극 3D 기본 / voxel_3d: 7씬 설명형 3D / legacy: 기존 AI·Flow 파이프라인)'
         required: false
-        default: 'voxel_3d'
+        default: 'whatif'
       youtube_schedule:
         description: 'YouTube Shorts KST 예약 공개 시각 (기본 18:30, none 입력 시 즉시 공개)'
         required: false
@@ -48,7 +48,7 @@ jobs:
           cache-dependency-path: marketing_automation/requirements.txt
 
       - name: Set up Node.js 20 (for Remotion Three.js 3D Voxel)
-        if: ${{ (github.event.inputs.engine || 'voxel_3d') != 'legacy' }}
+        if: ${{ (github.event.inputs.engine || 'whatif') != 'legacy' }}
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -71,14 +71,14 @@ jobs:
           pip install -r requirements.txt
 
       - name: Install Motion Reels (Remotion + Three.js) Dependencies & Browser
-        if: ${{ (github.event.inputs.engine || 'voxel_3d') != 'legacy' }}
+        if: ${{ (github.event.inputs.engine || 'whatif') != 'legacy' }}
         working-directory: marketing_automation/motion_reels
         run: |
           npm ci
           npx remotion browser ensure
 
       - name: Install Playwright Chromium for Google Flow (legacy only)
-        if: ${{ (github.event.inputs.engine || 'voxel_3d') == 'legacy' }}
+        if: ${{ (github.event.inputs.engine || 'whatif') == 'legacy' }}
         env:
           HAS_FLOW_STATE: ${{ secrets.FLOW_STORAGE_STATE_B64 != '' }}
         run: |
@@ -110,12 +110,12 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           FLOW_STORAGE_STATE_B64: ${{ secrets.FLOW_STORAGE_STATE_B64 }}
-          REEL_ENGINE: ${{ github.event.inputs.engine || 'voxel_3d' }}
+          REEL_ENGINE: ${{ github.event.inputs.engine || 'whatif' }}
           REMOTION_GL: 'swiftshader'
           REMOTION_CONCURRENCY: '2'
           REELS_SHEET_ID: ${{ vars.REELS_SHEET_ID || '1Oxl_qntSqFZoDhZ3eZaoPkdKPYnrealEFYedm99mPsU' }}
           REELS_SHEET_TAB: ${{ vars.REELS_SHEET_TAB || '1개월_플랜' }}
-          USE_GOOGLE_FLOW: ${{ (github.event.inputs.engine || 'voxel_3d') == 'legacy' && secrets.FLOW_STORAGE_STATE_B64 != '' && 'true' || 'false' }}
+          USE_GOOGLE_FLOW: ${{ (github.event.inputs.engine || 'whatif') == 'legacy' && secrets.FLOW_STORAGE_STATE_B64 != '' && 'true' || 'false' }}
           FLOW_HEADLESS: 'true'
           FLOW_MODEL: 'Gemini Omni'
           IMAGE_ENGINE: flux

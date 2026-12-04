@@ -38,6 +38,24 @@ export const VOXEL_PALETTES = {
     skin: "#ffdec7",
     shoe: "#f8f9fa",
   },
+  earth: {
+    hair: "#8d6e63",
+    hairDark: "#6d4c41",
+    hoodie: "#e0b46c",
+    hoodieAccent: "#fff4e0",
+    pants: "#6b5a4a",
+    skin: "#ffdec7",
+    shoe: "#f8f9fa",
+  },
+  metal: {
+    hair: "#868e96",
+    hairDark: "#495057",
+    hoodie: "#e9ecef",
+    hoodieAccent: "#ffffff",
+    pants: "#5c677d",
+    skin: "#ffdec7",
+    shoe: "#f8f9fa",
+  },
 } as const;
 
 export type VoxelMood = "happy" | "puzzled" | "curious" | "tired" | "joy";

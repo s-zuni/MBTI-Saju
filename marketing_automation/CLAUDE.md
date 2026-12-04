@@ -24,6 +24,10 @@ main.py run_pipeline()
   6. gdrive_uploader / insta_publisher / youtube_publisher → 배포
 ```
 
+**자동화 기본 엔진은 `whatif`('만약에' 상황극, 2026-12-04 확정).** `pipeline/auto_runner.py` → `pipeline/whatif_runner.py`
+→ Remotion `WhatIfReel`/`WhatIfCover`. 기획·연출 규칙은 reels-composer 스킬 §0. 위 `main.py` 파이프라인은 `--engine legacy`,
+7씬 설명형 3D는 `--engine voxel_3d`로만 돈다.
+
 텔레그램 봇(`telegram_bot.py`)은 `pipeline/topic_planner.py`(크롤링 없음, 일간+성별 타겟 승자 공식 기반)로
 기획안 2개를 만들고, 버튼 클릭 시 위 파이프라인을 그대로 호출합니다.
 

@@ -13,6 +13,7 @@ import { ensureFonts } from "./fonts";
 import { FireCutoffFlowReel } from "./FireCutoffFlowReel";
 import { FlowVoxelReel } from "./FlowVoxelReel";
 import { Reel } from "./Reel";
+import { WHATIF_FRAMES, WhatIfReel } from "./WhatIfReel";
 import { FPS, H, W } from "./theme";
 
 ensureFonts();
@@ -79,5 +80,7 @@ export const Root: React.FC = () => (
       width={W}
       height={H}
     />
+    <Composition id="WhatIfReel" component={WhatIfReel} durationInFrames={WHATIF_FRAMES} fps={FPS} width={W} height={H} />
+    <Still id="WhatIfCover" component={WhatIfReel} defaultProps={{ cover: true }} width={W} height={H} />
   </>
 );

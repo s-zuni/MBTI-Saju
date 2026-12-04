@@ -1,0 +1,45 @@
+{
+  "id": "whatif_byeong_im",
+  "title": "병화 사주와 임수 사주가 연애한다면?",
+  "voice": "ko-KR-SunHiNeural",
+  "rate": "+14%",
+  "titleLines": ["병화 사주와 임수 사주가", "연애한다면?"],
+  "endCard": "내 사주 궁합은? 프로필 링크",
+  "scenes": [
+    { "id": "hook", "text": "병화 사주와 임수 사주가 연애한다면?", "gauge": 36.5,
+      "backdrop": "cafe", "cams": ["front"], "action": "idle", "partnerAction": "idle", "effect": "none" },
+
+    { "id": "confess", "text": "고백은 병화가 먼저. 만난 지 사흘 만에.", "chip": "#직진본능", "prop": "letter", "gauge": 58,
+      "backdrop": "cafe", "cams": ["orbitL", "close"], "action": "point", "partnerAction": "surprise", "effect": "heart" },
+
+    { "id": "reply", "text": "임수는 웃기만 하고, 답은 일주일 뒤.", "chip": "#속마음비공개", "prop": "calendar", "gauge": 31,
+      "backdrop": "cafe", "cams": ["orbitR", "close"], "solo": "water", "action": "sway", "effect": "dots" },
+
+    { "id": "plan", "text": "데이트 코스는 병화가 열 개 짰는데,", "chapter": "첫 데이트", "chip": "#계획폭주", "prop": "checklist", "gauge": 66,
+      "backdrop": "garden", "cams": ["push", "low"], "action": "cheer", "partnerAction": "nod", "effect": "spark" },
+
+    { "id": "cancel", "text": "임수는 바다 보러 가자며 전부 취소.", "chip": "#자유영혼", "prop": "wave", "gauge": 40,
+      "backdrop": "ocean", "cams": ["wide", "orbitR"], "action": "facepalm", "partnerAction": "cheer", "effect": "drop" },
+
+    { "id": "fight", "text": "싸우면 병화는 바로 터지고,", "chapter": "첫 싸움", "chip": "#3초폭발", "prop": "flame", "gauge": 95,
+      "backdrop": "mint", "cams": ["close", "low"], "solo": "fire", "action": "surprise", "effect": "exclaim" },
+
+    { "id": "dive", "text": "임수는 조용히 잠수.", "chip": "#잠수모드", "prop": "bubbles", "gauge": 8,
+      "backdrop": "mint", "cams": ["high"], "solo": "water", "action": "think", "effect": "dots" },
+
+    { "id": "text", "text": "병화 연락 백 통에, 임수 답장은 응응.", "chip": "#연락온도차", "prop": "phone", "gauge": 52,
+      "backdrop": "office", "cams": ["orbitL", "close", "orbitR"], "action": "shrug", "partnerAction": "idle", "effect": "question" },
+
+    { "id": "clash", "text": "다들 말했다. 불과 물은 상극이라고.", "chapter": "결국 이별?", "chip": "#상극", "prop": "xmark", "gauge": 0,
+      "backdrop": "office", "cams": ["wide", "push"], "action": "facepalm", "partnerAction": "shrug", "effect": "none" },
+
+    { "id": "but", "text": "그런데 사주에선, 이 둘을 이렇게 부른다.", "prop": "question", "gauge": 0,
+      "backdrop": "sunset", "cams": ["low", "close"], "action": "surprise", "partnerAction": "surprise", "effect": "question" },
+
+    { "id": "reveal", "text": "강 위에 뜬 태양. 서로를 가장 빛나게 하는 조합.", "chapter": "강 위의 태양", "chip": "#환상궁합", "prop": "sunriver", "gauge": 36.5, "gaugeLabel": "딱 좋은 온도",
+      "backdrop": "sunset", "cams": ["wide", "push", "close"], "action": "cheer", "partnerAction": "cheer", "effect": "heart" },
+
+    { "id": "tag", "text": "병화 임수 커플, 댓글로 소환해 보세요.", "chip": "#댓글소환", "gauge": 36.5, "gaugeLabel": "딱 좋은 온도",
+      "backdrop": "garden", "cams": ["front", "orbitL"], "action": "cheer", "partnerAction": "nod", "effect": "heart" }
+  ]
+}

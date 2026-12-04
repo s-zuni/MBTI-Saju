@@ -119,9 +119,9 @@ def main():
     parser.add_argument(
         "--engine",
         type=str,
-        default=os.getenv("REEL_ENGINE", "voxel_3d"),
-        choices=["voxel_3d", "legacy"],
-        help="숏폼 제작 엔진 (기본: voxel_3d 자체 3D 복셀 / legacy: 기존 AI·Flow 파이프라인)",
+        default=os.getenv("REEL_ENGINE", "whatif"),
+        choices=["whatif", "voxel_3d", "legacy"],
+        help="숏폼 제작 엔진 (기본: whatif '만약에' 상황극 3D / voxel_3d: 7씬 설명형 3D 복셀 / legacy: 기존 AI·Flow 파이프라인)",
     )
     parser.add_argument("--episode", type=str, default=os.getenv("INPUT_EPISODE", ""), help="구글 시트 특정 EP 번호 지정 (예: EP12)")
     parser.add_argument("--sheet-id", type=str, default="", help="구글 시트 ID 덮어쓰기")
@@ -155,6 +155,16 @@ def main():
     sheet_row = None
 
     # 1. 주제가 지정되지 않은 경우: voxel_3d는 구글 시트('MBTIJU CONTENT') 대기 행 우선 조회 -> 없으면 topic_planner 폴백
+    if not topic and args.engine == "whatif":
+        # whatif 엔진은 자체 회전 목록(일간 조합 2 : MBTI 1)에서 오늘 주제를 고른다
+        from pipeline.whatif_runner import pick_topic
+
+        _c = pick_topic("")
+        title = " ".join(_c["lines"])
+        series = "whatif"
+        topic = title
+        print(f"[1/3] 🎭 오늘의 '만약에' 주제: {title}")
+
     if not topic:
         if args.engine == "voxel_3d":
             try:
@@ -198,7 +208,7 @@ def main():
                 series = "MBTI"
                 mbti = "INFP"
 
-    source_badge = (
+    source_badge = "[만약에 상황극]" if args.engine == "whatif" else (
         f"[3D 복셀 · 시트 {sheet_row.episode_id}]"
         if args.engine == "voxel_3d" and sheet_row is not None
         else ("[3D 복셀]" if args.engine == "voxel_3d" else "[Legacy]")
@@ -217,7 +227,18 @@ def main():
     publish = not args.no_publish
     try:
         t0 = time.time()
-        if args.engine == "voxel_3d":
+        if args.engine == "whatif":
+            from pipeline.whatif_runner import run_whatif_pipeline
+
+            res = run_whatif_pipeline(
+                topic=topic,
+                upload_gdrive=publish,
+                publish_insta=publish,
+                publish_youtube=publish,
+                youtube_schedule_kst=args.youtube_schedule_kst,
+                publish_gate=publish_gate,
+            )
+        elif args.engine == "voxel_3d":
             from pipeline.voxel_3d_runner import run_voxel_3d_pipeline
 
             res = run_voxel_3d_pipeline(

@@ -58,6 +58,8 @@ const PARTNER_REACT: Record<string, VoxelAction> = {
 const resolvePalette = (k?: string) => {
   if (k === "fire") return VOXEL_PALETTES.fire;
   if (k === "wood") return VOXEL_PALETTES.wood;
+  if (k === "earth") return VOXEL_PALETTES.earth;
+  if (k === "metal") return VOXEL_PALETTES.metal;
   return VOXEL_PALETTES.water;
 };
 
