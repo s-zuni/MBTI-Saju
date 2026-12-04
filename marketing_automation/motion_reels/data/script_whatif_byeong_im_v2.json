@@ -1,0 +1,51 @@
+{
+  "id": "whatif_byeong_im_v2",
+  "title": "병화 사주와 임수 사주가 연애한다면?",
+  "voice": "ko-KR-SunHiNeural",
+  "rate": "+14%",
+  "titleLines": ["병화 사주와 임수 사주가", "연애한다면?"],
+  "endCard": "내 사주 궁합은? 프로필 링크",
+  "scenes": [
+    { "id": "hook", "text": "병화 사주와 임수 사주가 연애한다면?", "gauge": 36.5,
+      "backdrop": "cafe", "cams": ["front"], "action": "idle", "partnerAction": "idle", "effect": "none" },
+
+    { "id": "beat1", "text": "고백은 병화가 했네요. 만난 지 사흘 만에.", "chip": "#직진본능", "prop": "letter", "gauge": 72,
+      "backdrop": "cafe", "cams": ["orbitL", "close"], "action": "point", "partnerAction": "surprise", "effect": "heart" },
+
+    { "id": "beat2", "text": "임수의 대답은,", "chip": "#속마음비공개", "prop": "question", "gauge": 40,
+      "backdrop": "cafe", "cams": ["close"], "solo": "water", "action": "think", "effect": "dots" },
+
+    { "id": "beat3", "text": "일주일 뒤.", "chip": "#읽고생각중", "prop": "calendar", "gauge": 18,
+      "backdrop": "cafe", "cams": ["push"], "solo": "water", "action": "sway", "effect": "dots" },
+
+    { "id": "beat4", "text": "병화는 그 사이, 데이트 코스를 열 개 짰죠.", "chip": "#계획폭주", "prop": "checklist", "gauge": 85,
+      "backdrop": "garden", "cams": ["orbitR", "low"], "solo": "fire", "action": "cheer", "effect": "spark" },
+
+    { "id": "beat5", "text": "첫 싸움. 병화는 3초 만에 터졌는데,", "chapter": "첫 싸움", "chip": "#3초폭발", "prop": "flame", "gauge": 95,
+      "backdrop": "mint", "cams": ["close", "low"], "solo": "fire", "action": "surprise", "effect": "exclaim" },
+
+    { "id": "beat6", "text": "임수는 이틀 동안 잠수.", "chip": "#잠수모드", "prop": "bubbles", "gauge": 8,
+      "backdrop": "ocean", "cams": ["high"], "solo": "water", "action": "think", "effect": "drop" },
+
+    { "id": "crisis", "text": "그리고 D+200, 임수가 말했어요. 우리 좀 쉬자.", "chapter": "D+200", "chip": "#위기", "prop": "heartbreak", "gauge": 0,
+      "backdrop": "sunset", "cams": ["wide", "push", "close"], "action": "surprise", "partnerAction": "idle", "effect": "none" },
+
+    { "id": "beat7", "text": "병화는 이유를 몰랐어요. 밤새 찾아봐도요.", "chip": "#이유불명", "prop": "phone", "gauge": 0,
+      "backdrop": "office", "cams": ["orbitL", "close"], "solo": "fire", "action": "facepalm", "effect": "question" },
+
+    { "id": "move", "text": "그래서 처음으로 기다렸어요. 임수 집 앞에서, 해 뜰 때까지.", "chip": "#처음기다림", "prop": "clock", "gauge": 30,
+      "backdrop": "sunset", "cams": ["low", "orbitR", "close"], "action": "idle", "partnerAction": "surprise", "effect": "heart" },
+
+    { "id": "reveal", "text": "알고 보니 둘은, 원래 부딪히는 사주래요.", "chapter": "알고 보니", "chip": "#정면충돌", "prop": "xmark", "gauge": 36.5, "gaugeLabel": "딱 좋은 온도",
+      "backdrop": "ocean", "cams": ["wide", "push"], "action": "shrug", "partnerAction": "shrug", "effect": "exclaim" },
+
+    { "id": "reveal2", "text": "그래도 별명은, 강 위에 뜬 태양.", "chip": "#환상궁합", "prop": "sunriver", "gauge": 36.5, "gaugeLabel": "딱 좋은 온도",
+      "backdrop": "sunset", "cams": ["wide", "close"], "action": "cheer", "partnerAction": "cheer", "effect": "heart" },
+
+    { "id": "verdict", "text": "싸워도 해는 다시 뜨는 커플. 의외로 오래감.", "chip": "#장기연애각", "gauge": 36.5, "gaugeLabel": "딱 좋은 온도",
+      "backdrop": "garden", "cams": ["front", "push"], "action": "nod", "partnerAction": "lean", "effect": "spark" },
+
+    { "id": "tag", "text": "병화 임수 커플, 댓글로 소환해 주세요.", "chip": "#댓글소환", "gauge": 36.5, "gaugeLabel": "딱 좋은 온도",
+      "backdrop": "garden", "cams": ["front", "orbitL"], "action": "cheer", "partnerAction": "nod", "effect": "heart" }
+  ]
+}

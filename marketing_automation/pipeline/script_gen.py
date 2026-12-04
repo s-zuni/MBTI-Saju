@@ -134,12 +134,13 @@ def _generate_json_openai(system_prompt, user_prompt, schema, temperature, model
     elif not any("json" in m["content"].lower() for m in messages):
         messages[-1]["content"] += "\n\nJSON 객체만 출력하세요."
 
-    res = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=temperature,
-        response_format={"type": "json_object"},
-    )
+    kwargs = dict(model=model, messages=messages, response_format={"type": "json_object"})
+    try:
+        res = client.chat.completions.create(temperature=temperature, **kwargs)
+    except Exception as e:  # sol 계열 등 temperature를 받지 않는 모델은 기본값으로 재시도
+        if "temperature" not in str(e):
+            raise
+        res = client.chat.completions.create(**kwargs)
     return _parse_json_text(res.choices[0].message.content)
 
 

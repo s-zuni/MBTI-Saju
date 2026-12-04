@@ -3,8 +3,8 @@
 
 포맷: "병화 사주와 임수 사주가 연애한다면?" / "MBTI가 P인 사람끼리 결혼 준비한다면?"
 - 훅은 짧고 직관적으로: [A 사주와 B 사주가 / 상황한다면?]
-- 30초 안팎, 컷 1~1.5초, 씬마다 소품 1개 + #특징 칩 1개, 상단 고정 '온도계', 챕터 제목
-- 끝은 반전 + 감동, 영상 안 판매 문구는 마지막 엔드카드 1줄뿐, 캡션은 "가능 vs 불가능 댓글" 토론 유도
+- 35초 안팎(내레이션 170~230자, 해요체 관찰자 말투), 컷 1~1.5초, 씬마다 소품 1개 + #특징 칩 1개, 상단 고정 '온도계', 챕터 제목
+- 흐름: 훅 → 온도차 장면(밑밥→펀치) → 이야기 속 위기(D+n) → '처음으로' 서툰 행동 → 알고 보니(사실) → 음슴체 판결 → 댓글 소환, 영상 안 판매 문구는 마지막 엔드카드 1줄뿐, 캡션은 "가능 vs 불가능 댓글" 토론 유도
 - 첫 프레임 = 커버(WhatIfCover)
 
 사실(천간합·충, 오행 생극)은 코드가 계산해서 넘기고, LLM은 그 사실 안에서 상황극만 쓴다.
@@ -114,6 +114,21 @@ def _gan_relation(a: str, b: str) -> str:
     return " ".join(facts)
 
 
+def _reveal_keys(a: str, b: str) -> List[str]:
+    """반전(reveal) 씬이 사실을 실제로 썼는지 확인할 키워드(하나라도 있으면 통과)."""
+    ea, eb = GAN_INFO[a][0], GAN_INFO[b][0]
+    pair = frozenset(a + b)
+    if pair in HAP:
+        return ["끌어당", "묶이", "짝"]
+    if pair in CHUNG:
+        return ["부딪", "정면"]
+    if ea == eb:
+        return ["닮", "같은", "비슷"]
+    if SHENG[ea] == eb or SHENG[eb] == ea:
+        return ["키워", "챙겨", "살려"]
+    return ["다잡", "단련", "잡아"]
+
+
 def _candidates(start_index: int) -> List[Dict[str, Any]]:
     """오늘 날짜 기준 회전 순서의 후보 목록. 일간 조합 2편 : MBTI 1편 비율."""
     out: List[Dict[str, Any]] = []
@@ -127,7 +142,7 @@ def _candidates(start_index: int) -> List[Dict[str, Any]]:
             else:
                 lines = [f"MBTI {a}와 {b}가", verb]
             out.append({
-                "kind": "mbti", "a": a, "b": b, "lines": lines, "gaugeTitle": gauge,
+                "kind": "mbti", "a": a, "b": b, "lines": lines, "gaugeTitle": gauge, "revealKeys": [],
                 "heroName": a, "partnerName": b, "pairLabel": f"{a}끼리" if a == b else f"{a}와 {b}",
                 "heroPalette": "fire", "partnerPalette": "water" if a == b else "wood",
                 "facts": f"{a}: {MBTI_MEANING[a]}. {b}: {MBTI_MEANING[b]}.",
@@ -140,6 +155,7 @@ def _candidates(start_index: int) -> List[Dict[str, Any]]:
             na, nb = f"{a}{GAN_SUFFIX[ea]}", f"{b}{GAN_SUFFIX[eb]}"
             out.append({
                 "kind": "gan", "a": a, "b": b, "lines": [f"{na} 사주와 {nb} 사주가", verb], "gaugeTitle": gauge,
+                "revealKeys": _reveal_keys(a, b),
                 "heroName": na, "partnerName": nb, "pairLabel": f"{na} {nb}",
                 "heroPalette": ELEM_PALETTE[ea], "partnerPalette": ELEM_PALETTE[eb],
                 "facts": f"{na}: {GAN_INFO[a][1]} 같은 사주({ea}). {nb}: {GAN_INFO[b][1]} 같은 사주({eb}). " + _gan_relation(a, b),
@@ -155,8 +171,44 @@ def _recent_hooks() -> List[str]:
         return []
 
 
+def _series_today() -> str:
+    """시리즈 1(couple: 'A와 B가 ~한다면?')과 시리즈 2(world: '온 세상 사람이 ~라면?')를 하루씩 번갈아.
+    WHATIF_SERIES=couple|world 로 고정 가능."""
+    forced = os.getenv("WHATIF_SERIES", "auto").strip().lower()
+    if forced in ("couple", "world"):
+        return forced
+    return "world" if datetime.date.today().toordinal() % 2 == 1 else "couple"
+
+
 def pick_topic(topic: str = "") -> Dict[str, Any]:
-    """topic이 '병화 사주와 임수 사주가 연애한다면?' 같은 형식이면 그대로 쓰고, 아니면 날짜 회전 + 최근 게시 중복 회피."""
+    """topic이 '병화 사주와 임수 사주가 연애한다면?'/'온 세상 사람이 ENFP라면?' 형식이면 그대로 쓰고,
+    아니면 오늘의 시리즈에서 날짜 회전 + 최근 게시 중복 회피."""
+    from pipeline.world_series import world_candidates
+
+    if topic and "온세상" in topic.replace(" ", ""):
+        t = topic.replace(" ", "").replace("만약", "")
+        for c in world_candidates():
+            if c["label"].replace(" ", "") in t or (c["detail"] == "gan" and t.find(c["short"]) >= 0):
+                return c
+        print(f"  [WARN] 시리즈 2 대상({topic})을 찾지 못해 회전 목록에서 고릅니다.")
+        topic = ""
+    if not topic and _series_today() == "world":
+        wc = world_candidates()
+        n = len(wc)
+        recent = _recent_hooks()  # 최신 게시가 앞
+        start = datetime.date.today().toordinal() // 2
+        # 직전 편 영상 끝의 "다음 편은 ○○" 예고를 지키도록, 마지막으로 올린 시리즈 2 다음 주제부터
+        for h in recent:
+            hit = next((i for i, x in enumerate(wc) if "".join(x["lines"]).replace(" ", "") in h.replace(" ", "")), None)
+            if hit is not None:
+                start = hit + 1
+                break
+        rot = [wc[(start + i) % n] for i in range(n)]
+        used = " ".join(recent).replace(" ", "")
+        for c in rot:
+            if "".join(c["lines"]).replace(" ", "") not in used:
+                return c
+        return rot[0]
     cands = _candidates(datetime.date.today().toordinal())
     if topic:
         t = topic.replace(" ", "")
@@ -180,77 +232,143 @@ def pick_topic(topic: str = "") -> Dict[str, Any]:
 # ---------------------------------------------------------------- LLM 대본
 def _prompt(c: Dict[str, Any]) -> str:
     hook = " ".join(c["lines"])
-    return f"""당신은 한국 2030 타깃 숏폼 상황극 작가입니다. 3D 복셀 캐릭터 두 명이 나오는 30초 '만약에' 릴스 대본을 JSON으로 쓰세요.
+    return f"""당신은 한국 2030 타깃 숏폼 상황극 작가입니다. 3D 복셀 캐릭터 두 명이 나오는 35초 안팎 '만약에' 릴스 내레이션을 JSON으로 쓰세요.
 
 [훅(첫 씬 내레이션, 그대로 사용)] {hook}
 [주인공] {c['heroName']} (왼쪽 캐릭터)   [상대] {c['partnerName']} (오른쪽 캐릭터)
 [사용 가능한 사실 — 이 범위 밖의 사주/MBTI 주장은 만들지 말 것]
 {c['facts']}
 
-[구조]
-- 씬 정확히 10개. 1번 씬 role="hook", text는 훅 그대로.
-- 2~6번 씬(5개) role="beat": 두 사람 성향이 부딪히는 구체적인 장면을 시간 순서로(첫 만남 → 일상 → 갈등이 커짐).
-  장면마다 주어를 밝혀(예: "{c['heroName']}는 ~", "{c['partnerName']}는 ~") 다른 구체적 행동·사물로 웃기게.
-  가능하면 한 줄 안에 두 사람의 대비를 넣는다("A는 ~하는데, B는 ~"). 밋밋한 묘사("차갑게 반응한다") 금지, 상황이 그려지는 구체적 장면만.
-  beat에서는 합·충·오행 같은 사주 용어를 쓰지 말고 성격이 드러나는 행동만(사주 이유는 reveal에서만 공개). 같은 숫자·같은 과장 표현(예: '백', '천 번')을 두 번 이상 쓰지 말고, 이 지시문의 예시 문구를 그대로 베끼지 말 것.
-- 그다음 role="clash" 1개: 다들 안 맞는다고 함(gauge 0).
-- role="turn" 1개: "그런데 ~" 반전 예고.
-- role="reveal" 1개: 위 사실을 쉬운 말로 그대로 밝히는 반전(예: 사주에선 '서로 끌어당겨 묶이는 짝') + 두 사람이 서로에게 필요한 이유. 사실에 없는 내용 금지.
-- 마지막 role="tag": "주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 보세요." 같은 댓글/친구 소환 한 줄.
+[말투 — 가장 중요]
+- 친구한테 연애 썰 풀어주는 관찰자 말투(해요체): "~했네요", "~했죠", "~했어요", "~래요". 반말 문어체("~했다", "~이다") 금지.
+- 설명하지 말고 장면만 보여준다. 내레이터가 결론을 말하지 않고 시청자가 웃게 둔다.
+- 짧은 문장과 긴 문장을 섞는다. 한 문장을 두 씬에 나눠 '앞 씬은 쉼표로 끝나는 밑밥 → 다음 씬은 짧은 펀치'로 쓰는 것을 2번 이상 쓴다
+  펀치 씬은 3~12자이고, 밑밥이 만든 기대를 받아치는 결과여야 한다(밑밥과 상관없는 새 장면 시작 금지).
+- 구체적인 숫자를 3~5개 쓰되 단위가 모두 달라야 한다(일·시간·개·초·D+ 등). 같은 숫자 반복 금지.
+- 기대를 뒤집는 대비를 최소 2번: "그 사이 B는 ~" 교차 편집, 또는 예상과 반대로 끝나는 장면(센 사람이 오히려 조용히 수긍 등).
 
-[규칙]
-1. text는 씬당 8~18자, 씬마다 완결된 한 문장(다음 씬으로 문장을 이어 쓰지 말 것), 쉼표/마침표/물음표 정확히. 전체 합계 120~160자(30초). 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지.
-2. beat 씬마다 chip("#" 포함 2~6자, 예 "#직진본능")과 prop(아래 목록 중 장면 명사에 맞는 것) 하나씩. 같은 prop 반복 금지.
+[구조 — 씬 11~14개, 내레이션 합계 공백 제외 170~230자]
+1. role="hook": 훅 그대로.
+2. role="beat" 3~5개 (시간 순서: 고백/첫 만남 → 연락·데이트 온도차 → 첫 싸움). 누가 먼저 했는지, 무엇을 몇 개/몇 시간 했는지 구체적으로.
+   beat에서는 합·충·오행 같은 사주 용어 금지(사주 이유는 reveal에서만 공개).
+3. role="crisis" 1개: 이야기 안에서 터지는 위기. "D+숫자"(예시와 다른 값) + 한쪽의 짧은 대사(이 커플 성향에 맞게 새로 쓸 것). '다들 안 맞는다고 했다' 같은 제3자 해설 금지.
+4. role="beat" 1개: 위기에 대한 다른 쪽의 반응 — 웃기고 짠하게(이유를 모름 등).
+5. role="move" 1개: 평소와 정반대로 '처음으로' 먼저 하는 서툰 행동 + 사물 하나(선물·기다림 등). 감동 포인트.
+6. role="reveal" 1~2개: "알고 보니 ~" 로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말(예: '서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝', '키워주고 챙겨주는')을 그대로 살려 밝힌다.
+   '천간합', '극한다', '생한다', '수/화' 같은 용어는 쓰지 말고 쉬운 말만. reveal은 2개를 넘지 말 것.
+   그 사실과 앞 장면(위기·처음 행동)을 연결해 "그래서 ~했던 거예요"처럼 납득시키면 최고. 대구 정리도 좋다("A는 ~로, B는 ~로"). 사실에 없는 내용 금지.
+7. role="verdict" 1개: 이 커플을 한 줄로 판결하는 음슴체 마무리(이 씬만 음슴체). 예 형식: "~해도 ~하는 커플. 의외로 오래감." / "~지만 ~. 생각보다 위험함."
+8. role="tag" 1개: "주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 주세요." 같은 댓글 소환 한 줄.
+
+[완성 예시 — 다른 조합(병화×임수)의 대본. 리듬·구조·말투만 참고하고 문장·숫자·사물·대사는 절대 재사용하지 말 것]
+병화 사주와 임수 사주가 연애한다면? / 고백은 병화가 했네요. 만난 지 사흘 만에. / 임수의 대답은, / 일주일 뒤. /
+병화는 그 사이, 데이트 코스를 열 개 짰죠. / 첫 싸움. 병화는 3초 만에 터졌는데, / 임수는 이틀 동안 잠수. /
+그리고 D+200, 임수가 말했어요. 우리 좀 쉬자. / 병화는 이유를 몰랐어요. 밤새 찾아봐도요. /
+그래서 처음으로 기다렸어요. 임수 집 앞에서, 해 뜰 때까지. / 알고 보니 둘은, 원래 부딪히는 사주래요. /
+그래도 별명은, 강 위에 뜬 태양. / 싸워도 해는 다시 뜨는 커플. 의외로 오래감. / 병화 임수 커플, 댓글로 소환해 주세요.
+
+[필드 규칙]
+1. text: 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지. 씬당 3~26자.
+2. beat·crisis·move 씬마다 chip("#" 포함 2~6자, 예 "#직진본능")과 prop(아래 목록 중 장면 명사에 맞는 것) 하나씩. 같은 prop 반복 금지.
    prop 목록: {", ".join(PROPS)}
-3. chapter(2~6자)는 3~4개 씬에만(예: "첫 데이트", "첫 싸움", "결국 이별?", 반전 제목). 첫 씬에는 없음.
-4. gauge(0~100)는 '{c['gaugeTitle']}'. beat는 높음(55~95)과 낮음(5~35)을 번갈아. clash/turn은 0, reveal·tag는 36.5이고 gaugeLabel="딱 좋은 온도".
+3. chapter(2~6자)는 3~4개 씬에만: 첫 싸움 씬, crisis 씬("D+200" 같은 날짜 그대로도 좋음), reveal 첫 씬은 필수. 첫 씬에는 없음.
+4. gauge(0~100)는 '{c['gaugeTitle']}'. beat는 높음(55~95)과 낮음(5~35)을 번갈아. crisis와 그 다음 beat는 0, move는 20~40, reveal·verdict·tag는 36.5이고 gaugeLabel="딱 좋은 온도".
 5. focus: "both" | "hero" | "partner" (한 사람만 크게 보여줄 때). backdrop: {", ".join(BACKDROPS)} 중 장면에 맞게(같은 배경 3연속 금지).
 6. action/partnerAction: {", ".join(ACTIONS)} 중. effect: {", ".join(EFFECTS)} 중.
 7. hero/partner의 sub는 "~ 같은 사주" 또는 성향 한마디(8자 이내), traits는 3자 이내 단어 3개.
-8. caption: 첫 줄은 훅 그대로, 2~3줄로 장면 요약(결론은 숨김), "가능 vs 불가능, 댓글로 골라 주세요" 같은 토론 질문, 해시태그 3개 이하. URL·가격 금지.
+8. caption: 첫 줄은 훅 그대로, 2~3줄로 장면 요약(위기까지만, 결말은 숨김), "가능 vs 불가능, 댓글로 골라 주세요" 같은 토론 질문, 해시태그 3개 이하. URL·가격 금지.
 
 [출력 JSON]
 {{"hero": {{"sub": "...", "traits": ["..","..",".."]}}, "partner": {{"sub": "...", "traits": ["..","..",".."]}},
  "caption": "...",
  "scenes": [{{"role": "hook", "text": "{hook}", "gauge": 36.5, "backdrop": "cafe", "focus": "both", "action": "idle", "partnerAction": "idle", "effect": "none"}},
-            {{"role": "beat", "text": "...", "chip": "#...", "prop": "letter", "chapter": "...", "gauge": 58, "backdrop": "cafe", "focus": "both", "action": "point", "partnerAction": "surprise", "effect": "heart"}}]}}"""
+            {{"role": "beat", "text": "...", "chip": "#...", "prop": "letter", "gauge": 70, "backdrop": "cafe", "focus": "both", "action": "point", "partnerAction": "surprise", "effect": "heart"}}]}}"""
 
 
 _SAJU_TERMS = re.compile(r"천간|합|충|오행|극한|상극|상생|일간")
+_STIFF_END = re.compile(r"(했다|이다|였다|한다|된다|말했다)[.!]?$")
+_ROLES = ("hook", "beat", "crisis", "move", "reveal", "verdict", "tag")
 
 
-def _plan_problems(data: Any) -> List[str]:
+_EXAMPLE_BITS = ["사흘 만에", "일주일 뒤", "열 개", "3초 만에", "이틀 동안", "D+200", "좀 쉬자", "해 뜰 때까지",
+                 "밤새 찾아", "강 위에 뜬", "다시 뜨는"]
+
+
+def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None) -> List[str]:
     """대본 품질 검사. 빈 목록이면 통과."""
     if not isinstance(data, dict) or not isinstance(data.get("scenes"), list):
         return ["JSON 형식 아님"]
     sc = [x for x in data["scenes"] if isinstance(x, dict)]
     beats = [x for x in sc if x.get("role") == "beat"]
+    roles = {x.get("role") for x in sc}
+    texts = [str(x.get("text", "")).strip() for x in sc]
     probs = []
-    if len(sc) < 9:
+    if len(sc) < 10:
         probs.append(f"씬 {len(sc)}개")
-    if len(beats) < 4:
+    if len(beats) < 3:
         probs.append(f"beat {len(beats)}개")
+    for r in ("crisis", "move", "reveal", "verdict"):
+        if r not in roles:
+            probs.append(f"{r} 없음")
     if any(not x.get("chip") or x.get("prop") not in PROPS for x in beats):
         probs.append("chip/prop 누락 beat")
     if any(_SAJU_TERMS.search(str(x.get("text", "")) + str(x.get("chip", ""))) for x in beats):
         probs.append("beat에 사주 용어(반전 누설)")
-    if not any(x.get("role") == "reveal" for x in sc):
-        probs.append("reveal 없음")
+    total = sum(len(re.sub(r"\s", "", t)) for t in texts)
+    if not 150 <= total <= 250:
+        probs.append(f"내레이션 {total}자")
+    stiff = [t for t in texts if _STIFF_END.search(t)]
+    if len(stiff) >= 2:
+        probs.append(f"문어체 종결 {len(stiff)}개(해요체로)")
+    punches = [texts[k + 1] for k in range(1, len(texts) - 1) if texts[k].endswith(",")]
+    if not punches:
+        probs.append("밑밥→펀치 분할 없음")
+    elif any(len(re.sub(r"\s", "", t)) > 14 for t in punches):
+        probs.append("펀치 씬이 김(12자 이내)")
+    copied = [b for b in _EXAMPLE_BITS if any(b in t for t in texts)]
+    if copied:
+        probs.append(f"예시 베낌: {', '.join(copied)}")
+    if any(re.search(r"천간|극[해하한]|생[해하한]|[수화목금토]가 [수화목금토]", str(x.get("text", ""))) for x in sc if x.get("role") == "reveal"):
+        probs.append("reveal에 사주 용어(쉬운 말로)")
+    reveal_txt = " ".join(str(x.get("text", "")) for x in sc if x.get("role") == "reveal")
+    if reveal_keys and not any(k in reveal_txt for k in reveal_keys):
+        probs.append(f"reveal이 사실을 안 씀(필수 단어: {'/'.join(reveal_keys)})")
     return probs
 
 
+# 대사 맛이 핵심이라 하루 1회 호출은 상위 모델로 (OpenAI 폴백 시엔 OPENAI_MODEL 기본값 사용)
+WHATIF_MODEL = os.getenv("WHATIF_LLM_MODEL", "gemini-3.8-flash")
+WHATIF_OPENAI_MODEL = os.getenv("WHATIF_OPENAI_MODEL", "gpt-6.2-sol")
+
+
+def _gen_with_gemini_chain(prompt: str) -> Any:
+    """3.8-flash는 503 과부하가 잦다. gpt-4o-mini로 떨어지면 대사 리듬이 무너지므로
+    gemini-3.8-flash → gpt-6.2-sol(2026-12-04 비교 테스트에서 동급 이상) → gemini 3.7/3.5 순으로 시도하고,
+    전부 실패할 때만 generate_json(기본 프로바이더 폴백)으로 간다."""
+    from pipeline.script_gen import _generate_json_gemini, _generate_json_openai, generate_json
+
+    for m in dict.fromkeys([WHATIF_MODEL, WHATIF_OPENAI_MODEL, "gemini-3.7-flash", "gemini-3.5-flash"]):
+        try:
+            if m.startswith("gemini"):
+                return _generate_json_gemini(None, prompt, None, 0.85, m)
+            return _generate_json_openai(None, prompt, None, 0.85, m)
+        except Exception as e:  # noqa: BLE001
+            print(f"  [WARN] {m} 실패: {str(e)[:90]}")
+    return generate_json(None, prompt, temperature=0.85, model_name="gemini-2.5-flash")
+
+
 def _llm_plan(c: Dict[str, Any]) -> Dict[str, Any]:
-    from pipeline.script_gen import generate_json
+    from pipeline.world_series import world_prompt as _world_prompt, world_problems as _world_problems
 
     best: Optional[Dict[str, Any]] = None
     best_n = 99
     for attempt in range(3):
         try:
-            data = generate_json(None, _prompt(c), temperature=0.8)
+            data = _gen_with_gemini_chain(_world_prompt(c) if c["kind"] == "world" else _prompt(c))
         except Exception as e:  # noqa: BLE001
             print(f"  [WARN] whatif 대본 생성 실패 ({attempt + 1}/3): {e}")
             continue
-        probs = _plan_problems(data)
+        probs = _world_problems(data, c["short"]) if c["kind"] == "world" else _plan_problems(data, c.get("revealKeys"))
         if not probs:
             return data
         print(f"  [WARN] whatif 대본 검사 미통과 ({attempt + 1}/3): {', '.join(probs)}")
@@ -274,12 +392,12 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
     cam_i = 0
     beat_n = 0
     beats_seen = 0
-    for i, s in enumerate(raw[:12]):
+    for i, s in enumerate(raw[:15]):
         if s.get("role") == "beat":
             beats_seen += 1
-            if beats_seen > 6:  # 30초 유지: 갈등 장면은 최대 6개
+            if beats_seen > 8:  # 35초 유지: 장면(beat)은 최대 8개 (밑밥/펀치 분할 포함)
                 continue
-        role = s.get("role") if s.get("role") in ("hook", "beat", "clash", "turn", "reveal", "tag") else "beat"
+        role = s.get("role") if s.get("role") in _ROLES else "beat"
         if i == 0:
             role = "hook"
         text = hook if role == "hook" else _clean_narration(str(s.get("text") or ""))
@@ -294,7 +412,7 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
         if prop:
             used_props.add(prop)
         if role == "tag" and "댓글" not in text:
-            text = f"주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 보세요."
+            text = f"주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 주세요."
         chip = sanitize_title(str(s.get("chip") or "")).strip()
         if chip and not chip.startswith("#"):
             chip = "#" + chip
@@ -302,12 +420,20 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
             gauge = max(0.0, min(100.0, float(s.get("gauge", 50))))
         except (TypeError, ValueError):
             gauge = 50.0
-        if role == "beat":  # 온도계가 크게 출렁이도록 고/저 교대 강제 (첫 beat는 높게)
-            gauge = max(gauge, 55.0) if beat_n % 2 == 1 else min(gauge, 35.0)
-        if role in ("clash", "turn"):
+        after_crisis = any(x["id"] == "crisis" for x in scenes)
+        if role == "beat" and after_crisis:  # 위기 직후 반응 beat는 바닥 유지
             gauge = 0.0
+        elif role == "beat" and ((scenes and scenes[-1]["text"].endswith(",")) or s.get("chapter")):
+            pass  # 밑밥 다음 펀치 씬·새 챕터 첫 씬은 LLM 값 유지
+        elif role == "beat":  # 온도계가 크게 출렁이도록 직전 씬과 고/저 교대 강제 (첫 beat는 높게)
+            prev_high = bool(scenes) and scenes[-1]["id"] != "hook" and scenes[-1]["gauge"] >= 45
+            gauge = min(gauge, 35.0) if prev_high else max(gauge, 55.0)
+        if role == "crisis":
+            gauge = 0.0
+        if role == "move":
+            gauge = max(15.0, min(gauge, 40.0))
         gauge_label = None
-        if role in ("reveal", "tag"):
+        if role in ("reveal", "verdict", "tag"):
             gauge, gauge_label = 36.5, "딱 좋은 온도"
         focus = s.get("focus")
         solo = c["heroPalette"] if focus == "hero" else c["partnerPalette"] if focus == "partner" else None
@@ -337,11 +463,11 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
             "partnerPalette": None if solo else c["partnerPalette"],
         })
     for sc in scenes:  # 반전 씬에는 챕터 제목이 꼭 있어야 레퍼런스처럼 '결말 챕터'가 선다
-        if sc["id"] == "reveal" and not sc.get("chapter"):
+        if sc["id"] == "reveal" and not sc.get("chapter"):  # 첫 reveal만 id가 "reveal"
             sc["chapter"] = "알고 보니"
     if not scenes or scenes[-1]["id"] != "tag":
         scenes.append({
-            "id": "tag", "text": f"주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 보세요.", "chip": "#댓글소환",
+            "id": "tag", "text": f"주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 주세요.", "chip": "#댓글소환",
             "gauge": 36.5, "gaugeLabel": "딱 좋은 온도", "backdrop": "garden", "cams": ["front", "orbitL"],
             "action": "cheer", "partnerAction": "nod", "effect": "heart",
             "palette": c["heroPalette"], "partnerPalette": c["partnerPalette"],
@@ -379,9 +505,17 @@ def run_whatif_pipeline(
     print(f"🎭 [WHATIF] 상황극 릴스 엔진 시작: {hook}")
     print("=" * 65)
 
-    print("\n[1/5] 🧠 상황극 대본 생성 중...")
-    plan = _llm_plan(c)
-    norm = _normalize(c, plan)
+    world = c["kind"] == "world"
+    print(f"\n[1/5] 🧠 {'시리즈 2(온 세상)' if world else '상황극'} 대본 생성 중...")
+    if world:
+        from pipeline.world_series import fix_name_josa, world_cast, world_caption, world_normalize
+
+        plan = _llm_plan(c)
+        fix_name_josa(plan)
+        norm = world_normalize(c, plan)
+    else:
+        plan = _llm_plan(c)
+        norm = _normalize(c, plan)
 
     print("\n[2/5] 🎙️ TTS + 단어 싱크 생성 중...")
     _, total, tts_scenes = _synthesize_tts_and_timeline(norm["scenes"], ffmpeg_bin)
@@ -392,7 +526,7 @@ def run_whatif_pipeline(
         merged = {**src, "text": ts["text"], "start": ts["start"], "end": ts["end"], "words": ts["words"]}
         merged["action"] = src.get("action") or ts.get("action")
         merged["effect"] = src.get("effect") or ts.get("effect")
-        merged["backdrop"] = ts.get("backdrop") or src.get("backdrop")  # 3연속 배경 보정 반영
+        merged["backdrop"] = src.get("backdrop") if world else (ts.get("backdrop") or src.get("backdrop"))  # 3연속 배경 보정 반영
         scenes.append(merged)
 
     # 회차마다 성별 배치를 번갈아 (같은 이름끼리 편도 ♂/♀로 구분)
@@ -402,9 +536,13 @@ def run_whatif_pipeline(
         "id": f"whatif_{c['kind']}_{c['a']}{c['b']}",
         "title": hook,
         "titleLines": c["lines"],
-        "endCard": "내 사주 궁합은? 프로필 링크",
-        "hero": _cast(c, plan, "hero", g_hero),
-        "partner": _cast(c, plan, "partner", g_partner),
+        "endCard": ("내 일간·MBTI 확인은 프로필 링크" if world else "내 사주 궁합은? 프로필 링크"),
+        **(world_cast(c, plan) if world else {
+            "hero": _cast(c, plan, "hero", g_hero),
+            "partner": _cast(c, plan, "partner", g_partner),
+        }),
+        "showGauge": not world,
+        "series": "world" if world else "couple",
         "gaugeTitle": c["gaugeTitle"],
         "startGauge": 36.5,
         "audioFile": "audio/voice_auto.wav",
@@ -431,7 +569,7 @@ def run_whatif_pipeline(
     print("\n[4/5] 🔍 QA...")
     qa = _run_ffmpeg_qa(ffmpeg_bin, video_path)
     print(f"  📊 black={len(qa['black_segments'])}, mean={qa['mean_volume_db']}dB, max={qa['max_volume_db']}dB")
-    caption = _clean_caption_ig(str(plan.get("caption") or ""), hook)
+    caption = _clean_caption_ig(world_caption(c, plan) if world else str(plan.get("caption") or ""), hook)
     if not caption.startswith(hook):
         caption = f"{hook}\n\n{caption}"
     (out_dir / "auto_whatif_caption.txt").write_text(caption, encoding="utf-8")
@@ -464,9 +602,9 @@ def run_whatif_pipeline(
             insta_result = publish_reel_to_instagram(video_url=vid["url"], caption=caption, cover_url=cov.get("url"))
             if insta_result.get("id"):
                 record_post(
-                    insta_result["id"], "reel", series="whatif", topic=hook, title=hook, hook=hook,
+                    insta_result["id"], "reel", series="whatif_world" if world else "whatif", topic=hook, title=hook, hook=hook,
                     permalink=insta_result.get("link", ""),
-                    variant={"engine": "whatif", "format": "whatif_skit_v1", "kind": c["kind"], "pair": f"{c['a']}{c['b']}",
+                    variant={"engine": "whatif", "format": "whatif_world_v1" if world else "whatif_skit_v2", "kind": c["kind"], "pair": f"{c['a']}{c['b']}",
                              "duration_s": total, "scenes": len(scenes), "hook_formula": "what_if"},
                 )
         else:
@@ -510,7 +648,15 @@ if __name__ == "__main__":
     args = ap.parse_args()
     if args.plan_only:
         cand = pick_topic(args.topic)
-        print(json.dumps({"topic": cand, "normalized": _normalize(cand, _llm_plan(cand))}, ensure_ascii=False, indent=1))
+        pl = _llm_plan(cand)
+        if cand["kind"] == "world":
+            from pipeline.world_series import fix_name_josa, world_normalize
+
+            fix_name_josa(pl)
+            normd = world_normalize(cand, pl)
+        else:
+            normd = _normalize(cand, pl)
+        print(json.dumps({"topic": cand, "caption": pl.get("caption"), "normalized": normd}, ensure_ascii=False, indent=1))
     else:
         r = run_whatif_pipeline(topic=args.topic, publish_insta=not args.no_publish, publish_youtube=not args.no_publish)
         print(json.dumps(r, ensure_ascii=False, indent=1, default=str))

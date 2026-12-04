@@ -26,7 +26,33 @@ export type SceneStageProps = {
   speaking?: boolean;
   /** 씬 번호(0..) — 입장 방식/좌우 배치 변주에 사용 */
   variant?: number;
+  /** 지정하면 같은 팔레트의 군중을 뒤쪽에 깐다 ('온 세상이 ○○라면' 시리즈) */
+  crowd?: PaletteKey | null;
 };
+
+const CROWD_SPOTS: [number, number, number][] = [
+  [-2.9, 0, -1.7], [-1.7, 0, -2.3], [-0.6, 0, -2.6], [0.6, 0, -2.6], [1.7, 0, -2.3], [2.9, 0, -1.7],
+  [-2.3, 0, -3.2], [-1.1, 0, -3.5], [1.1, 0, -3.5], [2.3, 0, -3.2],
+];
+const CROWD_ACTIONS: VoxelAction[] = ["cheer", "sway", "nod", "think", "walk", "shrug", "cheer", "sway", "nod", "idle"];
+
+const Crowd: React.FC<{ palette: PaletteKey; frame: number }> = ({ palette, frame }) => (
+  <>
+    {CROWD_SPOTS.map((p, i) => (
+      <VoxelCharacter
+        key={i}
+        frame={frame}
+        palette={resolvePalette(palette)}
+        mood="happy"
+        position={p}
+        rotation={[0, -p[0] * 0.12, 0]}
+        scale={0.72}
+        phase={i * 7}
+        action={CROWD_ACTIONS[i]}
+      />
+    ))}
+  </>
+);
 
 type Direction = {
   camera: CamPreset;
@@ -762,7 +788,7 @@ export const OceanDock3D: React.FC<SceneStageProps> = ({
   );
 };
 
-export const BrightVoxelStage: React.FC<SceneStageProps & { backdrop: BackdropKey }> = ({ backdrop, ...rest }) => {
+export const BrightVoxelStage: React.FC<SceneStageProps & { backdrop: BackdropKey }> = ({ backdrop, crowd, ...rest }) => {
   const dir: Direction = {
     camera: rest.camera || "front",
     action: rest.action,
@@ -798,5 +824,10 @@ export const BrightVoxelStage: React.FC<SceneStageProps & { backdrop: BackdropKe
     default:
       scene = <RainbowSky3D {...rest} />;
   }
-  return <DirectionCtx.Provider value={dir}>{scene}</DirectionCtx.Provider>;
+  return (
+    <DirectionCtx.Provider value={dir}>
+      {scene}
+      {crowd && <Crowd palette={crowd} frame={rest.frame} />}
+    </DirectionCtx.Provider>
+  );
 };

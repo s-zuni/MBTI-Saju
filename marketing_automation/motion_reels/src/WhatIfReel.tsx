@@ -27,6 +27,10 @@ type SceneT = {
   action?: VoxelAction;
   partnerAction?: VoxelAction;
   effect?: VoxelEffect;
+  /** 시리즈 2: 뒤쪽 군중(= 주인공 팔레트) 표시 */
+  crowd?: boolean;
+  /** 시리즈 2: 점수표 씬 */
+  scores?: { label: string; value: string }[];
   start: number;
   end: number;
   words: Word[];
@@ -45,6 +49,8 @@ type ActiveT = {
   partner: CastT;
   gaugeTitle?: string;
   startGauge?: number;
+  /** false면 상단 온도계를 숨긴다 (시리즈 2 '온 세상이 ○○라면') */
+  showGauge?: boolean;
   audioFile: string;
   duration: number;
   scenes: SceneT[];
@@ -59,6 +65,7 @@ const INK = "#281e54";
 const HERO: PaletteKey = DATA.hero.palette;
 const PARTNER: PaletteKey = DATA.partner.palette;
 const START_GAUGE = DATA.startGauge ?? 36.5;
+const SHOW_GAUGE = DATA.showGauge !== false;
 
 /* ---------- 컷 분할: 씬을 cams 개수만큼 단어 경계에서 자른다 ---------- */
 const shotStarts = (s: SceneT): number[] => {
@@ -461,6 +468,49 @@ const Prop: React.FC<{ kind: PropKind; startF: number }> = ({ kind, startF }) =>
   );
 };
 
+/* ---------- 점수표 (시리즈 2: "정리하면, 평화지수 99점, ...") ---------- */
+const ScoreBoard: React.FC<{ s: SceneT; startF: number; cover: boolean }> = ({ s, startF, cover }) => {
+  const f = useCurrentFrame();
+  const rows = s.scores || [];
+  // 각 행은 내레이션에서 그 항목 이름이 불리는 순간 튀어나온다 (못 찾으면 균등 분배)
+  const appearAt = rows.map((r, i) => {
+    const key = r.label.replace(/\s/g, "").slice(0, 2);
+    const w = s.words.find((x) => x.w.replace(/\s/g, "").includes(key));
+    const t = w ? w.s : s.start + ((s.end - s.start) * (i + 1)) / (rows.length + 1);
+    return secToF(t) - startF;
+  });
+  return (
+    <div style={{ position: "absolute", left: 110, right: 110, top: 520, display: "flex", flexDirection: "column", gap: 22 }}>
+      {rows.map((r, i) => {
+        const p = cover ? 1 : pop(f, appearAt[i]);
+        if (!cover && f < appearAt[i]) return null;
+        const good = i < 2;
+        return (
+          <div
+            key={i}
+            style={{
+              transform: `scale(${p}) rotate(${good ? -1.5 : 1.5}deg)`,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              background: good ? "#ffffff" : "#ffe3e3",
+              border: `6px solid ${INK}`,
+              borderRadius: 28,
+              padding: "12px 34px 16px",
+              boxShadow: `0 8px 0 ${INK}`,
+              fontWeight: 900,
+              color: INK,
+            }}
+          >
+            <span style={{ fontSize: 54 }}>{r.label}</span>
+            <span style={{ fontSize: 64, color: good ? "#2f9e44" : "#e03131" }}>{r.value}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 /* ---------- 씬 ---------- */
 const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: number; cover: boolean }> = ({ s, index, dur, startF, cover }) => {
   const f = useCurrentFrame();
@@ -485,7 +535,7 @@ const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: numbe
             backdrop={s.backdrop}
             frame={f}
             dur={dur}
-            mood={s.id === "reveal" || s.id === "tag" ? "joy" : s.id === "clash" ? "tired" : "happy"}
+            mood={["reveal", "tag", "verdict", "bright", "next", "score"].includes(s.id) ? "joy" : ["clash", "crisis", "problem"].includes(s.id) ? "tired" : "happy"}
             palette={solo || HERO}
             partnerPalette={solo ? null : PARTNER}
             talk
@@ -496,7 +546,8 @@ const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: numbe
             camera={camera}
             variant={index}
             coverMode={isHook}
-            jump={s.id === "reveal"}
+            jump={s.id === "reveal" || s.id === "shift"}
+            crowd={s.crowd ? PARTNER : null}
           />
         </ThreeCanvas>
       </AbsoluteFill>
@@ -511,6 +562,7 @@ const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: numbe
           <Plate x={800} y={700} name={`${DATA.partner.name}${DATA.partner.gender ? " " + DATA.partner.gender : ""}`} sub={DATA.partner.sub} traits={DATA.partner.traits} color={DATA.partner.color} delay={14} cover={cover} />
         </>
       )}
+      {s.scores && <ScoreBoard s={s} startF={startF} cover={cover} />}
       {s.prop && <Prop kind={s.prop} startF={0} />}
       {s.chip && <Chip text={s.chip} startF={0} />}
     </AbsoluteFill>
@@ -633,7 +685,7 @@ export const WhatIfReel: React.FC<{ cover?: boolean }> = ({ cover = false }) => 
             </Sequence>
           );
         })}
-      <Gauge cover={cover} />
+      {SHOW_GAUGE && <Gauge cover={cover} />}
       {!cover && <Subtitles />}
       {!cover && <EndCard fromF={total - 40} />}
       <div style={{ position: "absolute", right: 40, top: 70, fontSize: 34, fontWeight: 900, color: "#fff", WebkitTextStroke: `8px ${INK}`, paintOrder: "stroke fill" }}>MBTIJU</div>
@@ -656,7 +708,7 @@ export const WhatIfReel: React.FC<{ cover?: boolean }> = ({ cover = false }) => 
               <Audio src={staticFile("audio/pop.wav")} volume={0.42} />
             </Sequence>
           ))}
-          {SCENES.filter((s) => s.id === "reveal").slice(0, 1).map((s) => (
+          {SCENES.filter((s) => s.id === "reveal" || s.id === "score").slice(0, 1).map((s) => (
             <Sequence key="ding" from={secToF(s.start) + 6} durationInFrames={40}>
               <Audio src={staticFile("audio/ding.wav")} volume={0.5} />
             </Sequence>
