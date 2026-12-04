@@ -11,6 +11,7 @@ import { appear, clamp, easeOut, pop, secToF } from "./anim";
 import { FPS, H, W } from "./theme";
 import { BackdropKey, BrightVoxelStage, CamPreset, PaletteKey } from "./three/BrightVoxelScenes";
 import { VoxelAction, VoxelEffect } from "./three/VoxelCharacter";
+import { FocusDim, MG, MotionGraphic } from "./MotionGraphics";
 
 type Word = { w: string; s: number; e: number };
 type SceneT = {
@@ -31,6 +32,8 @@ type SceneT = {
   crowd?: boolean;
   /** 시리즈 2: 점수표 씬 */
   scores?: { label: string; value: string }[];
+  /** 필요한 순간에만 올리는 2D 모션그래픽 (켜지면 3D를 눌러 시선 집중, 소품·칩은 숨김) */
+  mg?: MG;
   start: number;
   end: number;
   words: Word[];
@@ -78,7 +81,6 @@ const shotStarts = (s: SceneT): number[] => {
   }
   return out;
 };
-const ALL_CUTS = SCENES.flatMap((s) => shotStarts(s).map((t, k) => ({ t, scene: s, k })));
 
 /* ---------- 공통 텍스트 ---------- */
 const Outlined: React.FC<{ text: string; size: number; color: string; y: number; stroke?: number }> = ({ text, size, color, y, stroke = 18 }) => (
@@ -562,9 +564,11 @@ const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: numbe
           <Plate x={800} y={700} name={`${DATA.partner.name}${DATA.partner.gender ? " " + DATA.partner.gender : ""}`} sub={DATA.partner.sub} traits={DATA.partner.traits} color={DATA.partner.color} delay={14} cover={cover} />
         </>
       )}
+      {s.mg && !cover && <FocusDim f={f} />}
+      {s.mg && !cover && <MotionGraphic mg={s.mg} f={f} />}
       {s.scores && <ScoreBoard s={s} startF={startF} cover={cover} />}
-      {s.prop && <Prop kind={s.prop} startF={0} />}
-      {s.chip && <Chip text={s.chip} startF={0} />}
+      {s.prop && !s.mg && <Prop kind={s.prop} startF={0} />}
+      {s.chip && !s.mg && <Chip text={s.chip} startF={0} />}
     </AbsoluteFill>
   );
 };
@@ -698,19 +702,20 @@ export const WhatIfReel: React.FC<{ cover?: boolean }> = ({ cover = false }) => 
         <>
           <Audio src={staticFile(DATA.audioFile)} />
           <Audio src={staticFile("audio/bgm.wav")} volume={0.13} loop />
-          {ALL_CUTS.filter((c) => c.t > 0.1).map((c, i) => (
-            <Sequence key={`cut-${i}`} from={secToF(c.t)} durationInFrames={12}>
-              <Audio src={staticFile("audio/whoosh.wav")} volume={0.3} />
+          {/* 효과음은 절제: 컷마다 X. 챕터가 바뀔 때만 약한 휙, 모션그래픽이 '도착'하는 순간만 팝 */}
+          {SCENES.filter((s, i) => i > 0 && s.chapter).map((s) => (
+            <Sequence key={`ch-sfx-${s.id}`} from={secToF(s.start)} durationInFrames={12}>
+              <Audio src={staticFile("audio/whoosh.wav")} volume={0.14} />
             </Sequence>
           ))}
-          {SCENES.filter((s) => s.chip || s.prop).map((s) => (
-            <Sequence key={`pop-${s.id}`} from={secToF(s.start) + 4} durationInFrames={12}>
-              <Audio src={staticFile("audio/pop.wav")} volume={0.42} />
+          {SCENES.filter((s) => s.mg).map((s) => (
+            <Sequence key={`mg-sfx-${s.id}`} from={secToF(s.start) + (s.mg!.type === "chat" ? 16 : s.mg!.type === "counter" ? 34 : s.mg!.type === "dday" ? 26 : s.mg!.type === "news" ? 2 : 8)} durationInFrames={12}>
+              <Audio src={staticFile("audio/pop.wav")} volume={0.26} />
             </Sequence>
           ))}
           {SCENES.filter((s) => s.id === "reveal" || s.id === "score").slice(0, 1).map((s) => (
             <Sequence key="ding" from={secToF(s.start) + 6} durationInFrames={40}>
-              <Audio src={staticFile("audio/ding.wav")} volume={0.5} />
+              <Audio src={staticFile("audio/ding.wav")} volume={0.32} />
             </Sequence>
           ))}
         </>

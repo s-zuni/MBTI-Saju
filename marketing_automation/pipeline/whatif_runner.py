@@ -219,7 +219,7 @@ def pick_topic(topic: str = "") -> Dict[str, Any]:
         if m:
             for c in cands:
                 if c["kind"] == "gan" and {c["a"], c["b"]} == {m.group(1), m.group(2)}:
-                    verb = m.group(3)
+                    verb = next((v for v, _ in SITUATIONS if v.replace(" ", "") == m.group(3)), m.group(3))
                     return {**c, "lines": [c["lines"][0], verb]}
         print(f"  [WARN] whatif 형식이 아닌 주제({topic})라 회전 목록에서 고릅니다.")
     used = " ".join(_recent_hooks()).replace(" ", "")
@@ -230,48 +230,65 @@ def pick_topic(topic: str = "") -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- LLM 대본
+# 상황별 이야기 이정표 — 매 편 같은 '고백→잠수→D+n 이별 위기' 뼈대(레퍼런스 영상 전개)를 반복하지 않도록 상황마다 다른 길을 준다
+MILESTONES = {
+    "연애": "썸 단계 → 첫 데이트 → 기념일 준비 → 위기(D+숫자) → 화해",
+    "동거": "이삿날 → 첫 장보기 → 생활 규칙 정하기 → 위기(같이 산 지 n일) → 화해",
+    "결혼 준비": "상견례 → 웨딩홀 투어 → 청첩장 → 위기(식 D-숫자) → 화해",
+    "여행": "계획 단계 → 출발 당일 → 둘째 날 → 위기(여행 n일째) → 마지막 날",
+    "같은 팀": "킥오프 회의 → 역할 분담 → 중간 점검 → 위기(마감 D-숫자) → 발표 날",
+}
+# 레퍼런스('ENTP 여자와 ISTP 남자가 연애한다면?') 고유 문구 — 나오면 베낀 것으로 보고 재생성
+COUPLE_BANNED = ["고백은", "의외로 오래감", "알고 보니", "알고보니", "지금도 몰라요", "도파민", "처음이자 마지막", "끄덕끄덕",
+                 "헬멧", "반박의 여왕", "잘못을 몰라도", "이유 5가지", "답장 간격", "놓치면 안", "취미를 3개"]
+
+
+def _milestones(c: Dict[str, Any]) -> str:
+    verb = c["lines"][-1]
+    for k, v in MILESTONES.items():
+        if k.replace(" ", "") in verb.replace(" ", ""):
+            return v
+    return MILESTONES["연애"]
+
+
 def _prompt(c: Dict[str, Any]) -> str:
     hook = " ".join(c["lines"])
-    return f"""당신은 한국 2030 타깃 숏폼 상황극 작가입니다. 3D 복셀 캐릭터 두 명이 나오는 35초 안팎 '만약에' 릴스 내레이션을 JSON으로 쓰세요.
+    return f"""당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '사주 궁합 상황극' 릴스(35초 안팎) 내레이션을 JSON으로 쓰세요.
+이 시리즈의 고유 장치: 두 사람의 이야기를 이정표 순서로 보여 주고, 마지막에 '사주로 보면'으로 이유를 밝힌 뒤 '판정'을 내린다.
+다른 채널 영상의 문장·전개를 흉내 내지 말 것.
 
 [훅(첫 씬 내레이션, 그대로 사용)] {hook}
 [주인공] {c['heroName']} (왼쪽 캐릭터)   [상대] {c['partnerName']} (오른쪽 캐릭터)
 [사용 가능한 사실 — 이 범위 밖의 사주/MBTI 주장은 만들지 말 것]
 {c['facts']}
+[이야기 이정표 — 이 순서로] {_milestones(c)}
 
 [말투 — 가장 중요]
-- 친구한테 연애 썰 풀어주는 관찰자 말투(해요체): "~했네요", "~했죠", "~했어요", "~래요". 반말 문어체("~했다", "~이다") 금지.
-- 설명하지 말고 장면만 보여준다. 내레이터가 결론을 말하지 않고 시청자가 웃게 둔다.
-- 짧은 문장과 긴 문장을 섞는다. 한 문장을 두 씬에 나눠 '앞 씬은 쉼표로 끝나는 밑밥 → 다음 씬은 짧은 펀치'로 쓰는 것을 2번 이상 쓴다
-  펀치 씬은 3~12자이고, 밑밥이 만든 기대를 받아치는 결과여야 한다(밑밥과 상관없는 새 장면 시작 금지).
-- 구체적인 숫자를 3~5개 쓰되 단위가 모두 달라야 한다(일·시간·개·초·D+ 등). 같은 숫자 반복 금지.
-- 기대를 뒤집는 대비를 최소 2번: "그 사이 B는 ~" 교차 편집, 또는 예상과 반대로 끝나는 장면(센 사람이 오히려 조용히 수긍 등).
+- 친구한테 썰 풀어주는 관찰자 해요체("~해요", "~했죠", "~래요", "~거든요"). 반말 문어체("~했다", "~이다") 금지.
+- 설명하지 말고 장면만 보여준다. 결론은 말하지 않고 시청자가 웃게 둔다.
+- 한 문장을 두 씬에 나눠 '앞 씬은 쉼표로 끝나는 밑밥 → 다음 씬은 3~12자 펀치'로 쓰는 것을 2번 이상. 펀치는 밑밥의 기대를 받아치는 결과.
+- 구체적인 숫자를 3~5개, 단위는 모두 다르게. 같은 숫자 반복 금지.
+- 기대를 뒤집는 대비 최소 2번(두 사람이 같은 순간 정반대로 움직이거나, 센 쪽이 오히려 물러서는 식).
+- 한 사람의 짧은 대사를 따옴표로 1~2번 인용(화면에 말풍선으로 뜬다).
+- 금지 표현(다른 채널 문구): {" / ".join(COUPLE_BANNED)}.
 
-[구조 — 씬 11~14개, 내레이션 합계 공백 제외 170~230자]
+[구조 — 씬 11~14개, 내레이션 합계 공백 제외 170~240자]
 1. role="hook": 훅 그대로.
-2. role="beat" 3~5개 (시간 순서: 고백/첫 만남 → 연락·데이트 온도차 → 첫 싸움). 누가 먼저 했는지, 무엇을 몇 개/몇 시간 했는지 구체적으로.
-   beat에서는 합·충·오행 같은 사주 용어 금지(사주 이유는 reveal에서만 공개).
-3. role="crisis" 1개: 이야기 안에서 터지는 위기. "D+숫자"(예시와 다른 값) + 한쪽의 짧은 대사(이 커플 성향에 맞게 새로 쓸 것). '다들 안 맞는다고 했다' 같은 제3자 해설 금지.
-4. role="beat" 1개: 위기에 대한 다른 쪽의 반응 — 웃기고 짠하게(이유를 모름 등).
-5. role="move" 1개: 평소와 정반대로 '처음으로' 먼저 하는 서툰 행동 + 사물 하나(선물·기다림 등). 감동 포인트.
-6. role="reveal" 1~2개: "알고 보니 ~" 로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말(예: '서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝', '키워주고 챙겨주는')을 그대로 살려 밝힌다.
-   '천간합', '극한다', '생한다', '수/화' 같은 용어는 쓰지 말고 쉬운 말만. reveal은 2개를 넘지 말 것.
-   그 사실과 앞 장면(위기·처음 행동)을 연결해 "그래서 ~했던 거예요"처럼 납득시키면 최고. 대구 정리도 좋다("A는 ~로, B는 ~로"). 사실에 없는 내용 금지.
-7. role="verdict" 1개: 이 커플을 한 줄로 판결하는 음슴체 마무리(이 씬만 음슴체). 예 형식: "~해도 ~하는 커플. 의외로 오래감." / "~지만 ~. 생각보다 위험함."
-8. role="tag" 1개: "주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 주세요." 같은 댓글 소환 한 줄.
-
-[완성 예시 — 다른 조합(병화×임수)의 대본. 리듬·구조·말투만 참고하고 문장·숫자·사물·대사는 절대 재사용하지 말 것]
-병화 사주와 임수 사주가 연애한다면? / 고백은 병화가 했네요. 만난 지 사흘 만에. / 임수의 대답은, / 일주일 뒤. /
-병화는 그 사이, 데이트 코스를 열 개 짰죠. / 첫 싸움. 병화는 3초 만에 터졌는데, / 임수는 이틀 동안 잠수. /
-그리고 D+200, 임수가 말했어요. 우리 좀 쉬자. / 병화는 이유를 몰랐어요. 밤새 찾아봐도요. /
-그래서 처음으로 기다렸어요. 임수 집 앞에서, 해 뜰 때까지. / 알고 보니 둘은, 원래 부딪히는 사주래요. /
-그래도 별명은, 강 위에 뜬 태양. / 싸워도 해는 다시 뜨는 커플. 의외로 오래감. / 병화 임수 커플, 댓글로 소환해 주세요.
+2. role="beat" 3~5개: 이정표 앞부분을 따라 두 사람 성향이 부딪히는 구체적 장면. beat에선 합·충·오행 같은 사주 용어 금지.
+3. role="crisis" 1개: 이정표의 위기 날짜 형식(괄호 기호 없이, 예 형식만 "식 D-숫자,") + 한쪽의 짧은 대사. 제3자 해설 금지.
+4. role="beat" 1개: 위기에 대한 다른 쪽의 반응(웃기고 짠하게).
+5. role="move" 1개: 한 사람이 평소 성향과 정반대로 움직이는 서툰 행동 + 사물 하나. 감동 포인트.
+6. role="reveal" 1~2개: 첫 reveal은 "사주로 보면," 으로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말('서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝',
+   '키워주고 챙겨주는', '다잡고 제어하는' 등)을 그대로 살려 밝히고, 앞 장면(위기·서툰 행동)과 연결해 납득시킨다.
+   '천간합', '극한다', '생한다', '수/화' 같은 용어는 쓰지 말 것. 사실에 없는 내용 금지.
+7. role="verdict" 1개: "판정," 으로 시작하는 이 커플 한 줄 판정(음슴체, 이 커플만의 비유로. 예 형식만: "판정, ~하면 ~하는 사이. ~함.").
+8. role="tag" 1개: 이 커플을 아는 친구를 댓글로 부르게 하는 한 줄(자기 말로).
 
 [필드 규칙]
-1. text: 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지. 씬당 3~26자.
-2. beat·crisis·move 씬마다 chip("#" 포함 2~6자, 예 "#직진본능")과 prop(아래 목록 중 장면 명사에 맞는 것) 하나씩. 같은 prop 반복 금지.
+1. text: 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지. 씬당 3~28자.
+2. beat·crisis·move 씬마다 chip("#" 포함 2~6자)과 prop(아래 목록 중 장면 명사에 맞는 것) 하나씩. 같은 prop 반복 금지.
    prop 목록: {", ".join(PROPS)}
-3. chapter(2~6자)는 3~4개 씬에만: 첫 싸움 씬, crisis 씬("D+200" 같은 날짜 그대로도 좋음), reveal 첫 씬은 필수. 첫 씬에는 없음.
+3. chapter(2~6자)는 3~4개 씬에만: 이정표 이름을 챕터로(예: 이정표가 "웨딩홀 투어"면 "웨딩홀"), crisis 씬, 첫 reveal 씬은 필수. 첫 씬에는 없음.
 4. gauge(0~100)는 '{c['gaugeTitle']}'. beat는 높음(55~95)과 낮음(5~35)을 번갈아. crisis와 그 다음 beat는 0, move는 20~40, reveal·verdict·tag는 36.5이고 gaugeLabel="딱 좋은 온도".
 5. focus: "both" | "hero" | "partner" (한 사람만 크게 보여줄 때). backdrop: {", ".join(BACKDROPS)} 중 장면에 맞게(같은 배경 3연속 금지).
 6. action/partnerAction: {", ".join(ACTIONS)} 중. effect: {", ".join(EFFECTS)} 중.
@@ -290,8 +307,7 @@ _STIFF_END = re.compile(r"(했다|이다|였다|한다|된다|말했다)[.!]?$")
 _ROLES = ("hook", "beat", "crisis", "move", "reveal", "verdict", "tag")
 
 
-_EXAMPLE_BITS = ["사흘 만에", "일주일 뒤", "열 개", "3초 만에", "이틀 동안", "D+200", "좀 쉬자", "해 뜰 때까지",
-                 "밤새 찾아", "강 위에 뜬", "다시 뜨는"]
+_EXAMPLE_BITS = COUPLE_BANNED
 
 
 def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None) -> List[str]:
@@ -327,7 +343,10 @@ def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None) -> List[s
         probs.append("펀치 씬이 김(12자 이내)")
     copied = [b for b in _EXAMPLE_BITS if any(b in t for t in texts)]
     if copied:
-        probs.append(f"예시 베낌: {', '.join(copied)}")
+        probs.append(f"레퍼런스 문구: {', '.join(copied)}")
+    verdict = " ".join(str(x.get("text", "")) for x in sc if x.get("role") == "verdict")
+    if verdict and not verdict.startswith("판정"):
+        probs.append("verdict가 '판정,'으로 시작 안 함")
     if any(re.search(r"천간|극[해하한]|생[해하한]|[수화목금토]가 [수화목금토]", str(x.get("text", ""))) for x in sc if x.get("role") == "reveal"):
         probs.append("reveal에 사주 용어(쉬운 말로)")
     reveal_txt = " ".join(str(x.get("text", "")) for x in sc if x.get("role") == "reveal")
@@ -400,7 +419,7 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
         role = s.get("role") if s.get("role") in _ROLES else "beat"
         if i == 0:
             role = "hook"
-        text = hook if role == "hook" else _clean_narration(str(s.get("text") or ""))
+        text = hook if role == "hook" else _clean_narration(re.sub(r"[()（）\[\]]", "", str(s.get("text") or "")))
         if not text:
             continue
         if role == "beat":
@@ -412,7 +431,7 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
         if prop:
             used_props.add(prop)
         if role == "tag" and "댓글" not in text:
-            text = f"주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 주세요."
+            text = f"{c['pairLabel']} 커플 아는 사람, 댓글로 데려와 주세요."
         chip = sanitize_title(str(s.get("chip") or "")).strip()
         if chip and not chip.startswith("#"):
             chip = "#" + chip
@@ -464,14 +483,22 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
         })
     for sc in scenes:  # 반전 씬에는 챕터 제목이 꼭 있어야 레퍼런스처럼 '결말 챕터'가 선다
         if sc["id"] == "reveal" and not sc.get("chapter"):  # 첫 reveal만 id가 "reveal"
-            sc["chapter"] = "알고 보니"
+            sc["chapter"] = "사주로 보면"
+    # 모션그래픽: 위기 날짜판(D+n)·대사 말풍선·펀치 숫자 (코드가 자동 배정)
+    from pipeline.whatif_mg import assign_mg, dday_of
+
+    extra = {}
+    for sc in scenes:
+        if sc["id"] == "crisis" and dday_of(sc["text"]):
+            extra["crisis"] = {"type": "dday", "n": dday_of(sc["text"])}
     if not scenes or scenes[-1]["id"] != "tag":
         scenes.append({
-            "id": "tag", "text": f"주변에 {c['pairLabel']} 커플 있으면 댓글로 소환해 주세요.", "chip": "#댓글소환",
+            "id": "tag", "text": f"{c['pairLabel']} 커플 아는 사람, 댓글로 데려와 주세요.", "chip": "#댓글소환",
             "gauge": 36.5, "gaugeLabel": "딱 좋은 온도", "backdrop": "garden", "cams": ["front", "orbitL"],
             "action": "cheer", "partnerAction": "nod", "effect": "heart",
             "palette": c["heroPalette"], "partnerPalette": c["partnerPalette"],
         })
+    assign_mg(scenes, c["partnerName"], extra)
     return {"scenes": scenes}
 
 
