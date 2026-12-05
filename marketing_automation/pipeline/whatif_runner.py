@@ -220,7 +220,8 @@ def pick_topic(topic: str = "") -> Dict[str, Any]:
             for c in cands:
                 if c["kind"] == "gan" and {c["a"], c["b"]} == {m.group(1), m.group(2)}:
                     verb = next((v for v, _ in SITUATIONS if v.replace(" ", "") == m.group(3)), m.group(3))
-                    return {**c, "lines": [c["lines"][0], verb]}
+                    gauge = next((g for v, g in SITUATIONS if v == verb), c["gaugeTitle"])
+                    return {**c, "lines": [c["lines"][0], verb], "gaugeTitle": gauge}
         print(f"  [WARN] whatif 형식이 아닌 주제({topic})라 회전 목록에서 고릅니다.")
     used = " ".join(_recent_hooks()).replace(" ", "")
     for c in cands:
@@ -241,6 +242,48 @@ MILESTONES = {
 # 레퍼런스('ENTP 여자와 ISTP 남자가 연애한다면?') 고유 문구 — 나오면 베낀 것으로 보고 재생성
 COUPLE_BANNED = ["고백은", "의외로 오래감", "알고 보니", "알고보니", "지금도 몰라요", "도파민", "처음이자 마지막", "끄덕끄덕",
                  "헬멧", "반박의 여왕", "잘못을 몰라도", "이유 5가지", "답장 간격", "놓치면 안", "취미를 3개"]
+
+
+_JOSA = [("은", "는"), ("이", "가"), ("을", "를"), ("과", "와"), ("이랑", "랑"), ("이네", "네"), ("이에요", "예요")]
+
+
+def _has_batchim(word: str) -> bool:
+    code = ord(word[-1]) - 0xAC00
+    return 0 <= code <= 11171 and code % 28 != 0
+
+
+def _short_name_re(stem: str) -> "re.Pattern[str]":
+    """'을은', '경이', '을과' 처럼 일간 한 글자만 쓴 곳 (뒤에 목/금 같은 오행 글자가 없는 경우)."""
+    josa = "|".join(sorted({j for pair in _JOSA for j in pair}, key=len, reverse=True))
+    return re.compile(rf"(?<![가-힣]){stem}(?![목화토금수])({josa}|의|도|한테|에게|만|까지|부터)?(?=[\s,.!?…~]|$)")
+
+
+def short_name_hits(c: Dict[str, Any], texts: List[str]) -> List[str]:
+    if c.get("kind") != "gan":
+        return []
+    hits = []
+    for stem in {c["a"], c["b"]}:
+        rx = _short_name_re(stem)
+        hits += [m.group(0) for t in texts for m in rx.finditer(t)]
+    return hits
+
+
+def fix_short_names(c: Dict[str, Any], text: str) -> str:
+    """일간 한 글자를 정식 이름(을목·경금)으로 바꾸고 조사를 받침에 맞춘다: 을은→을목은, 병은→병화는."""
+    if c.get("kind") != "gan":
+        return text
+    full = {c["a"]: c["heroName"] if c["heroName"].startswith(c["a"]) else c["partnerName"],
+            c["b"]: c["partnerName"] if c["partnerName"].startswith(c["b"]) else c["heroName"]}
+    for stem, name in full.items():
+        def sub(m: "re.Match[str]", name=name) -> str:
+            j = m.group(1) or ""
+            for a, b in _JOSA:
+                if j in (a, b):
+                    j = a if _has_batchim(name) else b
+                    break
+            return name + j
+        text = _short_name_re(stem).sub(sub, text)
+    return text
 
 
 def _milestones(c: Dict[str, Any]) -> str:
@@ -269,7 +312,8 @@ def _prompt(c: Dict[str, Any]) -> str:
 - 한 문장을 두 씬에 나눠 '앞 씬은 쉼표로 끝나는 밑밥 → 다음 씬은 3~12자 펀치'로 쓰는 것을 2번 이상. 펀치는 밑밥의 기대를 받아치는 결과.
 - 구체적인 숫자를 3~5개, 단위는 모두 다르게. 같은 숫자 반복 금지.
 - 기대를 뒤집는 대비 최소 2번(두 사람이 같은 순간 정반대로 움직이거나, 센 쪽이 오히려 물러서는 식).
-- 한 사람의 짧은 대사를 따옴표로 1~2번 인용(화면에 말풍선으로 뜬다).
+- 한 사람의 짧은 대사를 따옴표로 1~2번 인용(화면에 말풍선으로 뜬다). 대사 바로 앞에 누가 말했는지 이름을 밝힌다.
+- 두 사람은 매번 정확한 이름 '{c['heroName']}', '{c['partnerName']}'로만 부른다. 한 글자로 줄이기(예: '{c['heroName'][0]}은', '{c['partnerName'][0]}이') 금지.
 - 금지 표현(다른 채널 문구): {" / ".join(COUPLE_BANNED)}.
 
 [구조 — 씬 11~14개, 내레이션 합계 공백 제외 170~240자]
@@ -310,7 +354,7 @@ _ROLES = ("hook", "beat", "crisis", "move", "reveal", "verdict", "tag")
 _EXAMPLE_BITS = COUPLE_BANNED
 
 
-def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None) -> List[str]:
+def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None, c: Optional[Dict[str, Any]] = None) -> List[str]:
     """대본 품질 검사. 빈 목록이면 통과."""
     if not isinstance(data, dict) or not isinstance(data.get("scenes"), list):
         return ["JSON 형식 아님"]
@@ -344,6 +388,10 @@ def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None) -> List[s
     copied = [b for b in _EXAMPLE_BITS if any(b in t for t in texts)]
     if copied:
         probs.append(f"레퍼런스 문구: {', '.join(copied)}")
+    if c:
+        short = short_name_hits(c, texts)
+        if short:
+            probs.append(f"이름 줄임: {', '.join(sorted(set(short)))} (정식 이름으로)")
     verdict = " ".join(str(x.get("text", "")) for x in sc if x.get("role") == "verdict")
     if verdict and not verdict.startswith("판정"):
         probs.append("verdict가 '판정,'으로 시작 안 함")
@@ -387,7 +435,7 @@ def _llm_plan(c: Dict[str, Any]) -> Dict[str, Any]:
         except Exception as e:  # noqa: BLE001
             print(f"  [WARN] whatif 대본 생성 실패 ({attempt + 1}/3): {e}")
             continue
-        probs = _world_problems(data, c["short"]) if c["kind"] == "world" else _plan_problems(data, c.get("revealKeys"))
+        probs = _world_problems(data, c["short"]) if c["kind"] == "world" else _plan_problems(data, c.get("revealKeys"), c)
         if not probs:
             return data
         print(f"  [WARN] whatif 대본 검사 미통과 ({attempt + 1}/3): {', '.join(probs)}")
@@ -419,7 +467,7 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
         role = s.get("role") if s.get("role") in _ROLES else "beat"
         if i == 0:
             role = "hook"
-        text = hook if role == "hook" else _clean_narration(re.sub(r"[()（）\[\]]", "", str(s.get("text") or "")))
+        text = hook if role == "hook" else _clean_narration(fix_short_names(c, re.sub(r"[()（）\[\]]", "", str(s.get("text") or ""))))
         if not text:
             continue
         if role == "beat":
@@ -498,8 +546,22 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
             "action": "cheer", "partnerAction": "nod", "effect": "heart",
             "palette": c["heroPalette"], "partnerPalette": c["partnerPalette"],
         })
-    assign_mg(scenes, c["partnerName"], extra)
+    assign_mg(scenes, c["partnerName"], extra, names=[c["heroName"], c["partnerName"]])
     return {"scenes": scenes}
+
+
+def _fit_words(text: str, n: int) -> str:
+    """n자를 넘으면 단어 경계에서 자른다 ('꽃과 덩굴 같은 사주' → '꽃과 덩굴 같은'이 아니라 '꽃과 덩굴'). """
+    text = text.strip()
+    if len(text) <= n:
+        return text
+    words = text.replace("같은 사주", "").split()
+    out = ""
+    for w in words:
+        if len((out + " " + w).strip()) > n:
+            break
+        out = (out + " " + w).strip()
+    return out or text[:n]
 
 
 def _cast(c: Dict[str, Any], plan: Dict[str, Any], key: str, gender: str) -> Dict[str, Any]:
@@ -509,7 +571,7 @@ def _cast(c: Dict[str, Any], plan: Dict[str, Any], key: str, gender: str) -> Dic
     return {
         "name": c["heroName"] if key == "hero" else c["partnerName"],
         "gender": gender,
-        "sub": sanitize_title(str(p.get("sub") or ""))[:10] or ("같은 사주" if c["kind"] == "gan" else "성향"),
+        "sub": _fit_words(sanitize_title(str(p.get("sub") or "")), 10) or ("같은 사주" if c["kind"] == "gan" else "성향"),
         "traits": traits,
         "palette": pal,
         "color": PALETTE_COLOR.get(pal, "#ffe066"),

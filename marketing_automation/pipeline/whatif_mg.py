@@ -19,8 +19,22 @@ def _quote(text: str) -> Optional[str]:
     return m.group(1).strip() if m else None
 
 
-def assign_mg(scenes: List[Dict[str, Any]], speaker_them: str, extra: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
-    """scenes를 제자리에서 수정. extra: {씬 id: mg dict} (stat/counter/dday처럼 코드가 아는 사실)."""
+def _speaker(text: str, names: List[str], default: str) -> str:
+    """따옴표 앞부분에서 마지막으로 언급된 이름 = 말한 사람 ('기념일 D-3, 을목: "…"' → 을목)."""
+    q = re.search(r"[\"“'‘]", text)
+    head = text[: q.start()] if q else text
+    best, pos = default, -1
+    for n in names:
+        i = head.rfind(n)
+        if i > pos:
+            best, pos = n, i
+    return best
+
+
+def assign_mg(scenes: List[Dict[str, Any]], speaker_them: str, extra: Optional[Dict[str, Dict[str, Any]]] = None,
+              names: Optional[List[str]] = None) -> None:
+    """scenes를 제자리에서 수정. extra: {씬 id: mg dict} (stat/counter/dday처럼 코드가 아는 사실).
+    names: 화자 후보(대사 앞에 이름이 있으면 그 사람, 없으면 speaker_them)."""
     extra = extra or {}
     used = {"chat": 0, "bignum": 0}
     prev_on = False
@@ -34,7 +48,8 @@ def assign_mg(scenes: List[Dict[str, Any]], speaker_them: str, extra: Optional[D
         if mg is None and not prev_on:
             q = _quote(text)
             if q and used["chat"] < 3:
-                mg = {"type": "chat", "who": speaker_them, "text": q, "side": "left"}
+                who = _speaker(text, names or [], speaker_them)
+                mg = {"type": "chat", "who": who, "text": q, "side": "right" if names and who == names[0] else "left"}
                 used["chat"] += 1
             elif i > 0 and scenes[i - 1].get("text", "").endswith(",") and used["bignum"] < 3:
                 m = _NUM.search(text)

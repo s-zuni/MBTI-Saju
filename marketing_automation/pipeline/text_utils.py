@@ -155,6 +155,9 @@ _FORWARD_MERGE_PREFIXES = (
 )
 
 
+_FOREIGN_SCRIPT_RE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\u0400-\u04ff\u0e00-\u0e7f]+")
+
+
 def sanitize_narration(text: str) -> str:
     """TTS가 한글과 한자를 중복 발음하지 않도록 나레이션에서 한자를 제거하고,
     MBTI 용어를 표준 영문 대문자로 변환합니다."""
@@ -162,6 +165,7 @@ def sanitize_narration(text: str) -> str:
         return text
     cleaned = _HANJA_PAREN_RE.sub("", text)
     cleaned = _HANJA_RE.sub("", cleaned)
+    cleaned = _FOREIGN_SCRIPT_RE.sub("", cleaned)  # 가나·키릴·태국 문자 등 (TTS가 엉뚱하게 읽음)
     cleaned = _MULTI_SPACE_RE.sub(" ", cleaned)
     cleaned = normalize_mbti_to_english(cleaned)
     return cleaned.strip()
