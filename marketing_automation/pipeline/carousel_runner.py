@@ -43,6 +43,7 @@ from pipeline.text_utils import sanitize_title  # noqa: E402
 
 MOTION_ROOT = PROJECT_ROOT / "motion_reels"
 LOG_PATH = PROJECT_ROOT / "data" / "carousel_log.json"
+LAST_META = MOTION_ROOT / "out" / "carousel_last.json"
 KST = datetime.timezone(datetime.timedelta(hours=9))
 
 MIN_VIEWS = int(os.getenv("CAROUSEL_MIN_VIEWS", "300"))
@@ -195,7 +196,34 @@ PERSONA = """당신은 사주/MBTI 인스타 캐러셀 작가입니다. 아래 T
 - 원문에 없는 주장, 숫자, 사주/MBTI 사실을 절대 지어내지 않는다. 원문의 포인트를 쪼개 재배열만 한다.
 - 표지 훅은 22자 이내, 호기심을 만들되 결론을 숨긴다. 본문 4~6장은 한 장에 포인트 하나.
 - 한자, 이모지, 긴 줄표(em dash), URL, 가격, 해시태그를 쓰지 않는다. MZ 구어체, 짧게.
-- 마지막 CTA 장은 코드가 붙이므로 만들지 않는다."""
+- 마지막 CTA 장은 코드가 붙이므로 만들지 않는다.
+문장 품질(반드시 지킬 것):
+- 소리 내어 읽었을 때 자연스러운 한국어. 주어/목적어/서술어 호응이 맞아야 한다. 번역투, 어색한 조합 금지.
+- body 는 headline 을 되풀이하지 않는다. headline 의 핵심 단어를 body 에서 다시 쓰지 말고, 이유나 구체적 장면을 덧붙인다.
+- 한 문장 안에서 같은 단어나 어미("싫어서 ~ 싫은")를 반복하지 않는다.
+- 독자를 비난하거나 조롱하는 말(업보, 호구, 당해도 싸다, 한심, 멍청) 금지. 특정 유형을 깎아내리지 말고 "알고 보면 이런 이유" 톤으로 쓴다.
+- 장마다 headline 첫 단어를 다르게 시작한다."""
+
+_BANNED_TONE = re.compile(r"업보|호구|당해도 싸|한심|멍청|찐따")
+
+
+def draft_issues(d: "CarouselDraft") -> List[str]:
+    """LLM 결과의 품질 문제를 찾아 재생성 지시문으로 돌려준다."""
+    issues = []
+    if len(clean_text(d.cover_headline)) > 22:
+        issues.append("표지 훅이 22자를 넘었다. 공백 포함 22자 이하의 완결된 문장으로 줄여라.")
+    firsts = []
+    for i, s in enumerate(d.body_slides, 1):
+        h, b = clean_text(s.headline), clean_text(s.body)
+        if _BANNED_TONE.search(h + b):
+            issues.append(f"{i}번 장에 비난/조롱 표현이 있다. 부드럽게 바꿔라.")
+        if any(w in b for w in re.findall(r"[가-힣]{3,}", h)):
+            issues.append(f"{i}번 장 body 가 headline 단어를 되풀이한다. 새로운 이유나 장면으로 바꿔라.")
+        if h.split():
+            firsts.append(h.split()[0])
+    if len(firsts) != len(set(firsts)):
+        issues.append("headline 첫 단어가 겹치는 장이 있다. 서로 다르게 시작하라.")
+    return issues
 
 _HANJA = re.compile(r"[一-鿿]")
 _URL = re.compile(r"https?://\S+|www\.\S+")
@@ -241,15 +269,19 @@ def make_draft(source: Dict[str, Any]) -> CarouselDraft:
     user = "[원문 본문]\n" + source["text"] + ("\n\n[답글]\n" + "\n".join(f"- {r}" for r in replies) if replies else "")
     try:
         from pipeline.script_gen import generate_json
-        d = None
+        best, note = None, ""
         for attempt in range(3):
-            note = "" if attempt == 0 else "\n\n[주의] 이전 결과의 표지 훅이 22자를 넘었다. 공백 포함 22자 이하의 완결된 문장으로 다시 써라."
             d = generate_json(PERSONA, user + note, CarouselDraft, temperature=0.6)
             if len(d.body_slides) < 3:
                 raise ValueError("본문 슬라이드가 3장 미만")
-            if len(clean_text(d.cover_headline)) <= 22:
+            issues = draft_issues(d)
+            if best is None or len(issues) < best[0]:
+                best = (len(issues), d)
+            if not issues:
                 break
-        return d
+            print(f"[CAROUSEL] 대본 재생성({attempt + 1}): {issues}")
+            note = "\n\n[이전 결과 문제점, 모두 고쳐서 다시 써라]\n" + "\n".join(f"- {x}" for x in issues)
+        return best[1]
     except Exception as e:
         print(f"[CAROUSEL][WARN] LLM 대본 실패, 휴리스틱 사용: {e}")
         return _heuristic_draft(source["text"])
@@ -285,7 +317,10 @@ def build_slides(source: Dict[str, Any], draft: CarouselDraft, service: str) -> 
     palette = pick_palette(text, seed)
     partner = CONTRAST[palette] if service in PAIR_SERVICES else None
     backdrop = BACKDROP_BY_SERVICE.get(service, "mint")
-    alt = {"cafe": "garden", "office": "mint", "garden": "cafe", "sunset": "garden", "mint": "ocean", "ocean": "sunset"}[backdrop]
+    # 본문은 장마다 배경(=소품 세트)을 바꿔 단조로움을 없앤다. 표지/CTA 는 대표 배경.
+    # garden(떠 있는 모래시계가 두 번째 캐릭터와 겹침)·sky(자체 군중 캐릭터가 중복 등장)는 본문에서 제외
+    pool = [b for b in ["cafe", "office", "sunset", "mint", "ocean"] if b != backdrop] or ["cafe", "office"]
+    pool = pool[seed % len(pool):] + pool[:seed % len(pool)]
     chip = (clean_text(draft.chip).lstrip("#") and "#" + clean_text(draft.chip).lstrip("#")) or detect_chip(text) or ""
     chip = chip[:8] or None
     name = SERVICE_NAMES.get(service, "무료 만세력 사주")
@@ -298,7 +333,9 @@ def build_slides(source: Dict[str, Any], draft: CarouselDraft, service: str) -> 
     for i, s in enumerate(draft.body_slides[:6]):
         slides.append({
             "kind": "body", "headline": clip(clean_text(s.headline), 26), "body": clip(clean_text(s.body), 90), "chip": None,
-            "palette": palette, "partnerPalette": partner, "backdrop": backdrop if i % 2 == 0 else alt,
+            # 혼자 나오는 주제면 홀수 장에 상대 캐릭터를 등장시켜 장면에 변화를 준다
+            "palette": palette, "partnerPalette": partner or (CONTRAST[palette] if i % 2 == 1 else None),
+            "backdrop": pool[i % len(pool)],
             "action": ACTIONS_BODY[i % len(ACTIONS_BODY)], "effect": EFFECTS_BODY[i % len(EFFECTS_BODY)],
         })
     slides.append({
@@ -425,7 +462,16 @@ def main() -> int:
     ap.add_argument("--no-render", action="store_true")
     ap.add_argument("--days", type=int, default=30)
     ap.add_argument("--source-file", default="", help="Threads 글 JSON(id,text,reply_texts,views,likes...)으로 API 우회")
+    ap.add_argument("--from-last", action="store_true", help="직전 dry-run 결과(검수한 슬라이드/캡션)를 그대로 게시")
     args = ap.parse_args()
+    if args.from_last:
+        meta = json.loads(LAST_META.read_text(encoding="utf-8"))
+        missing = [p for p in meta["paths"] if not Path(p).exists()]
+        if missing:
+            print(f"[CAROUSEL] 직전 렌더 파일이 없습니다: {missing}")
+            return 1
+        print(f"[CAROUSEL] 직전 결과 게시: {meta['source']['id']} / {meta['service']}\n{meta['caption']}")
+        return publish_and_record(meta["source"], meta["service"], meta["caption"], meta["paths"], meta["data"], args.force)
     if not args.publish:
         args.dry_run = True
 
@@ -468,6 +514,9 @@ def main() -> int:
     print(f"\n[CAROUSEL] 선택: {source['id']}\n---\n{source['text']}\n---")
     full = source["text"] + "\n" + "\n".join(source.get("reply_texts", []))
     service = classify_service(source["text"])
+    # 일반 성격(MBTI) 글은 범용 만세력보다 성격 기반 '말랑 사주 메이트'가 결이 맞다
+    if service == "saju" and re.search(r"\b[EI][NS][FT][JP]\b", source["text"].upper()):
+        service = "mate"
     print(f"[CAROUSEL] 연결 서비스: {service} ({SERVICE_NAMES.get(service)})")
 
     draft = make_draft(source)
@@ -480,10 +529,15 @@ def main() -> int:
         return 0
     paths = render(data)
     print(f"[CAROUSEL] 렌더 {len(paths)}장: {paths}")
+    LAST_META.write_text(json.dumps({"source": {k: source.get(k) for k in ("id", "text", "score")}, "service": service,
+                                     "caption": caption, "paths": paths, "data": data}, ensure_ascii=False, indent=1), encoding="utf-8")
     if args.dry_run:
         return 0
+    return publish_and_record(source, service, caption, paths, data, args.force)
 
-    if not args.force and not in_publish_window():
+
+def publish_and_record(source: Dict[str, Any], service: str, caption: str, paths: List[str], data: Dict[str, Any], force: bool) -> int:
+    if not force and not in_publish_window():
         msg = f"[캐러셀] 게시 허용 시간대(KST {os.getenv('CAROUSEL_PUBLISH_WINDOWS_KST', '11:30-13:30,19:00-22:00')}) 밖이라 게시 건너뜀"
         print(msg)
         tg_notify(msg)
