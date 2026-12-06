@@ -28,6 +28,8 @@ export type SceneStageProps = {
   variant?: number;
   /** 지정하면 같은 팔레트의 군중을 뒤쪽에 깐다 ('온 세상이 ○○라면' 시리즈) */
   crowd?: PaletteKey | null;
+  /** 캐러셀 정지컷용: 카메라를 위로 올려(+) 캐릭터를 화면 아래로 내리고, zoom>1이면 멀리서 본다. 미지정 시 기존 동일 */
+  frameShift?: { dy: number; zoom: number };
 };
 
 const CROWD_SPOTS: [number, number, number][] = [
@@ -64,6 +66,7 @@ type Direction = {
   frame: number;
   dur: number;
   cover: boolean;
+  frameShift?: { dy: number; zoom: number };
 };
 const DirectionCtx = createContext<Direction>({ camera: "front", variant: 0, frame: 0, dur: 1, cover: false });
 
@@ -132,7 +135,19 @@ const CamRig: React.FC<{
   const d = useContext(DirectionCtx);
   const preset: CamPreset = d.cover ? "front" : d.camera;
   const p = Math.min(1, d.frame / Math.max(d.dur, 1));
-  const c = applyCam(pos, lookAt, preset, p);
+  const c0 = applyCam(pos, lookAt, preset, p);
+  const fs = d.frameShift;
+  const c = fs
+    ? {
+        ...c0,
+        pos: [
+          c0.look[0] + (c0.pos[0] - c0.look[0]) * fs.zoom,
+          c0.pos[1] + fs.dy,
+          c0.look[2] + (c0.pos[2] - c0.look[2]) * fs.zoom,
+        ] as [number, number, number],
+        look: [c0.look[0], c0.look[1] + fs.dy, c0.look[2]] as [number, number, number],
+      }
+    : c0;
   useLayoutEffect(() => {
     camera.position.set(c.pos[0], c.pos[1], c.pos[2]);
     if ("fov" in camera && (camera as any).fov !== c.fov) {
@@ -799,6 +814,7 @@ export const BrightVoxelStage: React.FC<SceneStageProps & { backdrop: BackdropKe
     frame: rest.frame,
     dur: rest.dur,
     cover: Boolean(rest.coverMode),
+    frameShift: rest.frameShift,
   };
   let scene: React.ReactNode;
   switch (backdrop) {

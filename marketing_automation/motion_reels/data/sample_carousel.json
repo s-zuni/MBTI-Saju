@@ -1,0 +1,13 @@
+{
+  "id": "carousel_20261206_infp_crush",
+  "brand": "MBTIJU",
+  "slides": [
+    {"kind": "cover", "headline": "INFP가 짝사랑하면\n벌어지는 일", "body": "", "chip": "#INFP", "palette": "water", "partnerPalette": null, "backdrop": "sunset", "action": "think", "effect": "heart"},
+    {"kind": "body", "headline": "좋아해도 티를 안 내요", "body": "마음속에서는 이미 100번 고백했지만, 겉으로는 평범한 친구인 척해요.", "chip": "#속으로만", "palette": "water", "partnerPalette": null, "backdrop": "cafe", "action": "shrug", "effect": "dots"},
+    {"kind": "body", "headline": "답장 하나에 하루가 흔들려요", "body": "읽씹이면 우주가 무너지고, 이모티콘 하나에 갑자기 세상이 밝아져요.", "chip": "#답장지옥", "palette": "water", "partnerPalette": "wood", "backdrop": "mint", "action": "surprise", "effect": "exclaim"},
+    {"kind": "body", "headline": "대신 눈치 빠르게 챙겨요", "body": "상대가 좋아하는 음료와 취향을 조용히 외우고 있어요. 티는 안 내고요.", "chip": "#몰래챙김", "palette": "water", "partnerPalette": null, "backdrop": "garden", "action": "nod", "effect": "spark"},
+    {"kind": "body", "headline": "고백은 타이밍이 전부", "body": "확신이 생기기 전에는 절대 말하지 않아요. 그래서 시간이 오래 걸려요.", "chip": "#신중파", "palette": "wood", "partnerPalette": "water", "backdrop": "office", "action": "lean", "effect": "question"},
+    {"kind": "body", "headline": "한번 마음 열면 끝까지", "body": "느리지만 깊게 좋아해요. 마음이 닿으면 누구보다 오래 가는 사람이에요.", "chip": "#한결같이", "palette": "water", "partnerPalette": "wood", "backdrop": "ocean", "action": "sway", "effect": "heart"},
+    {"kind": "cta", "headline": "내 연애 스타일도 궁금하다면", "body": "MBTI와 사주를 합쳐서 나의 연애 패턴을 확인해 보세요.", "chip": "#MBTI사주", "palette": "water", "partnerPalette": "wood", "backdrop": "sky", "action": "cheer", "effect": "spark"}
+  ]
+}

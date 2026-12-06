@@ -14,6 +14,7 @@ import { FireCutoffFlowReel } from "./FireCutoffFlowReel";
 import { FlowVoxelReel } from "./FlowVoxelReel";
 import { Reel } from "./Reel";
 import { WHATIF_FRAMES, WhatIfReel } from "./WhatIfReel";
+import { CAROUSEL_H, CAROUSEL_W, VoxelCarouselSlide } from "./VoxelCarouselSlide";
 import { FPS, H, W } from "./theme";
 
 ensureFonts();
@@ -82,5 +83,6 @@ export const Root: React.FC = () => (
     />
     <Composition id="WhatIfReel" component={WhatIfReel} durationInFrames={WHATIF_FRAMES} fps={FPS} width={W} height={H} />
     <Still id="WhatIfCover" component={WhatIfReel} defaultProps={{ cover: true }} width={W} height={H} />
+    <Still id="VoxelCarouselSlide" component={VoxelCarouselSlide} defaultProps={{ slideIndex: 0 }} width={CAROUSEL_W} height={CAROUSEL_H} />
   </>
 );

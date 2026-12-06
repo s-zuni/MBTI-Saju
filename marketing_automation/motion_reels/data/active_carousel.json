@@ -1,0 +1,72 @@
+{
+ "id": "carousel_sample_0001",
+ "brand": "MBTIJU",
+ "slides": [
+  {
+   "kind": "cover",
+   "headline": "INFP가 짝사랑할 때 절대 티 안",
+   "body": "",
+   "chip": "#INFP",
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "backdrop": "cafe",
+   "action": "cheer",
+   "effect": "spark"
+  },
+  {
+   "kind": "body",
+   "headline": "좋아해도 먼저 연락을 안 해요",
+   "body": "거절당할까 봐 혼자 상상부터 끝내버리기 때문이에요.",
+   "chip": null,
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "backdrop": "cafe",
+   "action": "think",
+   "effect": "question"
+  },
+  {
+   "kind": "body",
+   "headline": "상대의 모든 걸 조용히 외워요",
+   "body": "SNS 말투와 취향을 다 기억하고 지켜봐요.",
+   "chip": null,
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "backdrop": "garden",
+   "action": "point",
+   "effect": "none"
+  },
+  {
+   "kind": "body",
+   "headline": "눈치채 주기를 기다려요",
+   "body": "고백을 직접 하는 대신 알아주길 바라다 타이밍을 놓쳐요.",
+   "chip": null,
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "backdrop": "cafe",
+   "action": "nod",
+   "effect": "spark"
+  },
+  {
+   "kind": "body",
+   "headline": "마음이 깊어지면 답장이 느려져요",
+   "body": "들켰을 때가 아니라 놓쳤을 때 크게 후회하는 타입이에요.",
+   "chip": null,
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "backdrop": "garden",
+   "action": "sway",
+   "effect": "dots"
+  },
+  {
+   "kind": "cta",
+   "headline": "짝사랑 사주, 프로필 링크에서",
+   "body": "내 경우는 어떤지 직접 확인해 보세요. 저장해 두면 다시 꺼내 볼 수 있어요.",
+   "chip": null,
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "backdrop": "cafe",
+   "action": "cheer",
+   "effect": "heart"
+  }
+ ]
+}

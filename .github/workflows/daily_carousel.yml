@@ -1,0 +1,108 @@
+name: Threads Top Post to Voxel Carousel
+
+on:
+  schedule:
+    # 화/목/토 12:20 KST (03:20 UTC). 게시 허용 시간대 가드(기본 KST 11:30-13:30, 19:00-22:00) 안에 들어옴
+    - cron: '20 3 * * 2,4,6'
+  workflow_dispatch:
+    inputs:
+      post_id:
+        description: '특정 Threads post id 강제 지정 (비우면 성과 상위 글 자동 선택)'
+        required: false
+        default: ''
+      dry_run:
+        description: 'true면 게시하지 않고 렌더까지만'
+        required: false
+        default: 'false'
+
+concurrency:
+  group: daily-carousel
+  cancel-in-progress: false
+
+jobs:
+  carousel:
+    name: Build & Publish Carousel
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: marketing_automation
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 러너가 휘발성이라 중복 방지 로그(data/carousel_log.json)를 캐시로 이어받는다.
+      # 매 실행마다 새 키로 저장하고, restore-keys 로 가장 최근 것을 복원한다.
+      - name: Restore carousel dedupe log
+        uses: actions/cache@v4
+        with:
+          path: marketing_automation/data/carousel_log.json
+          key: carousel-log-${{ github.run_id }}
+          restore-keys: |
+            carousel-log-
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: marketing_automation/requirements.txt
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: marketing_automation/motion_reels/package-lock.json
+
+      - name: Install FFmpeg, Korean Fonts & Remotion WebGL System Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-nanum fonts-noto-cjk libgbm1 libnss3 libatk-bridge2.0-0 libxcomposite1 libxdamage1 libxrandr2 libxkbcommon0 libpango-1.0-0 libcairo2
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+          mkdir -p ~/.fonts
+          cp assets/fonts/* ~/.fonts/ 2>/dev/null || true
+          cp motion_reels/public/fonts/* ~/.fonts/ 2>/dev/null || true
+          fc-cache -f -v
+
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Motion Reels Dependencies & Browser
+        working-directory: marketing_automation/motion_reels
+        run: |
+          npm ci
+          npx remotion browser ensure
+
+      - name: Run Carousel Pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_CLOUD_PROJECT: ${{ secrets.GOOGLE_CLOUD_PROJECT }}
+          GCP_LOCATION: ${{ secrets.GCP_LOCATION || 'us-central1' }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+          REMOTION_GL: 'swiftshader'
+          CAROUSEL_PUBLISH_WINDOWS_KST: ${{ vars.CAROUSEL_PUBLISH_WINDOWS_KST || '11:30-13:30,19:00-22:00' }}
+          INPUT_POST_ID: ${{ github.event.inputs.post_id }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          ARGS=()
+          if [ -n "$INPUT_POST_ID" ]; then ARGS+=(--post-id "$INPUT_POST_ID"); fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          else
+            ARGS+=(--publish)
+            # 수동 실행은 시간대 가드 무시, 예약 실행은 가드 적용
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then ARGS+=(--force); fi
+          fi
+          python -m pipeline.carousel_runner "${ARGS[@]}"
