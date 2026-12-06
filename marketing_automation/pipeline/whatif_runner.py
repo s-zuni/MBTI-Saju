@@ -654,15 +654,41 @@ STORY_EDIT_PROMPT = """당신은 숏폼 대본 감수자입니다. 아래는 이
 [출력 JSON] {{"lines": [{{"i": 0, "text": "..."}}, ...], "fixed": [고친 줄 번호들], "reason": "무엇을 고쳤는지 한 줄"}}  (모든 줄을 번호 순서대로 반환)"""
 
 
+STORY_AUDIT_PROMPT = """당신은 깐깐한 이야기 검수자입니다. 아래 대본을 '처음 듣는 사람'으로서 위에서 아래로 한 줄씩 따라가며 논리 오류만 찾아 고칩니다.
+
+[주제] {hook}
+[등장] {cast}
+{facts_block}[대본: 번호 | role | 대사]
+{lines}
+
+[검사 항목 — 줄마다 확인]
+A. 모순: 앞 줄에서 일어난 일과 반대되거나 맞지 않는 줄(예: 편지를 줬다고 해놓고 "편지보다 고백이 먼저"). 설정이 줄마다 바뀌는 것(첫 데이트는 배, 기념일엔 배표 없음 같은 뜬금없는 설정)도 모순.
+B. 주어 불명: 누가 한 일인지, 누가 답장·행동한 건지 모호한 줄.
+C. 뜻 불명: 처음 듣고 의미가 바로 안 잡히는 표현, 앞뒤 연결이 없는 줄("달력에 그려요"처럼 무엇을 왜 하는지 모르는 줄).
+D. 인과 단절: 앞 줄의 결과가 다음 줄의 원인이 되지 않는 줄. 위기 → 행동 → 결과가 한 줄로 이어져야 한다.
+E. reveal/verdict: 앞에서 보여준 사건과 실제로 이어지는 이유인지. 성향 설명이 사건과 무관하면 사건에 맞춰 다시 쓴다. verdict는 앞 사건의 결말과 모순 없이.
+
+[고치는 법]
+- 문제 있는 줄만 최소로 고친다. 이상 없으면 issues를 빈 배열로, 모든 줄을 그대로 반환.
+- 장면 개수·순서·role 그대로, 번호 0 hook 줄은 변경 금지. 줄 끝 쉼표 여부 유지(쉼표 줄은 다음 줄과 이어 읽는 한 문장).
+- 줄마다 글자 수 원래의 70~110%, 전체 글자 수는 원본보다 늘리지 말 것. 해요체, 쉬운 말, 한자·URL·가격 금지. 사실 범위 밖 사주/MBTI 주장 금지.
+- 한 줄만으로 해결이 안 되면 인접한 두세 줄을 함께 고쳐도 된다(이야기가 이어지는 쪽이 우선).
+
+[출력 JSON] {{"issues": [{{"i": 줄번호, "type": "A~E", "problem": "한 줄"}}], "lines": [{{"i": 0, "text": "..."}}, ...], "fixed": [고친 줄 번호들], "reason": "한 줄"}}  (lines는 모든 줄을 번호 순서대로)"""
+
+
 def _story_edit(c: Dict[str, Any], plan: Dict[str, Any], rounds: int = 2) -> Dict[str, Any]:
-    """최대 rounds 회 교정(더 고칠 줄이 없으면 중단)."""
+    """최대 rounds 회 교정 후, 모순 검사(audit)를 최대 2회. 더 고칠 줄이 없으면 각 단계 중단."""
     for _ in range(rounds):
         if not _story_edit_once(c, plan):
+            break
+    for _ in range(2):
+        if not _story_edit_once(c, plan, audit=True):
             break
     return plan
 
 
-def _story_edit_once(c: Dict[str, Any], plan: Dict[str, Any]) -> bool:
+def _story_edit_once(c: Dict[str, Any], plan: Dict[str, Any], audit: bool = False) -> bool:
     """생성된 대본을 '처음 보는 사람이 이해되는가' 기준으로 한 번 더 교정. 검증 실패 시 원본 유지."""
     try:
         sc = [x for x in plan.get("scenes", []) if isinstance(x, dict)]
@@ -672,7 +698,7 @@ def _story_edit_once(c: Dict[str, Any], plan: Dict[str, Any]) -> bool:
         lines = "\n".join(f"{i} | {x.get('role', '')} | {str(x.get('text', '')).strip()}" for i, x in enumerate(sc))
         cast = " / ".join(str(v) for v in (c.get("heroName"), c.get("partnerName"), c.get("short")) if v) or "주인공"
         facts = str(c.get("facts") or "").strip()
-        prompt = STORY_EDIT_PROMPT.format(
+        prompt = (STORY_AUDIT_PROMPT if audit else STORY_EDIT_PROMPT).format(
             hook=" ".join(c.get("lines", [])), cast=cast,
             facts_block=(f"[사용 가능한 사실 — 이 범위 밖 주장 금지]\n{facts}\n" if facts else ""),
             lines=lines, rules=STORY_RULES,
@@ -680,6 +706,10 @@ def _story_edit_once(c: Dict[str, Any], plan: Dict[str, Any]) -> bool:
         )
         data = _gen_with_gemini_chain(prompt)
         out = data.get("lines") if isinstance(data, dict) else None
+        if audit and isinstance(data, dict):
+            for it in (data.get("issues") or [])[:6]:
+                if isinstance(it, dict):
+                    print(f"  🔍 모순검사 #{it.get('i')} [{it.get('type')}] {str(it.get('problem', ''))[:70]}")
         if not isinstance(out, list) or len(out) != len(sc):
             print("  [INFO] 스토리 교정: 응답 형식 불일치, 원본 유지")
             return False
