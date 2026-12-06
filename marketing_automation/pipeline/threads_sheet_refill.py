@@ -3,7 +3,7 @@
 자동 생성하여 시트에 이어쓰는 모듈.
 
 설계 원칙:
-1. 30일 = 90행 (매일 morning / afternoon / evening 3슬롯), 15컬럼(A:O, 이미지 URL·위치 포함).
+1. 30일 = 90행 (매일 morning / afternoon / evening 3슬롯), 16컬럼(A:P, 이미지 URL·위치·서비스 연결 포함).
 2. 카테고리 비중: 사주 60%(54) / MBTI 20%(18) / 운세 20%(18: 타로 3택 6, 자미두수 6, 일반 운세 6).
 3. CTA & 이미지 정책 (무료 분석 중심, 가격 표기 0건):
    - 직접 링크 댓글(URL 포함): 매일 evening 1회 (30일당 정확히 30회 유지) — 무료 만세력/카톡 1:1 질문 1개 무료/3년 점수표 무료 미리보기/무료 오늘의 운세/말랑 사주 메이트 무료 미리보기.
@@ -410,6 +410,21 @@ def pick_service_images_for_row(
 # ─────────────────────────────────────────────────────────────
 # 무료 분석 중심 주제별 1:1 맞춤형 CTA 빌더 (가격 표기 0건)
 # ─────────────────────────────────────────────────────────────
+_SERVICE_LABELS = {
+    "crush": "짝사랑", "couple": "연인궁합", "marriage": "결혼궁합", "married": "부부궁합", "reunion": "재회",
+    "wealth": "재물", "business": "창업", "job": "취업", "jobchange": "이직", "jamidusu": "자미두수",
+    "tarot": "타로", "today": "오늘운세", "trip": "여행",
+}
+
+
+def _classify_row_service(main_post: str, category: str, topic_tag: str, is_mate: bool = False) -> str:
+    """시트 '서비스 연결' 컬럼 값(서비스 key)."""
+    if is_mate:
+        return "mate"
+    from pipeline.cta import classify_service
+    return classify_service(main_post, category, topic_tag=topic_tag)
+
+
 def build_v2_custom_cta(
     main_post: str,
     category: str,
@@ -446,6 +461,11 @@ def build_v2_custom_cta(
                 "직접-사주메이트무료",
                 "회원가입 없이 생년월일이랑 MBTI만 넣으면 무료 만세력 4주 원국표랑 내 말랑 사주 메이트 무료 미리보기 바로 확인됨\nhttps://www.mbtiju.com/mate",
             )
+        # 주제가 특정 서비스(짝사랑·재회·재물·이직·타로 등)면 그 서비스 페이지로 직결 (cta.classify_service, 러너 재조정과 동일 매퍼)
+        from pipeline.cta import classify_service, service_threads_cta
+        svc_key = classify_service(main_post, category, topic_tag=topic_tag)
+        if svc_key not in ("saju", "premium", "mate"):
+            return (f"직접-{_SERVICE_LABELS.get(svc_key, svc_key)}연결", service_threads_cta(svc_key, seed=v_seed))
         # 연애·재회 고민 글은 제목에 '새해'·'정미년' 같은 시기어가 섞여도 카톡 상담이 우선
         if is_reunion or is_crush or is_couple_worry:
             return (
@@ -468,6 +488,13 @@ def build_v2_custom_cta(
         )
 
     # ── cta_mode == "indirect" (URL 절대 금지, 무료 분석 중심 프로필 유입 유도) ──
+    # 주제가 특정 서비스(짝사랑·재회·재물·이직·타로 등)면 URL 없이 그 서비스 이름을 명시 (카톡 상담 고민형은 아래 기존 분기 유지)
+    if not is_mate and not (is_reunion or is_crush or is_couple_worry):
+        from pipeline.cta import classify_service, service_indirect_cta
+        ind_key = classify_service(main_post, category, topic_tag=topic_tag)
+        ind_text = service_indirect_cta(ind_key, seed=v_seed) if ind_key not in ("saju", "consult") else ""
+        if ind_text:
+            return (f"간접-{_SERVICE_LABELS.get(ind_key, ind_key)}명시", ind_text)
     if is_mate:
         return (
             "간접-사주메이트무료",
@@ -613,7 +640,7 @@ def generate_30day_sheet_rows(
     theme: Optional[str] = None,
 ) -> Tuple[List[List[str]], int, int]:
     """
-    기존 시트와 겹치지 않는 새 N일치(기본 30일 = 90행) 시트 행(15컬럼 A:O)을 생성합니다.
+    기존 시트와 겹치지 않는 새 N일치(기본 30일 = 90행) 시트 행(16컬럼 A:P)을 생성합니다.
     반환: (rows_values, start_day_num, end_day_num)
     """
     start_day, start_date = compute_next_plan_anchor(
@@ -730,6 +757,7 @@ def generate_30day_sheet_rows(
                 "",
                 img_urls_str,
                 img_target,
+                _classify_row_service(main_clean, bp.category, bp.topic_tag, bp.is_mate),
             ])
 
     end_day = start_day + days - 1
@@ -755,7 +783,7 @@ def append_rows_to_sheet(
     svc = build("sheets", "v4", credentials=creds, cache_discovery=False)
     svc.spreadsheets().values().append(
         spreadsheetId=sid,
-        range=f"'{tab}'!A:O",
+        range=f"'{tab}'!A:P",
         valueInputOption="RAW",
         insertDataOption="INSERT_ROWS",
         body={"values": rows_values},

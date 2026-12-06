@@ -49,6 +49,7 @@ class ScheduledSheetPost:
     col_map: Dict[str, int]
     image_urls: List[str] = field(default_factory=list)
     image_target: str = "cta"  # "main" (본문 첨부) | "cta" (CTA 답글 첨부)
+    service_hint: str = ""  # 시트 '서비스 연결' 컬럼 (CTA 링크 대상 서비스 key/한글, 선택)
 
 
 def get_kst_today_str(now: Optional[datetime.datetime] = None) -> str:
@@ -133,7 +134,7 @@ def fetch_sheet_values(
             svc = build("sheets", "v4", credentials=creds, cache_discovery=False)
             resp = svc.spreadsheets().values().get(
                 spreadsheetId=sid,
-                range=f"'{tab}'!A:O",
+                range=f"'{tab}'!A:R",
             ).execute()
             values = resp.get("values", [])
             if values:
@@ -183,6 +184,8 @@ def _resolve_columns(header_row: List[str]) -> Dict[str, int]:
             col_map["r2"] = idx
         elif "답글 3" in h or h == "답글3":
             col_map["r3"] = idx
+        elif "서비스" in h and "연결" in h:
+            col_map["service"] = idx
         elif "CTA" in h.upper():
             col_map["cta_kind"] = idx
         elif "게시일시" in h:
@@ -291,6 +294,7 @@ def parse_scheduled_posts(values: List[List[str]]) -> List[ScheduledSheetPost]:
                 col_map=col_map,
                 image_urls=image_urls,
                 image_target=image_target,
+                service_hint=_get_cell(row, col_map, "service"),
             )
         )
     return parsed

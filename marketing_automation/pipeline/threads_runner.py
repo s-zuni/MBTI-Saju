@@ -232,6 +232,23 @@ def main():
         if args.with_cta and not has_cta:
             posts.append(build_cta(posts[0], selected_sheet_post.category))
             has_cta = True
+        elif has_cta and len(posts) >= 2:
+            # 게시 직전 CTA 답글(마지막 글)을 글 주제에 맞는 서비스 딥링크로 재조정 (이미지는 마지막 답글에 그대로 첨부)
+            from pipeline.cta import retarget_threads_cta
+            try:
+                new_cta, decision = retarget_threads_cta(
+                    main_post=posts[0],
+                    cta_text=posts[-1],
+                    category=selected_sheet_post.category,
+                    topic_tag=selected_sheet_post.topic_tag,
+                    cta_kind=selected_sheet_post.cta_kind,
+                    hint_key=selected_sheet_post.service_hint,
+                )
+                print(f"[CTA] 서비스 링크 결정: {decision}")
+                if new_cta and new_cta != posts[-1]:
+                    posts[-1] = new_cta
+            except Exception as cta_err:
+                print(f"[CTA][WARN] 서비스 링크 재조정 실패 → 시트 원문 유지: {cta_err}")
         thread = GeneratedThread(
             category=selected_sheet_post.category,
             topic_tag=selected_sheet_post.topic_tag,

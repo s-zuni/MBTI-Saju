@@ -185,6 +185,12 @@ def pick_topic(topic: str = "") -> Dict[str, Any]:
     아니면 오늘의 시리즈에서 날짜 회전 + 최근 게시 중복 회피."""
     from pipeline.world_series import world_candidates
 
+    mo = _ONLY_WORLD_RE.search(topic or "")
+    if mo and not _PAIR_RE.match(topic):
+        key = mo.group(1).upper() if mo.group(1).isascii() else mo.group(1)
+        for c in world_candidates():
+            if c["short"] == key:
+                return c
     if topic and "온세상" in topic.replace(" ", ""):
         t = topic.replace(" ", "").replace("만약", "")
         for c in world_candidates():
@@ -215,6 +221,9 @@ def pick_topic(topic: str = "") -> Dict[str, Any]:
         for c in cands:
             if "".join(c["lines"]).replace(" ", "") == t:
                 return c
+        free = _parse_free_topic(topic)
+        if free:
+            return free
         m = re.match(r"([갑을병정무기경신임계])[목화토금수]사주와([갑을병정무기경신임계])[목화토금수]사주가(.+)$", t)
         if m:
             for c in cands:
@@ -286,23 +295,189 @@ def fix_short_names(c: Dict[str, Any], text: str) -> str:
     return text
 
 
+# ---------------------------------------------------------------- 자유 주제 문법 (시트 '주제(엔진 입력)')
+# 주어 S = MBTI 4글자(INFP) | 'MBTI P'(한 글자) | 일간 사주('신금 사주')
+#   쌍:  "S1와/과 S2가/이 <상황>"   예: "INFP와 ENTP가 연애한다면?", "신금 사주와 임수 사주가 부부라면?"
+#   단독: "S가/이 <상황>"            예: "INFP가 짝사랑하면?", "갑목 사주가 창업한다면?"
+#   세상: "INFP만 있는 세상" / "온 세상 사람이 ENFP라면?" (기존 world 후보)
+_SUBJ = (r"(?:(?P<{n}t>[IE][NS][TF][JP])(?![A-Za-z])|{pre}(?P<{n}l>[EINSTFJP])(?![A-Za-z])"
+         r"|(?P<{n}g>[갑을병정무기경신임계][목화토금수])\s*사주)")
+_PAIR_RE = re.compile(r"^\s*" + _SUBJ.format(n="a", pre=r"MBTI\s*") + r"\s*(?:와|과|랑|이랑)\s*" + _SUBJ.format(n="b", pre=r"(?:MBTI\s*)?")
+                      + r"\s*(?:가|이)\s*(?P<sit>.+?)\s*$", re.I)
+_SOLO_RE = re.compile(r"^\s*" + _SUBJ.format(n="a", pre=r"MBTI\s*") + r"\s*(?:가|이)\s*(?P<sit>.+?)\s*$", re.I)
+_ONLY_WORLD_RE = re.compile(r"([A-Za-z]{4}|[갑을병정무기경신임계][목화토금수])\s*(?:사주)?\s*만\s*있는\s*세상", re.I)
+_CONTRAST = {"wood": "metal", "fire": "water", "earth": "wood", "metal": "fire", "water": "earth"}
+
+# 상황 키워드 → (게이지 이름, 이야기 이정표, 단독 편의 상대 역할). 위에서부터 먼저 맞는 것 사용.
+SITUATION_PROFILES = [
+    (("짝사랑",), "짝사랑 온도",
+     "첫눈에 반함 → 몰래 프로필 염탐 → 우연한 대화 → 위기(읽씹 n일째) → 고백 직전", "그 사람"),
+    (("결혼", "부부", "신혼"), "결혼 온도",
+     "신혼집 → 첫 명절 → 경제권 회의 → 위기(결혼 n일째) → 화해", "배우자"),
+    (("대통령", "당선", "취임"), "지지율 온도",
+     "취임식 → 첫 국무회의 → 정책 발표 → 위기(취임 n일째) → 지지율 발표", "비서실장"),
+    (("창업", "사업", "가게", "카페 차"), "창업 온도",
+     "사업자등록 → 첫 손님 → 첫 적자 → 위기(오픈 n일째) → 반전", "동업자"),
+    (("동거",), "동거 온도", MILESTONES["동거"], "룸메이트"),
+    (("커플", "연애", "궁합", "사귀", "썸"), "연애 온도", MILESTONES["연애"], "상대"),
+]
+_GENERIC_MILESTONES = "일이 시작되는 날 → 첫 번째 사건 → 점점 커지는 문제 → 위기(D+숫자) → 뜻밖의 반전"
+
+
+def situation_profile(verb: str) -> Dict[str, str]:
+    """상황 문구('짝사랑하면?')로 게이지 제목·이정표·단독 편 상대 역할을 찾는다(없으면 일반값)."""
+    v = verb.replace(" ", "")
+    for k, miles in MILESTONES.items():  # 기존 5개 상황(연애·동거·결혼 준비·여행·같은 팀)은 기존 이정표 그대로
+        if k.replace(" ", "") in v:
+            gauge = next((g for sv, g in SITUATIONS if sv.replace(" ", "").startswith(k.replace(" ", ""))), f"{k} 온도")
+            partner = next((p for keys, _, _, p in SITUATION_PROFILES if any(x in k for x in keys)), "상대")
+            return {"gauge": gauge, "milestones": miles, "partner": partner}
+    for keys, gauge, miles, partner in SITUATION_PROFILES:
+        if any(k.replace(" ", "") in v for k in keys):
+            return {"gauge": gauge, "milestones": miles, "partner": partner}
+    core = re.sub(r"(한다면|하게\s*된다면|하면|이라면|라면|된다면|면)\s*\??$", "", verb.strip()).strip()
+    core = re.sub(r"\s+", "", core)[:6] or "상황"
+    return {"gauge": f"{core} 온도", "milestones": _GENERIC_MILESTONES, "partner": "상대"}
+
+
+def _josa(name: str, pair: tuple) -> str:
+    """받침 있으면 pair[0], 없으면 pair[1]. 영문 MBTI 글자는 읽는 소리(N=엔만 받침) 기준."""
+    last = name.strip()[-1]
+    if last.isascii():
+        return pair[0] if last.upper() == "N" else pair[1]
+    return pair[0] if _has_batchim(name.strip()) else pair[1]
+
+
+def _subject(m: "re.Match[str]", n: str) -> Dict[str, Any]:
+    from pipeline.world_series import GAN_TRAITS, _mbti_palette
+
+    t, l, g = m.group(f"{n}t"), m.group(f"{n}l"), m.group(f"{n}g")
+    if t:
+        t = t.upper()
+        return {"type": "mbti4", "key": t, "name": t, "label": t, "palette": _mbti_palette(t), "sub": "성향",
+                "facts": f"{t}: " + " / ".join(f"{ch}({MBTI_MEANING[ch]})" for ch in t) + "."}
+    if l:
+        l = l.upper()
+        return {"type": "letter", "key": l, "name": l, "label": f"MBTI {l}", "palette": "fire" if l in "EJTS" else "water",
+                "sub": "성향", "facts": f"{l}: {MBTI_MEANING[l]}."}
+    stem = g[0]
+    e = GAN_INFO[stem][0]
+    return {"type": "gan", "key": stem, "name": g, "label": f"{g} 사주", "palette": ELEM_PALETTE[e], "sub": "같은 사주",
+            "facts": f"{g}: {GAN_INFO[stem][1]} 같은 사주({e}). 성향 키워드: {GAN_TRAITS[stem]}."}
+
+
+def _mbti_pair_note(x: Dict[str, Any], y: Dict[str, Any]) -> str:
+    if x["type"] == "mbti4" and y["type"] == "mbti4":
+        same = [a for a, b in zip(x["key"], y["key"]) if a == b]
+        diff = [f"{a}↔{b}" for a, b in zip(x["key"], y["key"]) if a != b]
+        return (f"같은 글자: {', '.join(same) or '없음'}. 다른 글자: {', '.join(diff) or '없음(같은 유형)'}. "
+                "같은 글자는 편하고 잘 통하는 지점, 다른 글자는 부딪히지만 서로 끌리는 지점이다.")
+    return ""
+
+
+def is_whatif_topic(topic: str) -> bool:
+    """주제 문구가 whatif 문법(쌍·단독·세상·기존 회전 후보 문구)으로 해석되는지."""
+    t = (topic or "").replace(" ", "")
+    if not t:
+        return False
+    if "온세상" in t or _ONLY_WORLD_RE.search(topic) or _parse_free_topic(topic):
+        return True
+    return any("".join(c["lines"]).replace(" ", "") == t for c in _candidates(0))
+
+
+def _parse_free_topic(topic: str) -> Optional[Dict[str, Any]]:
+    """자유 주제 문법을 후보 dict로. 형식에 안 맞으면 None."""
+    topic = re.sub(r"\s+", " ", topic or "").strip()
+    if not topic:
+        return None
+    mp = _PAIR_RE.match(topic)
+    if mp:
+        x, y = _subject(mp, "a"), _subject(mp, "b")
+        verb = mp.group("sit")
+        prof = situation_profile(verb)
+        gauge = next((g for v, g in SITUATIONS if v.replace(" ", "") == verb.replace(" ", "")), prof["gauge"])
+        pp = y["palette"] if y["palette"] != x["palette"] else _CONTRAST[x["palette"]]
+        if x["type"] == y["type"] == "gan":
+            a, b = x["key"], y["key"]
+            return {"kind": "gan", "a": a, "b": b, "lines": [f"{x['label']}{_josa(x['label'], ('과', '와'))} {y['label']}가", verb],
+                    "gaugeTitle": gauge, "revealKeys": _reveal_keys(a, b), "heroName": x["name"], "partnerName": y["name"],
+                    "pairLabel": f"{x['name']} {y['name']}", "heroPalette": x["palette"], "partnerPalette": pp,
+                    "facts": f"{x['facts'].split(' 성향 키워드')[0]} {y['facts'].split(' 성향 키워드')[0]} " + _gan_relation(a, b),
+                    "milestones": prof["milestones"], "lens": "사주로 보면", "sit": verb}
+        if x["type"] == y["type"] == "letter":
+            a, b = x["key"], y["key"]
+            lines = [f"MBTI {a}와 {b}가", verb] if a != b else [f"MBTI가 {a}인 사람끼리", verb]
+            return {"kind": "mbti", "a": a, "b": b, "lines": lines, "gaugeTitle": gauge, "revealKeys": [],
+                    "heroName": a, "partnerName": b, "pairLabel": f"{a}끼리" if a == b else f"{a}와 {b}",
+                    "heroPalette": x["palette"], "partnerPalette": pp, "facts": f"{x['facts']} {y['facts']}",
+                    "milestones": prof["milestones"], "lens": "MBTI로 보면", "sit": verb}
+        both_mbti = x["type"] == y["type"] == "mbti4"
+        lines = [f"{x['label']}끼리", verb] if both_mbti and x["key"] == y["key"] else \
+            [f"{x['label']}{_josa(x['label'], ('과', '와'))} {y['label']}{_josa(y['label'], ('이', '가'))}", verb]
+        return {"kind": "mbti4", "a": x["key"], "b": y["key"], "lines": lines, "gaugeTitle": gauge, "revealKeys": [],
+                "heroName": x["name"], "partnerName": y["name"], "pairLabel": f"{x['name']}{'끼리' if x['key'] == y['key'] else '와 ' + y['name']}",
+                "heroPalette": x["palette"], "partnerPalette": pp,
+                "facts": f"{x['facts']} {y['facts']} {_mbti_pair_note(x, y)}".strip(),
+                "milestones": prof["milestones"], "lens": "MBTI로 보면" if both_mbti else "성향으로 보면", "sit": verb}
+    ms = _SOLO_RE.match(topic)
+    if ms:
+        x = _subject(ms, "a")
+        verb = ms.group("sit")
+        prof = situation_profile(verb)
+        role = prof["partner"]
+        return {"kind": "solo", "a": x["key"], "b": "", "lines": [f"{x['label']}{_josa(x['label'], ('이', '가'))}", verb],
+                "gaugeTitle": prof["gauge"], "revealKeys": [], "heroName": x["name"], "partnerName": role,
+                "pairLabel": x["label"], "heroPalette": x["palette"], "partnerPalette": _CONTRAST[x["palette"]],
+                "facts": f"{x['facts']} (상대 '{role}'는 이 성향 때문에 휘둘리거나 놀라는 조연이다.)",
+                "milestones": prof["milestones"], "lens": "사주로 보면" if x["type"] == "gan" else "MBTI로 보면",
+                "heroSub": x["sub"], "partnerSub": "조연", "sit": verb}
+    return None
+
+
+
 def _milestones(c: Dict[str, Any]) -> str:
+    if c.get("milestones"):
+        return c["milestones"]
     verb = c["lines"][-1]
     for k, v in MILESTONES.items():
         if k.replace(" ", "") in verb.replace(" ", ""):
             return v
-    return MILESTONES["연애"]
+    return situation_profile(verb)["milestones"] if c.get("kind") in ("mbti4", "solo") else MILESTONES["연애"]
+
+
+def _tag_text(c: Dict[str, Any]) -> str:
+    """마지막 '댓글 소환' 씬 문구. 쌍은 커플/조합, 단독은 그 유형을 아는 사람."""
+    if c.get("kind") == "solo":
+        return f"{c['pairLabel']} 아는 사람, 댓글로 데려와 주세요."
+    if c.get("kind") == "mbti4" and not re.search(r"연애|커플|부부|결혼|사귀|썸|궁합", c.get("sit", "")):
+        return f"{c['pairLabel']} 조합 아는 사람, 댓글로 데려와 주세요."
+    return f"{c['pairLabel']} 커플 아는 사람, 댓글로 데려와 주세요."
 
 
 def _prompt(c: Dict[str, Any]) -> str:
     hook = " ".join(c["lines"])
-    return f"""당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '사주 궁합 상황극' 릴스(35초 안팎) 내레이션을 JSON으로 쓰세요.
-이 시리즈의 고유 장치: 두 사람의 이야기를 이정표 순서로 보여 주고, 마지막에 '사주로 보면'으로 이유를 밝힌 뒤 '판정'을 내린다.
-다른 채널 영상의 문장·전개를 흉내 내지 말 것.
+    lens = c.get("lens", "사주로 보면")
+    solo = c.get("kind") == "solo"
+    if solo:
+        intro = (f"당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '만약에' 상황극 릴스(35초 안팎) 내레이션을 JSON으로 쓰세요.\n"
+                 f"이 편의 주인공은 {c['heroName']} 한 명입니다. 이 유형의 성향이 '{c['lines'][-1]}' 상황에서 어떻게 드러나는지를 이정표 순서로 보여 주고, "
+                 f"마지막에 '{lens}'로 이유를 밝힌 뒤 '판정'을 내린다. 상대 역할 '{c['partnerName']}'는 주인공 때문에 놀라거나 휘둘리는 조연이다.\n"
+                 "다른 채널 영상의 문장·전개를 흉내 내지 말 것.")
+        cast = f"[주인공] {c['heroName']} (왼쪽 캐릭터, 이야기의 중심)   [조연] {c['partnerName']} (오른쪽 캐릭터)"
+        fact_note = "[사용 가능한 사실 — 이 범위 밖의 MBTI/사주 주장은 만들지 말 것]"
+        who = f"{c['heroName']}"
+    else:
+        intro = (f"당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '{'사주 궁합' if lens.startswith('사주') else 'MBTI 궁합'} 상황극' 릴스(35초 안팎) 내레이션을 JSON으로 쓰세요.\n"
+                 f"이 시리즈의 고유 장치: 두 사람의 이야기를 이정표 순서로 보여 주고, 마지막에 '{lens}'로 이유를 밝힌 뒤 '판정'을 내린다.\n"
+                 "다른 채널 영상의 문장·전개를 흉내 내지 말 것.")
+        cast = f"[주인공] {c['heroName']} (왼쪽 캐릭터)   [상대] {c['partnerName']} (오른쪽 캐릭터)"
+        fact_note = "[사용 가능한 사실 — 이 범위 밖의 사주/MBTI 주장은 만들지 말 것]"
+        who = "이 커플"
+    return f"""{intro}
 
 [훅(첫 씬 내레이션, 그대로 사용)] {hook}
-[주인공] {c['heroName']} (왼쪽 캐릭터)   [상대] {c['partnerName']} (오른쪽 캐릭터)
-[사용 가능한 사실 — 이 범위 밖의 사주/MBTI 주장은 만들지 말 것]
+{cast}
+{fact_note}
 {c['facts']}
 [이야기 이정표 — 이 순서로] {_milestones(c)}
 
@@ -322,11 +497,11 @@ def _prompt(c: Dict[str, Any]) -> str:
 3. role="crisis" 1개: 이정표의 위기 날짜 형식(괄호 기호 없이, 예 형식만 "식 D-숫자,") + 한쪽의 짧은 대사. 제3자 해설 금지.
 4. role="beat" 1개: 위기에 대한 다른 쪽의 반응(웃기고 짠하게).
 5. role="move" 1개: 한 사람이 평소 성향과 정반대로 움직이는 서툰 행동 + 사물 하나. 감동 포인트.
-6. role="reveal" 1~2개: 첫 reveal은 "사주로 보면," 으로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말('서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝',
-   '키워주고 챙겨주는', '다잡고 제어하는' 등)을 그대로 살려 밝히고, 앞 장면(위기·서툰 행동)과 연결해 납득시킨다.
+6. role="reveal" 1~2개: 첫 reveal은 "{lens}," 로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말(예: '서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝',
+   '키워주고 챙겨주는', '다잡고 제어하는', 글자 뜻 풀이 등)을 그대로 살려 밝히고, 앞 장면(위기·서툰 행동)과 연결해 납득시킨다.
    '천간합', '극한다', '생한다', '수/화' 같은 용어는 쓰지 말 것. 사실에 없는 내용 금지.
 7. role="verdict" 1개: "판정," 으로 시작하는 이 커플 한 줄 판정(음슴체, 이 커플만의 비유로. 예 형식만: "판정, ~하면 ~하는 사이. ~함.").
-8. role="tag" 1개: 이 커플을 아는 친구를 댓글로 부르게 하는 한 줄(자기 말로).
+8. role="tag" 1개: {who}을(를) 아는 친구를 댓글로 부르게 하는 한 줄(자기 말로).
 
 [필드 규칙]
 1. text: 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지. 씬당 3~28자.
@@ -347,6 +522,7 @@ def _prompt(c: Dict[str, Any]) -> str:
 
 
 _SAJU_TERMS = re.compile(r"천간|합|충|오행|극한|상극|상생|일간")
+_SAJU_TERMS_LITE = re.compile(r"천간|오행|극한|상극|상생|일간")  # MBTI/단독 편: '충전'·'합격' 같은 일상어 오탐 방지
 _STIFF_END = re.compile(r"(했다|이다|였다|한다|된다|말했다)[.!]?$")
 _ROLES = ("hook", "beat", "crisis", "move", "reveal", "verdict", "tag")
 
@@ -372,7 +548,8 @@ def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None, c: Option
             probs.append(f"{r} 없음")
     if any(not x.get("chip") or x.get("prop") not in PROPS for x in beats):
         probs.append("chip/prop 누락 beat")
-    if any(_SAJU_TERMS.search(str(x.get("text", "")) + str(x.get("chip", ""))) for x in beats):
+    terms_re = _SAJU_TERMS if not c or c.get("kind") == "gan" else _SAJU_TERMS_LITE
+    if any(terms_re.search(str(x.get("text", "")) + str(x.get("chip", ""))) for x in beats):
         probs.append("beat에 사주 용어(반전 누설)")
     total = sum(len(re.sub(r"\s", "", t)) for t in texts)
     if not 150 <= total <= 250:
@@ -479,7 +656,7 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
         if prop:
             used_props.add(prop)
         if role == "tag" and "댓글" not in text:
-            text = f"{c['pairLabel']} 커플 아는 사람, 댓글로 데려와 주세요."
+            text = _tag_text(c)
         chip = sanitize_title(str(s.get("chip") or "")).strip()
         if chip and not chip.startswith("#"):
             chip = "#" + chip
@@ -531,7 +708,7 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
         })
     for sc in scenes:  # 반전 씬에는 챕터 제목이 꼭 있어야 레퍼런스처럼 '결말 챕터'가 선다
         if sc["id"] == "reveal" and not sc.get("chapter"):  # 첫 reveal만 id가 "reveal"
-            sc["chapter"] = "사주로 보면"
+            sc["chapter"] = c.get("lens", "사주로 보면")
     # 모션그래픽: 위기 날짜판(D+n)·대사 말풍선·펀치 숫자 (코드가 자동 배정)
     from pipeline.whatif_mg import assign_mg, dday_of
 
@@ -541,7 +718,7 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
             extra["crisis"] = {"type": "dday", "n": dday_of(sc["text"])}
     if not scenes or scenes[-1]["id"] != "tag":
         scenes.append({
-            "id": "tag", "text": f"{c['pairLabel']} 커플 아는 사람, 댓글로 데려와 주세요.", "chip": "#댓글소환",
+            "id": "tag", "text": _tag_text(c), "chip": "#댓글소환",
             "gauge": 36.5, "gaugeLabel": "딱 좋은 온도", "backdrop": "garden", "cams": ["front", "orbitL"],
             "action": "cheer", "partnerAction": "nod", "effect": "heart",
             "palette": c["heroPalette"], "partnerPalette": c["partnerPalette"],
@@ -571,7 +748,7 @@ def _cast(c: Dict[str, Any], plan: Dict[str, Any], key: str, gender: str) -> Dic
     return {
         "name": c["heroName"] if key == "hero" else c["partnerName"],
         "gender": gender,
-        "sub": _fit_words(sanitize_title(str(p.get("sub") or "")), 10) or ("같은 사주" if c["kind"] == "gan" else "성향"),
+        "sub": _fit_words(sanitize_title(str(p.get("sub") or "")), 10) or c.get("heroSub" if key == "hero" else "partnerSub") or ("같은 사주" if c["kind"] == "gan" else "성향"),
         "traits": traits,
         "palette": pal,
         "color": PALETTE_COLOR.get(pal, "#ffe066"),
@@ -625,7 +802,7 @@ def run_whatif_pipeline(
         "id": f"whatif_{c['kind']}_{c['a']}{c['b']}",
         "title": hook,
         "titleLines": c["lines"],
-        "endCard": ("내 일간·MBTI 확인은 프로필 링크" if world else "내 사주 궁합은? 프로필 링크"),
+        "endCard": ("내 일간·MBTI 확인은 프로필 링크" if world else "내 사주 궁합은? 프로필 링크" if c["kind"] == "gan" else "내 MBTI·사주 확인은 프로필 링크"),
         **(world_cast(c, plan) if world else {
             "hero": _cast(c, plan, "hero", g_hero),
             "partner": _cast(c, plan, "partner", g_partner),

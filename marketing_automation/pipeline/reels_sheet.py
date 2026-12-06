@@ -49,6 +49,11 @@ class ScheduledReelRow:
     caption: str
     pinned_comment: str
     col_map: Dict[str, int] = field(default_factory=dict)
+    # 신규 컬럼 (헤더 없으면 빈 문자열): '주제(엔진 입력)', '포맷'(whatif|voxel_3d), '주제군', '서비스 연결'
+    topic_input: str = ""
+    format: str = ""
+    topic_group: str = ""
+    service_key: str = ""
 
     @property
     def thumb_lines(self) -> List[str]:
@@ -81,6 +86,14 @@ def _resolve_reels_columns(header_row: List[str]) -> Dict[str, int]:
             col_map["status"] = idx
         elif h == "카테고리":
             col_map["category"] = idx
+        elif h.startswith("주제(엔진"):
+            col_map["topic_input"] = idx
+        elif h == "포맷":
+            col_map["format"] = idx
+        elif h == "주제군":
+            col_map["topic_group"] = idx
+        elif h == "서비스연결":
+            col_map["service_key"] = idx
         elif "썸네일제목" in h:
             col_map["thumb_title"] = idx
         elif "영상상단" in h or "1줄훅" in h or h == "훅":
@@ -127,7 +140,7 @@ def fetch_reels_sheet_values(
             svc = build("sheets", "v4", credentials=creds, cache_discovery=False)
             resp = svc.spreadsheets().values().get(
                 spreadsheetId=sid,
-                range=f"'{tab}'!A:Q",
+                range=f"'{tab}'!A:Z",
             ).execute()
             values = resp.get("values", [])
             if values:
@@ -160,7 +173,8 @@ def parse_reel_rows(values: List[List[str]]) -> List[ScheduledReelRow]:
         ep = _cell(row, col_map.get("episode_id"))
         hook = _cell(row, col_map.get("hook_title"))
         thumb = _cell(row, col_map.get("thumb_title"))
-        if not ep and not hook and not thumb:
+        topic_input = _cell(row, col_map.get("topic_input"))
+        if not ep and not hook and not thumb and not topic_input:
             continue
         out.append(
             ScheduledReelRow(
@@ -179,6 +193,10 @@ def parse_reel_rows(values: List[List[str]]) -> List[ScheduledReelRow]:
                 caption=_cell(row, col_map.get("caption")),
                 pinned_comment=_cell(row, col_map.get("pinned_comment")),
                 col_map=col_map,
+                topic_input=topic_input,
+                format=_cell(row, col_map.get("format")).lower().replace(" ", ""),
+                topic_group=_cell(row, col_map.get("topic_group")),
+                service_key=_cell(row, col_map.get("service_key")),
             )
         )
     return out
@@ -190,6 +208,25 @@ def load_reel_rows(
 ) -> List[ScheduledReelRow]:
     values = fetch_reels_sheet_values(sheet_id=sheet_id, tab_name=tab_name)
     return parse_reel_rows(values)
+
+
+def today_row_already_published(
+    sheet_id: Optional[str] = None,
+    tab_name: Optional[str] = None,
+    target_date: Optional[str] = None,
+) -> Optional[ScheduledReelRow]:
+    """오늘 날짜 행이 이미 게시완료(수동/로컬 선게시 등)면 그 행을 반환. 정기 실행이 다음 날 주제를 당겨 쓰지 않게 막는다."""
+    today = (target_date or get_kst_today_str()).strip()
+    rows = load_reel_rows(sheet_id=sheet_id, tab_name=tab_name)
+    today_rows = [
+        r for r in rows
+        if r.scheduled_date == today and (r.status or "").strip().lower() not in _SKIP_STATUSES
+    ]
+    if not today_rows:
+        return None
+    if any((r.status or "").strip().lower() not in _DONE_STATUSES for r in today_rows):
+        return None
+    return today_rows[0]
 
 
 def pick_next_reel_row(

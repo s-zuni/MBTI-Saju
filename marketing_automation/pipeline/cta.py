@@ -28,10 +28,362 @@
 import os
 import random
 import re
-from typing import Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+from urllib.parse import parse_qs, urlparse
 
 # 카카오톡 채널 1:1 상담 주소 (환경변수로 덮어쓰기 가능)
 KAKAO_CHAT_URL = os.getenv("KAKAO_CHAT_URL", "https://pf.kakao.com/_xcdXJX/chat")
+
+# ─────────────────────────────────────────────────────────────
+# 주제 → 서비스 딥링크 매핑 (Threads CTA 답글 전용)
+# 라우트 근거: src/App.tsx (/relationship /gold /myluck /mate /premium),
+#   RelationshipPage `type`=couple|married|marriage|reunion|crush, GoldPage `type`=wealth|business|job|jobchange,
+#   MyLuckPage `type`=today|tarot|trip|jamidusu|kbo|mate. 페이지들은 `type`만 읽으므로 utm 쿼리가 붙어도 안전.
+# ─────────────────────────────────────────────────────────────
+SITE_BASE = "https://www.mbtiju.com"
+
+# key -> (path, {query})
+SERVICE_LINKS: Dict[str, Tuple[str, Dict[str, str]]] = {
+    "crush": ("/relationship", {"type": "crush"}),
+    "couple": ("/relationship", {"type": "couple"}),
+    "marriage": ("/relationship", {"type": "marriage"}),
+    "married": ("/relationship", {"type": "married"}),
+    "reunion": ("/relationship", {"type": "reunion"}),
+    "mate": ("/mate", {}),
+    "wealth": ("/gold", {"type": "wealth"}),
+    "business": ("/gold", {"type": "business"}),
+    "job": ("/gold", {"type": "job"}),
+    "jobchange": ("/gold", {"type": "jobchange"}),
+    "jamidusu": ("/myluck", {"type": "jamidusu"}),
+    "tarot": ("/myluck", {"type": "tarot"}),
+    "today": ("/myluck", {"type": "today"}),
+    "trip": ("/myluck", {"type": "trip"}),
+    "premium": ("/premium", {}),
+    "saju": ("/", {}),
+}
+SERVICE_KEYS = tuple(SERVICE_LINKS) + ("consult",)
+
+
+def service_url(key: str, source: str = "threads", base: Optional[str] = None) -> str:
+    """서비스 key의 딥링크(+UTM). consult는 카톡 채널 주소(UTM 없음). 알 수 없는 key는 홈(saju)."""
+    if key == "consult":
+        return KAKAO_CHAT_URL
+    path, query = SERVICE_LINKS.get(key) or SERVICE_LINKS["saju"]
+    key = key if key in SERVICE_LINKS else "saju"
+    root = (base or SITE_BASE).rstrip("/")
+    params = list(query.items()) + [
+        ("utm_source", source), ("utm_medium", "social"), ("utm_campaign", f"cta_{key}"),
+    ]
+    qs = "&".join(f"{k}={v}" for k, v in params)
+    return f"{root}{path}?{qs}"
+
+
+# (key, 제목/태그에서 매칭할 단어, 본문에서 매칭할 강한 단어) — 순서가 우선순위.
+_SERVICE_RULES: List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]] = [
+    ("crush", ("짝사랑", "외사랑", "고백", "썸"), ("짝사랑", "외사랑", "썸남", "썸녀")),
+    ("reunion", ("재회", "전남친", "전여친", "전애인", "전 애인", "헤어진", "헤어지고", "헤어졌", "이별", "연락 올"),
+     ("재회", "전남친", "전여친", "전애인", "전 애인")),
+    ("married", ("부부", "남편", "아내", "신혼"), ("부부 궁합", "신혼 궁합")),
+    ("marriage", ("결혼", "배우자", "웨딩", "혼인"), ("결혼 궁합", "배우자 궁합")),
+    ("mate", ("캐릭터", "메이트", "치이카와", "찐친", "친구 궁합"), ("말랑 사주", "사주 메이트", "치이카와")),
+    ("couple", ("궁합", "케미", "커플", "연애", "애인", "남친", "여친", "소개팅", "권태기"), ("궁합 분석",)),
+    ("business", ("창업", "사업", "사장", "가게", "장사"), ()),
+    ("jobchange", ("이직", "퇴사"), ()),
+    ("job", ("취업", "취직", "면접", "합격", "승진"), ()),
+    ("wealth", ("돈", "재물", "월급", "부자", "통장", "재테크", "금전", "재운"), ()),
+    ("jamidusu", ("자미두수", "수호별", "명궁"), ("자미두수", "수호별")),
+    ("tarot", ("타로",), ("타로",)),
+    ("trip", ("여행",), ("여행지",)),
+    ("today", ("오늘 운세", "오늘의 운세", "오늘 운"), ()),
+    ("premium", ("3년", "대운", "내년", "새해", "신년", "정미년", "전환기"), ()),
+]
+
+_HINT_ALIASES = {
+    "kakao": "consult", "카톡": "consult", "상담": "consult", "home": "saju", "홈": "saju", "만세력": "saju",
+    "자미두수": "jamidusu", "3년": "premium", "리포트": "premium", "오늘운세": "today", "오늘의운세": "today",
+}
+
+
+def _match_rules(text: str, idx: int) -> str:
+    for rule in _SERVICE_RULES:
+        if any(w in text for w in rule[idx]):
+            return rule[0]
+    return ""
+
+
+def classify_service(text: str, category: str = "", hint_key: str = "", topic_tag: str = "") -> str:
+    """글(본문 전체)과 카테고리/태그/시트 '서비스 연결' 힌트로 연결할 서비스 key를 정한다.
+
+    우선순위: hint_key > 제목(첫 줄)+태그의 키워드 > 본문의 강한 키워드 > 'saju'(홈 무료 만세력).
+    본문 전체에서 '돈 됨', '창업' 같은 곁다리 단어로 오분류하지 않도록 본문은 짝사랑/재회/타로 등 주제 단어만 쓴다.
+    """
+    hint = (hint_key or "").strip()
+    if hint:
+        h = hint.lower().replace(" ", "")
+        h = _HINT_ALIASES.get(h, _HINT_ALIASES.get(hint, h))
+        if h in SERVICE_KEYS:
+            return h
+        hit = _match_rules(hint, 1)
+        if hit:
+            return hit
+    body = (text or "").strip()
+    title = f"{body.splitlines()[0] if body else ''} {topic_tag or ''}"
+    return _match_rules(title, 1) or _match_rules(f"{body} {topic_tag or ''}", 2) or (
+        "tarot" if (category or "").strip() == "타로" else "saju")
+
+
+def key_from_url(url: str) -> str:
+    """URL이 가리키는 서비스 key. 카톡이면 consult, mbtiju.com 외 URL은 ''."""
+    u = (url or "").strip().rstrip(".,)")
+    if "pf.kakao.com" in u:
+        return "consult"
+    pu = urlparse(u)
+    host = pu.netloc.lower()
+    if host not in ("mbtiju.com", "www.mbtiju.com"):
+        return ""
+    path = pu.path.rstrip("/") or "/"
+    typ = (parse_qs(pu.query).get("type") or [""])[0]
+    if path == "/":
+        return "saju"
+    if path in ("/mate", "/premium"):
+        return path[1:]
+    if path == "/myluck":
+        return typ if typ in ("today", "tarot", "trip", "jamidusu", "mate") else "today"
+    if path in ("/relationship", "/gold"):
+        for k, (pth, q) in SERVICE_LINKS.items():
+            if pth == path and q.get("type") == typ:
+                return k
+        return "couple" if path == "/relationship" else "wealth"
+    return "saju"
+
+
+_URL_RE = re.compile(r"https?://[^\s]+")
+
+
+def extract_urls(text: str) -> List[str]:
+    return [m.group(0).rstrip(".,)") for m in _URL_RE.finditer(text or "")]
+
+
+def normalize_links(text: str, source: str = "threads") -> str:
+    """텍스트 안의 mbtiju.com 링크를 정규 딥링크 + UTM으로 바꾼다(카톡/외부 링크는 그대로)."""
+    def _sub(m):
+        raw = m.group(0).rstrip(".,)")
+        tail = m.group(0)[len(raw):]
+        key = key_from_url(raw)
+        if not key or key == "consult":
+            return m.group(0)
+        return service_url(key, source) + tail
+    return _URL_RE.sub(_sub, text or "")
+
+
+# 서비스별 Threads CTA 답글 템플릿 — 반말, 이모지 0, 가격 없음, 마지막 줄 URL.
+# '무료'는 실제 무료인 곳(오늘의 운세, 만세력·사주 미리보기, 메이트 미리보기)에만 쓴다. 나머지는 '회원가입 없이 바로'.
+SERVICE_THREADS_CTAS: Dict[str, List[str]] = {
+    "crush": [
+        "그 사람이랑 나 사이에 가능성 있는지 궁금하면\n짝사랑 사주로 회원가입 없이 바로 확인해봐\n{url}",
+        "혼자 속앓이만 하지 말고 그 사람이랑 나의 인연 흐름부터 봐\n회원가입 없이 짝사랑 사주에서 바로 볼 수 있음\n{url}",
+        "고백을 해도 될지 말지 고민이면\n생년월일 넣고 짝사랑 사주부터 확인해봐\n{url}",
+    ],
+    "couple": [
+        "우리 둘 궁합이 진짜 궁금하면\n회원가입 없이 연인 궁합에서 바로 확인해봐\n{url}",
+        "싸우는 패턴이랑 잘 맞는 포인트가 궁금하면\n생년월일만 넣고 연인 궁합부터 봐\n{url}",
+    ],
+    "marriage": [
+        "결혼 상대로 이 사람이 맞는지, 결혼 타이밍이 궁금하면\n회원가입 없이 결혼 궁합에서 바로 확인해봐\n{url}",
+        "결혼 인연이랑 타이밍은 사주로 한 번 짚어볼 만함\n생년월일 넣고 결혼 궁합 바로 확인해봐\n{url}",
+    ],
+    "married": [
+        "우리 부부 궁합은 어떤지 궁금하면\n회원가입 없이 부부 궁합에서 바로 확인해봐\n{url}",
+        "같이 사는데도 왜 이렇게 안 맞나 싶으면\n부부 궁합으로 둘의 결부터 확인해봐\n{url}",
+    ],
+    "reunion": [
+        "그 사람이랑 다시 이어질 흐름이 있는지 궁금하면\n재회 사주로 회원가입 없이 바로 확인해봐\n{url}",
+        "미련만 붙잡고 있기 전에 둘의 인연 흐름부터 봐\n회원가입 없이 재회 사주에서 바로 볼 수 있음\n{url}",
+        "다시 연락해도 될지 고민이면\n생년월일 넣고 재회 사주부터 확인해봐\n{url}",
+    ],
+    "mate": [
+        "내 사주가 9마리 말랑 메이트 중 누군지 궁금하면\n회원가입 없이 생년월일이랑 MBTI만 넣고 무료로 확인해봐\n{url}",
+        "나랑 찰떡인 메이트, 상극인 메이트까지 바로 나옴\n가입 없이 생년월일만 넣으면 무료 미리보기 가능\n{url}",
+    ],
+    "wealth": [
+        "내 돈이 들어오고 새는 흐름이 궁금하면\n회원가입 없이 재물 사주에서 바로 확인해봐\n{url}",
+        "돈 모이는 시기가 언제인지 궁금하면\n생년월일 넣고 재물 사주부터 봐\n{url}",
+    ],
+    "business": [
+        "창업이나 사업 해도 될지 고민이면\n회원가입 없이 창업 사주에서 바로 확인해봐\n{url}",
+        "내 사주에 사업 기질이 있는지 궁금하면\n생년월일 넣고 사업 사주부터 봐\n{url}",
+    ],
+    "job": [
+        "취업 운이 언제 열리는지 궁금하면\n회원가입 없이 취업 사주에서 바로 확인해봐\n{url}",
+        "나한테 맞는 일이랑 합격 흐름이 궁금하면\n생년월일 넣고 취업 사주부터 봐\n{url}",
+    ],
+    "jobchange": [
+        "이직이나 퇴사 타이밍 고민이면\n회원가입 없이 이직 사주에서 바로 확인해봐\n{url}",
+        "지금 옮겨도 될지 계속 다녀야 할지 헷갈리면\n생년월일 넣고 이직 사주부터 봐\n{url}",
+    ],
+    "jamidusu": [
+        "내 수호별이 궁금하면\n회원가입 없이 자미두수 풀이에서 바로 확인할 수 있음\n{url}",
+        "사주랑 또 다른 관점으로 내 명궁이 궁금하면\n자미두수로 내 수호별 찾아봐\n{url}",
+    ],
+    "tarot": [
+        "지금 고민의 답이 궁금하면\n회원가입 없이 타로에서 바로 카드 뽑아봐\n{url}",
+        "3택 말고 내 상황 그대로 뽑아보고 싶으면\n타로에서 내 카드 바로 확인해봐\n{url}",
+    ],
+    "today": [
+        "오늘 조심할 포인트가 궁금하면\n회원가입 없이 오늘의 운세 무료로 바로 확인해봐\n{url}",
+        "요즘 흐름이 헷갈리면 오늘의 운세부터 체크해봐\n가입 없이 무료로 볼 수 있음\n{url}",
+    ],
+    "trip": [
+        "내 사주에 맞는 행운의 여행지가 궁금하면\n회원가입 없이 여행지 분석에서 바로 확인할 수 있음\n{url}",
+        "다음 여행지 못 정했으면 사주로 방향부터 잡아봐\n행운의 여행지 분석에서 바로 확인 가능\n{url}",
+    ],
+    "premium": [
+        "특징만 알면 반쪽이고 앞으로 3년 흐름까지 봐야 계획이 섬\n올해 남은 기간부터 3년 치 재물·커리어·인연·건강 점수표는 신청 화면에서 무료로 볼 수 있음\n{url}",
+        "앞으로 3년 중 언제 밟고 언제 조심할지 궁금하면\n좋은 달 조심할 달까지 담은 3년 심층 사주 리포트 확인해봐\n{url}",
+    ],
+    "saju": [
+        "내 사주 8글자에 뭐가 깔려 있는지부터 봐야 패턴이 보임\n회원가입 없이 생년월일만 넣으면 만세력 원국표랑 기본 풀이 무료로 바로 나옴\n{url}",
+        "MBTI는 알아도 내 일간이 뭔지 모르면 반쪽임\n가입 없이 무료 만세력 원국부터 뽑아봐\n{url}",
+    ],
+}
+
+
+# 간접(URL 없음) CTA 답글 템플릿 — 프로필 링크로만 안내하되 주제에 맞는 서비스 이름을 한글로 명시한다.
+# 반말, 이모지 0, 가격 없음, URL 없음. '무료'는 오늘의 운세·만세력·메이트·3년 점수표 미리보기에만 쓴다.
+SERVICE_LABELS_KO: Dict[str, str] = {
+    "crush": "짝사랑 사주", "couple": "연인 궁합", "marriage": "결혼 궁합", "married": "부부 궁합",
+    "reunion": "재회 사주", "wealth": "재물 사주", "business": "창업 사주", "job": "취업 사주",
+    "jobchange": "이직 사주", "jamidusu": "자미두수", "tarot": "타로", "today": "오늘의 운세",
+    "trip": "여행 운세", "mate": "말랑 사주 메이트", "premium": "3년 사주 리포트",
+}
+
+SERVICE_INDIRECT_CTAS: Dict[str, List[str]] = {
+    "crush": [
+        "그 사람이랑 나 사이 궁금하면 프로필 링크에서 짝사랑 사주 봐봐",
+        "고백할지 말지 고민이면 프로필 링크에서 짝사랑 사주부터 확인하고 가",
+    ],
+    "couple": [
+        "우리 둘 궁합이 진짜 궁금하면 프로필 링크에서 연인 궁합 봐봐",
+        "싸우는 패턴이랑 잘 맞는 포인트는 프로필 링크의 연인 궁합에서 확인하고 가",
+    ],
+    "marriage": [
+        "결혼 타이밍이랑 배우자 인연이 궁금하면 프로필 링크에서 결혼 궁합 봐봐",
+        "이 사람이랑 결혼해도 될지 헷갈리면 프로필 링크의 결혼 궁합부터 확인하고 가",
+    ],
+    "married": [
+        "우리 부부 결이 어떤지 궁금하면 프로필 링크에서 부부 궁합 봐봐",
+        "같이 사는데도 안 맞는 이유가 궁금하면 프로필 링크의 부부 궁합에서 확인하고 가",
+    ],
+    "reunion": [
+        "다시 이어질 흐름이 있는지 궁금하면 프로필 링크에서 재회 사주 봐봐",
+        "미련만 붙잡고 있기 전에 프로필 링크에서 재회 사주부터 확인하고 가",
+    ],
+    "wealth": [
+        "내 돈이 들어오고 새는 흐름이 궁금하면 프로필 링크에서 재물 사주 봐봐",
+        "돈 모이는 시기가 언제인지 프로필 링크의 재물 사주에서 확인하고 가",
+    ],
+    "business": [
+        "창업이나 사업 해도 될지 고민이면 프로필 링크에서 창업 사주 봐봐",
+        "내 사주에 사업 기질이 있는지 프로필 링크의 창업 사주에서 확인하고 가",
+    ],
+    "job": [
+        "취업 운이 언제 열리는지 궁금하면 프로필 링크에서 취업 사주 봐봐",
+        "나한테 맞는 일이랑 합격 흐름은 프로필 링크의 취업 사주에서 확인하고 가",
+    ],
+    "jobchange": [
+        "이직이나 퇴사 타이밍 고민이면 프로필 링크에서 이직 사주 봐봐",
+        "지금 옮겨도 될지 헷갈리면 프로필 링크의 이직 사주부터 확인하고 가",
+    ],
+    "jamidusu": [
+        "내 수호별이 궁금하면 프로필 링크에서 자미두수 봐봐",
+        "사주랑 또 다른 관점의 내 명궁은 프로필 링크의 자미두수에서 확인하고 가",
+    ],
+    "tarot": [
+        "지금 고민의 답이 궁금하면 프로필 링크에서 타로 카드 뽑아봐",
+        "내 상황 그대로 뽑아보고 싶으면 프로필 링크의 타로에서 확인하고 가",
+    ],
+    "today": [
+        "오늘 조심할 포인트가 궁금하면 프로필 링크에서 무료 오늘의 운세 봐봐",
+        "요즘 흐름이 헷갈리면 프로필 링크의 무료 오늘의 운세부터 체크하고 가",
+    ],
+    "trip": [
+        "내 사주에 맞는 행운의 여행지가 궁금하면 프로필 링크에서 여행 운세 봐봐",
+        "다음 여행지 못 정했으면 프로필 링크의 여행 운세로 방향부터 잡고 가",
+    ],
+    "mate": [
+        "내 사주가 9마리 중 누구랑 닮았는지 궁금하면 프로필 링크에서 무료 말랑 사주 메이트 봐봐",
+        "나랑 찰떡인 메이트가 궁금하면 프로필 링크의 무료 말랑 사주 메이트 미리보기 찍고 가",
+    ],
+    "premium": [
+        "앞으로 3년 흐름이 궁금하면 프로필 링크에서 3년 사주 리포트 봐봐\n올해 남은 기간부터 점수표 미리보기는 무료로 볼 수 있음",
+        "언제 밟고 언제 조심할지 궁금하면 프로필 링크의 3년 사주 리포트부터 확인하고 가",
+    ],
+}
+
+
+def service_indirect_cta(key: str, seed: Optional[int] = None) -> str:
+    """서비스 key에 맞는 간접(URL 없음) CTA 답글. 템플릿이 없는 key(saju/consult)는 빈 문자열."""
+    tpls = SERVICE_INDIRECT_CTAS.get(key)
+    if not tpls:
+        return ""
+    rng = random.Random(seed) if seed is not None else random
+    return rng.choice(tpls)
+
+
+def retarget_indirect_cta(main_post: str, cta_text: str, category: str = "", topic_tag: str = "",
+                          hint_key: str = "") -> Tuple[str, str]:
+    """링크 없는 간접 CTA를 주제 서비스 이름이 들어간 문구로 맞춘다(URL 추가 없음). 반환: (텍스트, 결정 로그)."""
+    old = cta_text or ""
+    key = classify_service(main_post, category, hint_key, topic_tag)
+    if key in ("saju", "consult"):
+        return old, f"keep(indirect, classified={key})"
+    label = SERVICE_LABELS_KO.get(key, "")
+    if not label or label in old:
+        return old, f"keep(indirect already names {label or key})"
+    seed = sum(ord(c) for c in (main_post or "")[:60])
+    new = service_indirect_cta(key, seed=seed)
+    return (new or old), f"indirect -> {key} ({label})"
+
+
+def service_threads_cta(key: str, seed: Optional[int] = None, source: str = "threads",
+                        base: Optional[str] = None, kakao_url: Optional[str] = None) -> str:
+    """서비스 key에 맞는 Threads CTA 답글 본문(마지막 줄 URL). consult는 카톡 상담 템플릿."""
+    rng = random.Random(seed) if seed is not None else random
+    if key == "consult":
+        _, _, tpl = rng.choice(CTA_PLANS["consult"])
+        return tpl.format(url=kakao_url or KAKAO_CHAT_URL)
+    tpl = rng.choice(SERVICE_THREADS_CTAS.get(key) or SERVICE_THREADS_CTAS["saju"])
+    return tpl.format(url=service_url(key, source, base=base))
+
+
+def retarget_threads_cta(main_post: str, cta_text: str, category: str = "", topic_tag: str = "",
+                         cta_kind: str = "", hint_key: str = "", source: str = "threads"
+                         ) -> Tuple[str, str]:
+    """게시 직전 CTA 답글을 글 주제에 맞게 재조정한다. 반환: (새 CTA 텍스트, 결정 로그).
+
+    - 카톡 상담 CTA(유형/링크)는 유지
+    - 링크 없는 간접 CTA(프로필 유도)는 URL 없이 주제 서비스 이름만 맞춤(retarget_indirect_cta)
+    - 분류가 구체 서비스이고 기존 링크가 다른 서비스/홈이면 서비스 템플릿으로 교체
+    - 이미 같은 서비스면 UTM만 정규화, 분류가 saju(기본)면 문구 유지 + 링크 정규화
+    """
+    old = cta_text or ""
+    urls = extract_urls(old)
+    cur_keys = [k for k in (key_from_url(u) for u in urls) if k]
+    if "카톡" in (cta_kind or "") or "consult" in cur_keys:
+        return old, "keep(kakao consult)"
+    if not urls:
+        if not old.strip() or "카톡" in old:
+            return old, "keep(empty / kakao indirect)"
+        return retarget_indirect_cta(main_post, old, category, topic_tag, hint_key)
+    key = classify_service(main_post, category, hint_key, topic_tag)
+    cur = cur_keys[0] if cur_keys else ""
+    if key == "saju":
+        return normalize_links(old, source), f"keep text, normalize link (classified=saju, current={cur or '-'})"
+    if cur == key:
+        return normalize_links(old, source), f"same service {key}, utm only"
+    seed = sum(ord(c) for c in (main_post or "")[:60])
+    return service_threads_cta(key, seed=seed, source=source), f"retarget {cur or '-'} -> {key}"
+
 
 # kind -> [(릴스 마지막 씬 나레이션, 인스타 캡션 CTA, Threads 답글 CTA 템플릿({url}))]
 # Threads 템플릿의 {url}은 kind에 따라 kakao chat, premium 또는 메인 주소로 채워진다(pick_threads_cta).
@@ -216,27 +568,27 @@ def _mate_ratio() -> float:
 
 
 def pick_threads_cta(url: str, topic: str = "", category: str = "", kakao_url: Optional[str] = None) -> str:
-    """Threads용 CTA.
+    """Threads용 CTA (주제 맞춤 딥링크 + UTM).
 
-    - 고민형(consult): 카톡 채널 주소
-    - 3년·대운·흐름이 주제에 명시된 글(report3y): /premium (신청 화면의 무료 3개년 점수표 안내)
-    - 그 외 전부: 무료 진입(말랑 사주 메이트 /mate 또는 홈 무료 만세력 원국)
+    - 주제가 특정 서비스(짝사랑·재회·재물·이직·타로 등)면 그 서비스 페이지로 (classify_service)
+    - 그 외 고민형(consult): 카톡 채널 주소
+    - 서비스 미분류 기본: 무료 진입(말랑 사주 메이트 /mate 또는 홈 무료 만세력 원국)
+    `url`은 호스트(base) 결정에만 쓰인다(/premium 이하는 제거).
     """
+    base = url.rsplit("/premium", 1)[0].rstrip("/")
+    key = classify_service(topic, category)
+    if key not in ("saju", "premium"):
+        return service_threads_cta(key, base=base)
     series = {"MBTI": "MBTI", "운세": ""}.get(category, "")
     kind = infer_cta_kind(series, topic, category)
-    base = url.rsplit("/premium", 1)[0].rstrip("/")
     if kind == "consult":
         _, _, tpl = random.choice(CTA_PLANS[kind])
         return tpl.format(url=kakao_url or KAKAO_CHAT_URL)
-    if kind in ("jamidosu", "tarot", "travel"):
-        _, _, tpl = random.choice(CTA_PLANS[kind])
-        return tpl.format(url=base)
-    if kind == "report3y" and any(w in (topic or "") for w in _FLOW_WORDS):
-        _, _, tpl = CTA_PLANS["report3y"][0]  # 무료 점수표 안내 문구
-        return tpl.format(url=f"{base}/premium")
+    if key == "premium" or (kind == "report3y" and any(w in (topic or "") for w in _FLOW_WORDS)):
+        return service_threads_cta("premium", seed=0, base=base)
     if random.random() < _mate_ratio():
-        return random.choice(THREADS_FREE_CTAS["mate"]).format(url=f"{base}/mate")
-    return random.choice(THREADS_FREE_CTAS["natal"]).format(url=base)
+        return random.choice(THREADS_FREE_CTAS["mate"]).format(url=service_url("mate", base=base))
+    return random.choice(THREADS_FREE_CTAS["natal"]).format(url=service_url("saju", base=base))
 
 
 def adapt_caption_for_youtube(caption: str, kakao_url: Optional[str] = None) -> str:

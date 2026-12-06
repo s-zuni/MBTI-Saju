@@ -154,9 +154,63 @@ def main():
     title = topic or "자동 기획 릴스"
     sheet_row = None
 
-    # 1. 주제가 지정되지 않은 경우: voxel_3d는 구글 시트('MBTIJU CONTENT') 대기 행 우선 조회 -> 없으면 topic_planner 폴백
+    # 1. 주제 미지정: 모든 엔진이 구글 시트('MBTIJU CONTENT' / '1개월_플랜') 대기 행을 먼저 조회한다.
+    #    행의 '포맷'(whatif|voxel_3d)은 엔진을 덮어쓴다(워크플로 엔진이 legacy로 명시된 경우 제외).
+    #    whatif는 행의 '주제(엔진 입력)'을 whatif 문법 주제로 사용. 시트 실패/대기 없음은 비치명 -> 기존 폴백.
+    if not topic and not args.episode and args.engine != "legacy" and not args.no_publish:
+        # 오늘 행이 이미 게시완료(로컬 선게시 등)면 다음 날 주제를 당겨 오늘 두 편 올리지 않도록 종료
+        try:
+            from pipeline.reels_sheet import today_row_already_published
+
+            done = today_row_already_published(sheet_id=args.sheet_id or None, tab_name=args.sheet_tab or None)
+        except Exception as e:  # noqa: BLE001
+            done = None
+            print(f"  ⚠️ 오늘 행 게시 여부 확인 실패({e}), 계속 진행")
+        if done is not None:
+            msg = f"ℹ️ <b>[릴스]</b> 오늘 행 {html.escape(done.episode_id)} 이(가) 이미 게시완료라 정기 실행을 건너뜁니다."
+            print(msg)
+            tg_notify(msg)
+            sys.exit(0)
+
+    if not topic and args.engine != "legacy":
+        try:
+            print("[1/3] 📋 구글 시트(MBTIJU CONTENT / 1개월_플랜)에서 대기 주제 조회 중...")
+            from pipeline.reels_sheet import pick_next_reel_row
+
+            sheet_row = pick_next_reel_row(
+                sheet_id=args.sheet_id or None,
+                tab_name=args.sheet_tab or None,
+                episode_id=args.episode or None,
+            )
+            if sheet_row is not None:
+                fmt = (sheet_row.format or "").strip().lower()
+                if fmt in ("whatif", "voxel_3d") and fmt != args.engine:
+                    print(f"  🔀 시트 포맷 '{fmt}' 지정 -> 엔진 {args.engine} 에서 {fmt} 로 전환")
+                    args.engine = fmt
+                if args.engine == "whatif" and not fmt and not sheet_row.topic_input:
+                    # 옛 스타일 행(훅/씬1/씬2만 있음)은 whatif 문법이 아니라 voxel_3d로 소비해야 같은 행이 매일 반복되지 않는다
+                    from pipeline.whatif_runner import is_whatif_topic
+
+                    if not is_whatif_topic(sheet_row.hook_title or " ".join(sheet_row.thumb_lines)):
+                        print("  🔀 '주제(엔진 입력)'/'포맷' 없는 옛 스타일 행 -> voxel_3d 로 제작")
+                        args.engine = "voxel_3d"
+                if args.engine == "whatif":
+                    title = sheet_row.topic_input or sheet_row.hook_title or " ".join(sheet_row.thumb_lines)
+                    topic = title
+                    series = "whatif"
+                else:
+                    title = sheet_row.hook_title or " / ".join(sheet_row.thumb_lines)
+                    series = sheet_row.category or "MBTI × 사주"
+                    topic = title
+                print(f"  ✅ 시트 로드 완료: [{sheet_row.episode_id} · {sheet_row.scheduled_date}] {title} (엔진 {args.engine})")
+            else:
+                print("  ℹ️ 시트에 남은 대기 행이 없어 자동 기획으로 전환합니다.")
+        except Exception as e:
+            sheet_row = None
+            print(f"  ⚠️ 구글 시트 조회 실패({e}), 자동 기획으로 전환")
+
     if not topic and args.engine == "whatif":
-        # whatif 엔진은 자체 회전 목록(일간 조합 2 : MBTI 1)에서 오늘 주제를 고른다
+        # 시트에 대기 행이 없으면 whatif 자체 회전 목록(일간 조합 2 : MBTI 1)에서 오늘 주제를 고른다
         from pipeline.whatif_runner import pick_topic
 
         _c = pick_topic("")
@@ -166,49 +220,28 @@ def main():
         print(f"[1/3] 🎭 오늘의 '만약에' 주제: {title}")
 
     if not topic:
-        if args.engine == "voxel_3d":
-            try:
-                print("[1/3] 📋 구글 시트(MBTIJU CONTENT / 1개월_플랜)에서 대기 주제 조회 중...")
-                from pipeline.reels_sheet import pick_next_reel_row
+        try:
+            print("[1/3] 🧠 오늘의 바이럴 토픽 자동 기획 중...")
+            from pipeline.topic_planner import get_planned_reels_proposals
 
-                sheet_row = pick_next_reel_row(
-                    sheet_id=args.sheet_id or None,
-                    tab_name=args.sheet_tab or None,
-                    episode_id=args.episode or None,
-                )
-                if sheet_row is not None:
-                    title = sheet_row.hook_title or " / ".join(sheet_row.thumb_lines)
-                    series = sheet_row.category or "MBTI × 사주"
-                    topic = title
-                    print(f"  ✅ 시트 로드 완료: [{sheet_row.episode_id} · {sheet_row.scheduled_date}] {title}")
-                else:
-                    print("  ℹ️ 시트에 남은 대기 행이 없어 자동 바이럴 기획기로 전환합니다.")
-            except Exception as e:
-                print(f"  ⚠️ 구글 시트 조회 실패({e}), 자동 바이럴 기획기로 전환")
+            proposals = get_planned_reels_proposals()
+            chosen_key = random.choice(["option_a", "option_b"])
+            plan = proposals.get(chosen_key) or proposals.get("option_a")
+            title = plan.get("title", "릴스 영상")
+            series = plan.get("series", "MBTI")
+            mbti = plan.get("mbti", "") or "ENFP"
+            element = plan.get("element", "") or "목(木)"
+            topic = plan.get("topic", "")
+            trend_hint = plan.get("trend_hint", "")
+            print(f"  ✅ 기획 완료: [{series}] {title} ({topic[:40]}...)")
+        except Exception as e:
+            print(f"  ⚠️ 자동 기획 실패({e}), 기본 주제로 대체")
+            title = "성격은 그대로인데 왜 매년 운이 다를까?"
+            topic = "성격은 그대로인데 왜 매년 운이 다를까?"
+            series = "MBTI"
+            mbti = "INFP"
 
-        if not topic:
-            try:
-                print("[1/3] 🧠 오늘의 바이럴 토픽 자동 기획 중...")
-                from pipeline.topic_planner import get_planned_reels_proposals
-
-                proposals = get_planned_reels_proposals()
-                chosen_key = random.choice(["option_a", "option_b"])
-                plan = proposals.get(chosen_key) or proposals.get("option_a")
-                title = plan.get("title", "릴스 영상")
-                series = plan.get("series", "MBTI")
-                mbti = plan.get("mbti", "") or "ENFP"
-                element = plan.get("element", "") or "목(木)"
-                topic = plan.get("topic", "")
-                trend_hint = plan.get("trend_hint", "")
-                print(f"  ✅ 기획 완료: [{series}] {title} ({topic[:40]}...)")
-            except Exception as e:
-                print(f"  ⚠️ 자동 기획 실패({e}), 기본 주제로 대체")
-                title = "성격은 그대로인데 왜 매년 운이 다를까?"
-                topic = "성격은 그대로인데 왜 매년 운이 다를까?"
-                series = "MBTI"
-                mbti = "INFP"
-
-    source_badge = "[만약에 상황극]" if args.engine == "whatif" else (
+    source_badge = (f"[만약에 상황극 · 시트 {sheet_row.episode_id}]" if sheet_row is not None else "[만약에 상황극]") if args.engine == "whatif" else (
         f"[3D 복셀 · 시트 {sheet_row.episode_id}]"
         if args.engine == "voxel_3d" and sheet_row is not None
         else ("[3D 복셀]" if args.engine == "voxel_3d" else "[Legacy]")
@@ -302,6 +335,20 @@ def main():
             msg_lines.append(f"ℹ️ <b>YouTube 건너뜀:</b> {html.escape(str(youtube.get('reason', '게시 게이트 또는 조건 차단')))}")
         elif publish and youtube.get("error"):
             msg_lines.append(f"⚠️ <b>YouTube 실패:</b> {html.escape(str(youtube.get('error'))[:100])}")
+
+        if sheet_row is not None and args.engine == "whatif" and (insta_link or yt_link):
+            # voxel_3d는 러너 내부에서 기록한다. whatif는 여기서 '게시완료' + 링크 기록(실패해도 비치명).
+            try:
+                from pipeline.reels_sheet import mark_reel_row_published
+
+                mark_reel_row_published(
+                    sheet_row,
+                    insta_link=insta_link,
+                    youtube_link=yt_link,
+                    local_file=os.path.basename(str(res.get("video_path", ""))),
+                )
+            except Exception as e:
+                print(f"[REELS_SHEET][WARN] 시트 상태 기록 실패(게시는 정상): {e}")
 
         if drive_link:
             msg_lines.append(f"☁️ <b>Google Drive:</b> <a href=\"{drive_link}\">원본 폴더 열기</a>")

@@ -31,7 +31,8 @@ jobs:
   generate_and_publish:
     name: Generate & Publish Reel/Shorts
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # 2026-12-05: 1902프레임(약 63초) swiftshader 렌더가 90분을 넘겨 취소됨 -> 150분으로 상향
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: marketing_automation
@@ -112,7 +113,10 @@ jobs:
           FLOW_STORAGE_STATE_B64: ${{ secrets.FLOW_STORAGE_STATE_B64 }}
           REEL_ENGINE: ${{ github.event.inputs.engine || 'whatif' }}
           REMOTION_GL: 'swiftshader'
-          REMOTION_CONCURRENCY: '2'
+          # 공개 저장소 ubuntu-latest = 4 vCPU. 2 -> 4로 렌더 시간 단축
+          REMOTION_CONCURRENCY: '4'
+          # 18:28 KST 트리거 + 렌더 최대 약 2시간을 감안해 목표 시각(18:30) 이후 허용 지연 150분
+          PUBLISH_LATE_GRACE_MIN: '150'
           REELS_SHEET_ID: ${{ vars.REELS_SHEET_ID || '1Oxl_qntSqFZoDhZ3eZaoPkdKPYnrealEFYedm99mPsU' }}
           REELS_SHEET_TAB: ${{ vars.REELS_SHEET_TAB || '1개월_플랜' }}
           USE_GOOGLE_FLOW: ${{ (github.event.inputs.engine || 'whatif') == 'legacy' && secrets.FLOW_STORAGE_STATE_B64 != '' && 'true' || 'false' }}

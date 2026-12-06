@@ -162,7 +162,7 @@ class CtaTextRulesTest(unittest.TestCase):
 class ThreadsCtaUrlTest(unittest.TestCase):
     def test_consult_uses_kakao_url_and_env_override(self):
         # 기본 카톡 채널 주소
-        res = cta.pick_threads_cta("https://mbtiju.com/premium", topic="재회 연락 기다리는 사람")
+        res = cta.pick_threads_cta("https://mbtiju.com/premium", topic="연락 안 오는 속마음 고민")
         self.assertIn("https://pf.kakao.com/_xcdXJX/chat", res)
         self.assertIn("질문 1회", res)
         self.assertIn("무료", res)
@@ -174,7 +174,7 @@ class ThreadsCtaUrlTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"KAKAO_CHAT_URL": "https://pf.kakao.com/_custom/chat"}):
             # cta.py의 KAKAO_CHAT_URL을 재참조하도록 테스트
             with mock.patch.object(cta, "KAKAO_CHAT_URL", "https://pf.kakao.com/_custom/chat"):
-                res_custom = cta.pick_threads_cta("https://mbtiju.com/premium", topic="재회 고민")
+                res_custom = cta.pick_threads_cta("https://mbtiju.com/premium", topic="연락 안 오는 속마음 고민")
                 self.assertIn("https://pf.kakao.com/_custom/chat", res_custom)
 
     def test_existing_report_uses_premium_url(self):
@@ -189,9 +189,84 @@ class ThreadsCtaUrlTest(unittest.TestCase):
         self.assertIn("https://www.mbtiju.com/mate", res)
         with mock.patch.object(cta.random, "random", return_value=0.99):
             res = cta.pick_threads_cta("https://www.mbtiju.com", topic="겨울생 특징")
-        self.assertTrue(res.rstrip().endswith("https://www.mbtiju.com"))
+        self.assertIn("https://www.mbtiju.com/?utm_source=threads", res)
         self.assertNotIn("/premium", res)
         self.assertNotRegex(res, r"\d[\d,]*\s*원")
+
+class ServiceDeepLinkTest(unittest.TestCase):
+    def test_classify(self):
+        c = cta.classify_service
+        self.assertEqual(c("<짝사랑 포기해야 할까>\n본문"), "crush")
+        self.assertEqual(c("<전남친 연락 오는 이유>"), "reunion")
+        self.assertEqual(c("<부부 싸움 패턴>"), "married")
+        self.assertEqual(c("<찐친 궁합 말랑 캐릭터>"), "mate")
+        self.assertEqual(c("<통장 두둑한 사람 특징>"), "wealth")
+        self.assertEqual(c("<성격 특징>\n바로 돈 됨, 창업 가면 대박"), "saju")
+        self.assertEqual(c("<아무 글>", hint_key="재회"), "reunion")
+        self.assertEqual(c("<짝사랑>", hint_key="consult"), "consult")
+
+    def test_urls_and_utm(self):
+        u = cta.service_url("crush")
+        self.assertEqual(u, "https://www.mbtiju.com/relationship?type=crush&utm_source=threads&utm_medium=social&utm_campaign=cta_crush")
+        self.assertEqual(cta.key_from_url(u), "crush")
+        self.assertEqual(cta.service_url("consult"), cta.KAKAO_CHAT_URL)
+        self.assertEqual(cta.normalize_links("x\nhttps://mbtiju.com"),
+                         "x\nhttps://www.mbtiju.com/?utm_source=threads&utm_medium=social&utm_campaign=cta_saju")
+
+    def test_retarget(self):
+        main = "<짝사랑 중인 사람 특징>\n본문"
+        new, dec = cta.retarget_threads_cta(main, "내 사주부터\nhttps://www.mbtiju.com", cta_kind="직접-무료만세력")
+        self.assertIn("type=crush", new)
+        self.assertTrue(dec.startswith("retarget"))
+        kakao = "고민\nhttps://pf.kakao.com/_xcdXJX/chat"
+        self.assertEqual(cta.retarget_threads_cta(main, kakao, cta_kind="직접-카톡1:1무료")[0], kakao)
+        indirect = "프로필에서 확인하고 가"
+        ind_new = cta.retarget_threads_cta(main, indirect)[0]
+        self.assertIn("짝사랑 사주", ind_new)
+        self.assertNotIn("http", ind_new)
+
+    def test_service_templates_banmal_emoji_free_no_price(self):
+        from pipeline import threads_content as tc
+        for key, tpls in cta.SERVICE_THREADS_CTAS.items():
+            self.assertIn(key, cta.SERVICE_LINKS)
+            for t in tpls:
+                self.assertTrue(t.rstrip().endswith("{url}"))
+                self.assertEqual(tc._strip_emojis(t), t)
+                self.assertFalse(tc._has_polite_ending([t]), t)
+                self.assertNotRegex(t, r"\d[\d,]*\s*원")
+                if key not in ("saju", "today", "mate", "premium"):
+                    self.assertNotIn("무료", t, f"{key}: 유료 서비스에 무료 표기 금지")
+
+
+class IndirectRetargetTest(unittest.TestCase):
+    def test_indirect_names_matching_service_without_url(self):
+        out, why = cta.retarget_threads_cta(
+            "<짝사랑 중인 사람 특징>\n\n혼자 속앓이", "내 사주 원국이 궁금하면 프로필에서 무료 만세력 분석 하고 가",
+            cta_kind="간접-무료만세력")
+        self.assertIn("짝사랑 사주", out)
+        self.assertNotIn("http", out)
+        self.assertIn("indirect", why)
+
+    def test_indirect_default_saju_and_kakao_untouched(self):
+        old = "내 사주 원국이 궁금하면 프로필에서 무료 만세력 분석 하고 가"
+        self.assertEqual(cta.retarget_threads_cta("<평범한 일간 이야기>\n본문", old, cta_kind="간접-무료만세력")[0], old)
+        kk = "프로필 카톡 1:1 상담에서 질문 1개 무료로 먼저 물어보고 가"
+        self.assertEqual(cta.retarget_threads_cta("<재회 고민>\n본문", kk, cta_kind="간접-카톡1:1무료")[0], kk)
+        self.assertEqual(cta.retarget_threads_cta("<재회 고민>\n본문", kk, hint_key="consult")[0], kk)
+
+    def test_all_indirect_templates_follow_voice_rules(self):
+        import re
+        for key, tpls in cta.SERVICE_INDIRECT_CTAS.items():
+            for t in tpls:
+                self.assertIn(cta.SERVICE_LABELS_KO[key], t)
+                self.assertNotIn("http", t)
+                self.assertNotIn("원", re.sub(r"[가-힣]원[가-힣]", "", t.replace("원국", "")))
+                if key not in ("today", "mate", "premium"):
+                    self.assertNotIn("무료", t)
+
+    def test_marriage_timing_maps_to_marriage(self):
+        self.assertEqual(cta.classify_service("<결혼 타이밍 사주>\n본문"), "marriage")
+
 
 class YoutubeAdaptationTest(unittest.TestCase):
     def test_consult_caption_replaces_profile_link_with_kakao_url(self):
