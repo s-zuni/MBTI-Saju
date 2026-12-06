@@ -456,8 +456,8 @@ def _tag_text(c: Dict[str, Any]) -> str:
 
 # 영상 길이 프로필. short=GitHub 자동(20~40초), long=로컬 수동(약 60초). 말속도 약 3.8자/초 기준.
 LENGTH_PROFILES: Dict[str, Dict[str, Any]] = {
-    "short": {"label": "30초 안팎(20~40초)", "scenes": "씬 8~10개", "total": (80, 135), "chars": "80~135자",
-              "min_scenes": 8, "min_beats": 2, "beat_range": "2~3개", "max_beats": 4, "max_raw": 11,
+    "short": {"label": "30초 안팎(20~40초)", "scenes": "씬 7~9개(장면당 한 문장씩 온전하게)", "total": (85, 140), "chars": "85~140자",
+              "min_scenes": 7, "min_beats": 2, "beat_range": "2개", "max_beats": 3, "max_raw": 9,
               "punch_txt": "1번 이상", "nums": "2~3개", "contrast": "최소 1번", "chapters": "2~3개", "reveal": "1개"},
     "long": {"label": "60초 안팎", "scenes": "씬 11~14개", "total": (150, 250), "chars": "170~240자",
              "min_scenes": 10, "min_beats": 3, "beat_range": "3~5개", "max_beats": 8, "max_raw": 15,
@@ -500,17 +500,22 @@ def _prompt(c: Dict[str, Any]) -> str:
 [말투 — 가장 중요]
 - 친구한테 썰 풀어주는 관찰자 해요체("~해요", "~했죠", "~래요", "~거든요"). 반말 문어체("~했다", "~이다") 금지.
 - 설명하지 말고 장면만 보여준다. 결론은 말하지 않고 시청자가 웃게 둔다.
-- 한 문장을 두 씬에 나눠 '앞 씬은 쉼표로 끝나는 밑밥 → 다음 씬은 3~12자 펀치'로 쓰는 것을 {lp['punch_txt']}. 펀치는 밑밥의 기대를 받아치는 결과.
+- 한 문장을 두 씬에 나눠 '앞 씬은 쉼표로 끝나는 밑밥 → 다음 씬은 3~12자 펀치'로 쓰는 것을 {lp['punch_txt']}. 펀치는 밑밥의 기대를 받아치는 결과. 두 씬을 이어 읽으면 자연스러운 한 문장이어야 하고, 어색해지면 나누지 말고 완결 문장 하나로 쓴다.
 - 구체적인 숫자를 {lp['nums']}, 단위는 모두 다르게. 같은 숫자 반복 금지.
 - 기대를 뒤집는 대비 {lp['contrast']}(두 사람이 같은 순간 정반대로 움직이거나, 센 쪽이 오히려 물러서는 식).
 - 한 사람의 짧은 대사를 따옴표로 1~2번 인용(화면에 말풍선으로 뜬다). 대사 바로 앞에 누가 말했는지 이름을 밝힌다.
 - 두 사람은 매번 정확한 이름 '{c['heroName']}', '{c['partnerName']}'로만 부른다. 한 글자로 줄이기(예: '{c['heroName'][0]}은', '{c['partnerName'][0]}이') 금지.
 - 금지 표현(다른 채널 문구): {" / ".join(COUPLE_BANNED)}.
 
+{STORY_RULES}
+[작성 순서 — 반드시 이 순서로]
+먼저 위 이정표를 따라 이 영상 전체를 "story" 필드에 한 편의 이야기(해요체, 공백 제외 {lp['chars']}, 훅으로 시작)로 끝까지 써 본다. 소리 내어 읽었을 때 끊김·비약·뜻 모를 말이 없어야 한다.
+그다음 scenes는 그 story를 문장 순서대로 잘라 만든다(문장을 새로 지어내거나 순서를 바꾸지 말 것). 컷은 빨라도 이야기는 그대로 이어져야 한다.
+
 [구조 — {lp['scenes']}, 내레이션 합계 공백 제외 {lp['chars']}. 이 분량을 넘기지 말 것]
 1. role="hook": 훅 그대로.
 2. role="beat" {lp['beat_range']}: 이정표 앞부분을 따라 두 사람 성향이 부딪히는 구체적 장면. beat에선 합·충·오행 같은 사주 용어 금지.
-3. role="crisis" 1개: 이정표의 위기 날짜 형식(괄호 기호 없이, 예 형식만 "식 D-숫자,") + 한쪽의 짧은 대사. 제3자 해설 금지.
+3. role="crisis" 1개: 이정표의 위기를 'D-숫자' 표기와 함께 쓰되 반드시 완전한 문장으로(무슨 일이 생겼는지 이 한 문장에서 분명해야 함) + 한쪽의 짧은 대사. 제3자 해설 금지.
 4. role="beat" 1개: 위기에 대한 다른 쪽의 반응(웃기고 짠하게).
 5. role="move" 1개: 한 사람이 평소 성향과 정반대로 움직이는 서툰 행동 + 사물 하나. 감동 포인트.
 6. role="reveal" {lp['reveal']}: 첫 reveal은 "{lens}," 로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말(예: '서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝',
@@ -531,7 +536,7 @@ def _prompt(c: Dict[str, Any]) -> str:
 8. caption: 첫 줄은 훅 그대로, 2~3줄로 장면 요약(위기까지만, 결말은 숨김), "가능 vs 불가능, 댓글로 골라 주세요" 같은 토론 질문, 해시태그 3개 이하. URL·가격 금지.
 
 [출력 JSON]
-{{"hero": {{"sub": "...", "traits": ["..","..",".."]}}, "partner": {{"sub": "...", "traits": ["..","..",".."]}},
+{{"story": "훅으로 시작해 끝까지 이어지는 전체 이야기", "hero": {{"sub": "...", "traits": ["..","..",".."]}}, "partner": {{"sub": "...", "traits": ["..","..",".."]}},
  "caption": "...",
  "scenes": [{{"role": "hook", "text": "{hook}", "gauge": 36.5, "backdrop": "cafe", "focus": "both", "action": "idle", "partnerAction": "idle", "effect": "none"}},
             {{"role": "beat", "text": "...", "chip": "#...", "prop": "letter", "gauge": 70, "backdrop": "cafe", "focus": "both", "action": "point", "partnerAction": "surprise", "effect": "heart"}}]}}"""
@@ -618,7 +623,103 @@ def _gen_with_gemini_chain(prompt: str) -> Any:
     return generate_json(None, prompt, temperature=0.85, model_name="gemini-2.5-flash")
 
 
+# 컷이 빨라도 대사는 한 편의 이야기로 읽혀야 한다 (2026-12-06 사용자 피드백). 생성 프롬프트와 교정 패스가 공유.
+STORY_RULES = """[스토리 규칙 — 말투보다 우선]
+- 처음 보는 사람이 소리만 들어도 '누가, 어떤 상황에서, 무슨 일이 생겼고, 그래서 어떻게 됐는지'를 한 번에 이해해야 한다. 자막이 한 줄씩 끊겨도 앞뒤가 이어지는 하나의 이야기여야 한다.
+- 씬마다 사건은 하나. 앞 씬의 결과가 다음 씬의 원인이 되게 이어 쓴다("그래서", "그런데", "결국" 같은 이음말을 자연스럽게).
+- 컷이 바뀌어도 문장이 중간에 끊긴 느낌이 없어야 한다. 밑밥 씬+펀치 씬은 이어 읽으면 완성된 한 문장이어야 하고, 밑밥만 들어도 무슨 말인지 짐작이 가야 한다.
+- 키워드 나열이나 명사구로 끝내지 말고 완전한 문장으로 쓴다. 예(나쁨): "읽씹 D-2, 그 사람 바빠요." → 예(좋음): "고백하고 이틀째, 그 사람은 아직 읽기만 했어요." (이 예시 문장은 쓰지 말고 방식만 따를 것)
+- 앞뒤 인과가 안 맞는 문장(반했는데 도망친다 등), 주어가 없어 누가 한 일인지 헷갈리는 문장, 뜻을 알 수 없는 비유는 금지. 반전이 있어도 왜 그런지 한 줄에서 납득돼야 한다.
+- 주어를 분명히(이름 또는 '그 사람'). 어려운 단어와 줄임말 금지, 중학생도 바로 이해하는 쉬운 말.
+- 성향 설명을 늘어놓지 말고, 성향이 드러나는 행동·장면으로 보여준다.
+"""
+
+STORY_EDIT_PROMPT = """당신은 숏폼 대본 감수자입니다. 아래는 이미 쓴 상황극 대본입니다. 영상은 컷이 빠르지만, 대사는 처음 보는 사람도 한 번에 이해하는 자연스러운 이야기여야 합니다.
+
+[주제] {hook}
+[등장] {cast}
+{facts_block}
+{story_block}[대본: 번호 | role | 대사]
+{lines}
+
+{rules}
+[할 일]
+1. 위 대본을 처음 듣는 사람 입장에서 읽고, 이해가 안 되거나 어색하거나 이야기가 끊기는 줄만 고친다. 멀쩡한 줄은 그대로 둔다.
+2. 장면 개수·순서·role은 그대로. 번호 0의 hook 줄은 절대 바꾸지 않는다.
+3. 줄 끝이 쉼표(,)였던 줄은 고친 뒤에도 쉼표로 끝내고, 쉼표가 아니었던 줄은 쉼표로 끝내지 않는다(다음 줄과 이어 읽는 구조 유지).
+4. 줄마다 글자 수는 원래의 70~110% 안에서, 전체 글자 수는 원본보다 늘리지 말 것(영상 길이 제한. 늘려야 하면 다른 줄을 줄인다). 해요체 유지. 한자·URL·가격 금지. 사실 범위를 벗어난 사주/MBTI 주장 추가 금지(특히 reveal 줄).
+5. 따옴표 대사가 있으면 누가 한 말인지 바로 앞 줄에서 분명히.
+6. 줄마다 "그래서 왜?"를 물어 본다. 원인과 결과가 안 맞거나(예: 반했는데 도망, 답장 안 한 사람이 불분명), 앞 줄과 이어지지 않으면 이야기 흐름에 맞게 고친다. reveal 줄은 성향이 왜 그런 행동으로 이어지는지 쉬운 말로 한 번에 납득되게 쓴다(뜻이 모호한 말 금지).
+
+[출력 JSON] {{"lines": [{{"i": 0, "text": "..."}}, ...], "fixed": [고친 줄 번호들], "reason": "무엇을 고쳤는지 한 줄"}}  (모든 줄을 번호 순서대로 반환)"""
+
+
+def _story_edit(c: Dict[str, Any], plan: Dict[str, Any], rounds: int = 2) -> Dict[str, Any]:
+    """최대 rounds 회 교정(더 고칠 줄이 없으면 중단)."""
+    for _ in range(rounds):
+        if not _story_edit_once(c, plan):
+            break
+    return plan
+
+
+def _story_edit_once(c: Dict[str, Any], plan: Dict[str, Any]) -> bool:
+    """생성된 대본을 '처음 보는 사람이 이해되는가' 기준으로 한 번 더 교정. 검증 실패 시 원본 유지."""
+    try:
+        sc = [x for x in plan.get("scenes", []) if isinstance(x, dict)]
+        if len(sc) < 5:
+            return False
+        lp = length_profile(c)
+        lines = "\n".join(f"{i} | {x.get('role', '')} | {str(x.get('text', '')).strip()}" for i, x in enumerate(sc))
+        cast = " / ".join(str(v) for v in (c.get("heroName"), c.get("partnerName"), c.get("short")) if v) or "주인공"
+        facts = str(c.get("facts") or "").strip()
+        prompt = STORY_EDIT_PROMPT.format(
+            hook=" ".join(c.get("lines", [])), cast=cast,
+            facts_block=(f"[사용 가능한 사실 — 이 범위 밖 주장 금지]\n{facts}\n" if facts else ""),
+            lines=lines, rules=STORY_RULES,
+            story_block=(f"[작성자가 먼저 쓴 전체 이야기 초안 — 대본이 이 흐름에서 벗어나 끊기면 이 흐름에 맞게 고칠 것]\n{str(plan.get('story')).strip()}\n\n" if plan.get("story") else ""),
+        )
+        data = _gen_with_gemini_chain(prompt)
+        out = data.get("lines") if isinstance(data, dict) else None
+        if not isinstance(out, list) or len(out) != len(sc):
+            print("  [INFO] 스토리 교정: 응답 형식 불일치, 원본 유지")
+            return False
+        new_texts = []
+        changed = []
+        for i, (orig, item) in enumerate(zip(sc, out)):
+            o = str(orig.get("text", "")).strip()
+            t = str((item or {}).get("text", "")).strip() if isinstance(item, dict) else ""
+            n_o, n_t = len(re.sub(r"\s", "", o)), len(re.sub(r"\s", "", t))
+            ok = bool(t) and orig.get("role") != "hook" and t != o
+            ok = ok and (o.endswith(",") == t.endswith(",")) and 0.6 * n_o <= n_t <= 1.5 * n_o and n_t >= 3
+            ok = ok and not re.search(r"https?://|[一-鿿]|\d{1,3}(,\d{3})*\s*원", t)
+            if ok:
+                new_texts.append(t)
+                changed.append(i)
+            else:
+                new_texts.append(o)
+        total_new = sum(len(re.sub(r"\s", "", t)) for t in new_texts)
+        if total_new > lp["total"][1] * 1.1 or total_new < lp["total"][0] * 0.9:
+            print(f"  [INFO] 스토리 교정: 분량 이탈({total_new}자), 원본 유지")
+            return False
+        if not changed:
+            print("  [INFO] 스토리 교정: 고칠 줄 없음")
+            return False
+        for x, t in zip(sc, new_texts):
+            x["text"] = t
+        for i in changed:
+            print(f"  ✏️ 스토리 교정 #{i}: {lines.splitlines()[i].split(' | ', 2)[2]}  →  {new_texts[i]}")
+        print(f"  [INFO] 스토리 교정 사유: {str(data.get('reason', ''))[:80]}")
+        return True
+    except Exception as e:  # noqa: BLE001
+        print(f"  [WARN] 스토리 교정 건너뜀: {e}")
+    return False
+
+
 def _llm_plan(c: Dict[str, Any]) -> Dict[str, Any]:
+    return _story_edit(c, _llm_plan_raw(c))
+
+
+def _llm_plan_raw(c: Dict[str, Any]) -> Dict[str, Any]:
     from pipeline.world_series import world_prompt as _world_prompt, world_problems as _world_problems
 
     best: Optional[Dict[str, Any]] = None

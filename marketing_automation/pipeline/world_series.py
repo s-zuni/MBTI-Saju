@@ -113,6 +113,8 @@ def next_world_label(c: Dict[str, Any]) -> str:
 def world_prompt(c: Dict[str, Any]) -> str:
     from pipeline.whatif_runner import ACTIONS, EFFECTS, PROPS
 
+    from pipeline.whatif_runner import STORY_RULES
+
     hook = " ".join(c["lines"])
     X = c["label"]
     return f"""당신은 한국 2030 타깃 숏폼 작가입니다. MBTIJU 채널의 '지구 설정 바꾸기' 시리즈 "{hook}" 내레이션을 JSON으로 쓰세요.
@@ -130,6 +132,7 @@ def world_prompt(c: Dict[str, Any]) -> str:
 - 숫자를 4개 이상, 단위는 전부 다르게. 실존 인물·브랜드·연예인 이름 금지.
 - 금지 표현(다른 채널 문구): 어느 날 아침 / 80억 명 전부 / 은근히 / 하지만 문제는 / 진짜 무서운 건 / 정리하면 / 만렙 / 멸종위기 / 상상에서 깬 / 저런 사람만 / 어떤가요 / 놓치지 않으려면 / 손편지 / 키오스크 / 배달 요청사항.
 
+{STORY_RULES}
 [구조 — 순서대로, role 지정]
 1. role="frame" 2개: 현실 주인공(흔한 한국 이름 2글자)이 {X} 친구 때문에 겪는 작고 구체적인 사건. 두 번째 씬은 친구의 짧은 대사를 따옴표로 인용.
 2. role="wonder" 1개: 주인공이 '지구 전체가 이 친구 같으면?' 하고 궁금해지는 한 줄(자기 말로).
