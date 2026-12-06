@@ -454,12 +454,28 @@ def _tag_text(c: Dict[str, Any]) -> str:
     return f"{c['pairLabel']} 커플 아는 사람, 댓글로 데려와 주세요."
 
 
+# 영상 길이 프로필. short=GitHub 자동(20~40초), long=로컬 수동(약 60초). 말속도 약 3.8자/초 기준.
+LENGTH_PROFILES: Dict[str, Dict[str, Any]] = {
+    "short": {"label": "30초 안팎(20~40초)", "scenes": "씬 8~10개", "total": (80, 135), "chars": "80~135자",
+              "min_scenes": 8, "min_beats": 2, "beat_range": "2~3개", "max_beats": 4, "max_raw": 11,
+              "punch_txt": "1번 이상", "nums": "2~3개", "contrast": "최소 1번", "chapters": "2~3개", "reveal": "1개"},
+    "long": {"label": "60초 안팎", "scenes": "씬 11~14개", "total": (150, 250), "chars": "170~240자",
+             "min_scenes": 10, "min_beats": 3, "beat_range": "3~5개", "max_beats": 8, "max_raw": 15,
+             "punch_txt": "2번 이상", "nums": "3~5개", "contrast": "최소 2번", "chapters": "3~4개", "reveal": "1~2개"},
+}
+
+
+def length_profile(c: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    return LENGTH_PROFILES.get((c or {}).get("length") or "long", LENGTH_PROFILES["long"])
+
+
 def _prompt(c: Dict[str, Any]) -> str:
+    lp = length_profile(c)
     hook = " ".join(c["lines"])
     lens = c.get("lens", "사주로 보면")
     solo = c.get("kind") == "solo"
     if solo:
-        intro = (f"당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '만약에' 상황극 릴스(35초 안팎) 내레이션을 JSON으로 쓰세요.\n"
+        intro = (f"당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '만약에' 상황극 릴스({lp['label']}) 내레이션을 JSON으로 쓰세요.\n"
                  f"이 편의 주인공은 {c['heroName']} 한 명입니다. 이 유형의 성향이 '{c['lines'][-1]}' 상황에서 어떻게 드러나는지를 이정표 순서로 보여 주고, "
                  f"마지막에 '{lens}'로 이유를 밝힌 뒤 '판정'을 내린다. 상대 역할 '{c['partnerName']}'는 주인공 때문에 놀라거나 휘둘리는 조연이다.\n"
                  "다른 채널 영상의 문장·전개를 흉내 내지 말 것.")
@@ -467,7 +483,7 @@ def _prompt(c: Dict[str, Any]) -> str:
         fact_note = "[사용 가능한 사실 — 이 범위 밖의 MBTI/사주 주장은 만들지 말 것]"
         who = f"{c['heroName']}"
     else:
-        intro = (f"당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '{'사주 궁합' if lens.startswith('사주') else 'MBTI 궁합'} 상황극' 릴스(35초 안팎) 내레이션을 JSON으로 쓰세요.\n"
+        intro = (f"당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '{'사주 궁합' if lens.startswith('사주') else 'MBTI 궁합'} 상황극' 릴스({lp['label']}) 내레이션을 JSON으로 쓰세요.\n"
                  f"이 시리즈의 고유 장치: 두 사람의 이야기를 이정표 순서로 보여 주고, 마지막에 '{lens}'로 이유를 밝힌 뒤 '판정'을 내린다.\n"
                  "다른 채널 영상의 문장·전개를 흉내 내지 말 것.")
         cast = f"[주인공] {c['heroName']} (왼쪽 캐릭터)   [상대] {c['partnerName']} (오른쪽 캐릭터)"
@@ -484,20 +500,20 @@ def _prompt(c: Dict[str, Any]) -> str:
 [말투 — 가장 중요]
 - 친구한테 썰 풀어주는 관찰자 해요체("~해요", "~했죠", "~래요", "~거든요"). 반말 문어체("~했다", "~이다") 금지.
 - 설명하지 말고 장면만 보여준다. 결론은 말하지 않고 시청자가 웃게 둔다.
-- 한 문장을 두 씬에 나눠 '앞 씬은 쉼표로 끝나는 밑밥 → 다음 씬은 3~12자 펀치'로 쓰는 것을 2번 이상. 펀치는 밑밥의 기대를 받아치는 결과.
-- 구체적인 숫자를 3~5개, 단위는 모두 다르게. 같은 숫자 반복 금지.
-- 기대를 뒤집는 대비 최소 2번(두 사람이 같은 순간 정반대로 움직이거나, 센 쪽이 오히려 물러서는 식).
+- 한 문장을 두 씬에 나눠 '앞 씬은 쉼표로 끝나는 밑밥 → 다음 씬은 3~12자 펀치'로 쓰는 것을 {lp['punch_txt']}. 펀치는 밑밥의 기대를 받아치는 결과.
+- 구체적인 숫자를 {lp['nums']}, 단위는 모두 다르게. 같은 숫자 반복 금지.
+- 기대를 뒤집는 대비 {lp['contrast']}(두 사람이 같은 순간 정반대로 움직이거나, 센 쪽이 오히려 물러서는 식).
 - 한 사람의 짧은 대사를 따옴표로 1~2번 인용(화면에 말풍선으로 뜬다). 대사 바로 앞에 누가 말했는지 이름을 밝힌다.
 - 두 사람은 매번 정확한 이름 '{c['heroName']}', '{c['partnerName']}'로만 부른다. 한 글자로 줄이기(예: '{c['heroName'][0]}은', '{c['partnerName'][0]}이') 금지.
 - 금지 표현(다른 채널 문구): {" / ".join(COUPLE_BANNED)}.
 
-[구조 — 씬 11~14개, 내레이션 합계 공백 제외 170~240자]
+[구조 — {lp['scenes']}, 내레이션 합계 공백 제외 {lp['chars']}. 이 분량을 넘기지 말 것]
 1. role="hook": 훅 그대로.
-2. role="beat" 3~5개: 이정표 앞부분을 따라 두 사람 성향이 부딪히는 구체적 장면. beat에선 합·충·오행 같은 사주 용어 금지.
+2. role="beat" {lp['beat_range']}: 이정표 앞부분을 따라 두 사람 성향이 부딪히는 구체적 장면. beat에선 합·충·오행 같은 사주 용어 금지.
 3. role="crisis" 1개: 이정표의 위기 날짜 형식(괄호 기호 없이, 예 형식만 "식 D-숫자,") + 한쪽의 짧은 대사. 제3자 해설 금지.
 4. role="beat" 1개: 위기에 대한 다른 쪽의 반응(웃기고 짠하게).
 5. role="move" 1개: 한 사람이 평소 성향과 정반대로 움직이는 서툰 행동 + 사물 하나. 감동 포인트.
-6. role="reveal" 1~2개: 첫 reveal은 "{lens}," 로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말(예: '서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝',
+6. role="reveal" {lp['reveal']}: 첫 reveal은 "{lens}," 로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말(예: '서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝',
    '키워주고 챙겨주는', '다잡고 제어하는', 글자 뜻 풀이 등)을 그대로 살려 밝히고, 앞 장면(위기·서툰 행동)과 연결해 납득시킨다.
    '천간합', '극한다', '생한다', '수/화' 같은 용어는 쓰지 말 것. 사실에 없는 내용 금지.
 7. role="verdict" 1개: "판정," 으로 시작하는 이 커플 한 줄 판정(음슴체, 이 커플만의 비유로. 예 형식만: "판정, ~하면 ~하는 사이. ~함.").
@@ -507,7 +523,7 @@ def _prompt(c: Dict[str, Any]) -> str:
 1. text: 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지. 씬당 3~28자.
 2. beat·crisis·move 씬마다 chip("#" 포함 2~6자)과 prop(아래 목록 중 장면 명사에 맞는 것) 하나씩. 같은 prop 반복 금지.
    prop 목록: {", ".join(PROPS)}
-3. chapter(2~6자)는 3~4개 씬에만: 이정표 이름을 챕터로(예: 이정표가 "웨딩홀 투어"면 "웨딩홀"), crisis 씬, 첫 reveal 씬은 필수. 첫 씬에는 없음.
+3. chapter(2~6자)는 {lp['chapters']} 씬에만: 이정표 이름을 챕터로(예: 이정표가 "웨딩홀 투어"면 "웨딩홀"), crisis 씬, 첫 reveal 씬은 필수. 첫 씬에는 없음.
 4. gauge(0~100)는 '{c['gaugeTitle']}'. beat는 높음(55~95)과 낮음(5~35)을 번갈아. crisis와 그 다음 beat는 0, move는 20~40, reveal·verdict·tag는 36.5이고 gaugeLabel="딱 좋은 온도".
 5. focus: "both" | "hero" | "partner" (한 사람만 크게 보여줄 때). backdrop: {", ".join(BACKDROPS)} 중 장면에 맞게(같은 배경 3연속 금지).
 6. action/partnerAction: {", ".join(ACTIONS)} 중. effect: {", ".join(EFFECTS)} 중.
@@ -539,9 +555,10 @@ def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None, c: Option
     roles = {x.get("role") for x in sc}
     texts = [str(x.get("text", "")).strip() for x in sc]
     probs = []
-    if len(sc) < 10:
+    lp = length_profile(c)
+    if len(sc) < lp["min_scenes"]:
         probs.append(f"씬 {len(sc)}개")
-    if len(beats) < 3:
+    if len(beats) < lp["min_beats"]:
         probs.append(f"beat {len(beats)}개")
     for r in ("crisis", "move", "reveal", "verdict"):
         if r not in roles:
@@ -552,8 +569,8 @@ def _plan_problems(data: Any, reveal_keys: Optional[List[str]] = None, c: Option
     if any(terms_re.search(str(x.get("text", "")) + str(x.get("chip", ""))) for x in beats):
         probs.append("beat에 사주 용어(반전 누설)")
     total = sum(len(re.sub(r"\s", "", t)) for t in texts)
-    if not 150 <= total <= 250:
-        probs.append(f"내레이션 {total}자")
+    if not lp["total"][0] <= total <= lp["total"][1]:
+        probs.append(f"내레이션 {total}자(목표 {lp['chars']})")
     stiff = [t for t in texts if _STIFF_END.search(t)]
     if len(stiff) >= 2:
         probs.append(f"문어체 종결 {len(stiff)}개(해요체로)")
@@ -636,10 +653,11 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
     cam_i = 0
     beat_n = 0
     beats_seen = 0
-    for i, s in enumerate(raw[:15]):
+    lp = length_profile(c)
+    for i, s in enumerate(raw[:lp["max_raw"]]):
         if s.get("role") == "beat":
             beats_seen += 1
-            if beats_seen > 8:  # 35초 유지: 장면(beat)은 최대 8개 (밑밥/펀치 분할 포함)
+            if beats_seen > lp["max_beats"]:  # 길이 유지: 장면(beat) 상한 (밑밥/펀치 분할 포함)
                 continue
         role = s.get("role") if s.get("role") in _ROLES else "beat"
         if i == 0:
@@ -763,9 +781,14 @@ def run_whatif_pipeline(
     publish_youtube: bool = True,
     youtube_schedule_kst: Optional[str] = "18:30",
     publish_gate=None,
+    length: str = "short",
 ) -> Dict[str, Any]:
     ffmpeg_bin = get_ffmpeg_path() or "ffmpeg"
     c = pick_topic(topic)
+    c["length"] = length if length in LENGTH_PROFILES else "short"
+    if c["kind"] == "world" and c["length"] == "short":
+        print("  ⚠️ '온 세상/X만 있는 세상' 포맷은 구조상 60초급입니다. 쇼트 자동 트랙에서는 롱폼 탭으로 옮기세요. (이번엔 long 프로필로 진행)")
+        c["length"] = "long"
     hook = " ".join(c["lines"])
     print("\n" + "=" * 65)
     print(f"🎭 [WHATIF] 상황극 릴스 엔진 시작: {hook}")
@@ -871,7 +894,7 @@ def run_whatif_pipeline(
                     insta_result["id"], "reel", series="whatif_world" if world else "whatif", topic=hook, title=hook, hook=hook,
                     permalink=insta_result.get("link", ""),
                     variant={"engine": "whatif", "format": "whatif_world_v1" if world else "whatif_skit_v2", "kind": c["kind"], "pair": f"{c['a']}{c['b']}",
-                             "duration_s": total, "scenes": len(scenes), "hook_formula": "what_if"},
+                             "duration_s": total, "scenes": len(scenes), "hook_formula": "what_if", "length": c["length"]},
                 )
         else:
             insta_result = {"error": vid.get("error", "Cloudinary 업로드 실패")}
@@ -911,9 +934,11 @@ if __name__ == "__main__":
     ap.add_argument("--topic", default="")
     ap.add_argument("--plan-only", action="store_true", help="대본 JSON만 출력 (TTS/렌더/게시 없음)")
     ap.add_argument("--no-publish", action="store_true")
+    ap.add_argument("--length", choices=sorted(LENGTH_PROFILES), default="short", help="short=20~40초(자동), long=약 60초(로컬)")
     args = ap.parse_args()
     if args.plan_only:
         cand = pick_topic(args.topic)
+        cand["length"] = args.length
         pl = _llm_plan(cand)
         if cand["kind"] == "world":
             from pipeline.world_series import fix_name_josa, world_normalize
@@ -924,5 +949,5 @@ if __name__ == "__main__":
             normd = _normalize(cand, pl)
         print(json.dumps({"topic": cand, "caption": pl.get("caption"), "normalized": normd}, ensure_ascii=False, indent=1))
     else:
-        r = run_whatif_pipeline(topic=args.topic, publish_insta=not args.no_publish, publish_youtube=not args.no_publish)
+        r = run_whatif_pipeline(topic=args.topic, publish_insta=not args.no_publish, publish_youtube=not args.no_publish, length=args.length)
         print(json.dumps(r, ensure_ascii=False, indent=1, default=str))

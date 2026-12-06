@@ -95,6 +95,13 @@ def _col_index_to_letter(idx: int) -> str:
 
 def _load_sheets_credentials():
     sa_json = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
+    sa_file = os.getenv("GOOGLE_SHEETS_SA_FILE", "").strip()  # 로컬 전용: 시트 편집 권한이 있는 서비스 계정 키 파일 경로
+    if not sa_json and sa_file and os.path.isfile(sa_file):
+        try:
+            with open(sa_file, encoding="utf-8") as fh:
+                sa_json = fh.read()
+        except Exception:
+            sa_json = ""
     if sa_json:
         try:
             from google.oauth2.service_account import Credentials as SACredentials

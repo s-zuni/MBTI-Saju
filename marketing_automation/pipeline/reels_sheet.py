@@ -54,6 +54,7 @@ class ScheduledReelRow:
     format: str = ""
     topic_group: str = ""
     service_key: str = ""
+    target_length: str = ""
 
     @property
     def thumb_lines(self) -> List[str]:
@@ -94,6 +95,10 @@ def _resolve_reels_columns(header_row: List[str]) -> Dict[str, int]:
             col_map["topic_group"] = idx
         elif h == "서비스연결":
             col_map["service_key"] = idx
+        elif h == "목표길이":
+            col_map["target_length"] = idx
+        elif h.startswith("성과"):
+            col_map.setdefault("perf", idx)
         elif "썸네일제목" in h:
             col_map["thumb_title"] = idx
         elif "영상상단" in h or "1줄훅" in h or h == "훅":
@@ -197,6 +202,7 @@ def parse_reel_rows(values: List[List[str]]) -> List[ScheduledReelRow]:
                 format=_cell(row, col_map.get("format")).lower().replace(" ", ""),
                 topic_group=_cell(row, col_map.get("topic_group")),
                 service_key=_cell(row, col_map.get("service_key")),
+                target_length=_cell(row, col_map.get("target_length")),
             )
         )
     return out

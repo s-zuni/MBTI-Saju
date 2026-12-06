@@ -106,15 +106,17 @@ const fit = (line: string, base: number, maxChars = 11) => {
   return len <= maxChars ? base : Math.round((base * maxChars) / len);
 };
 
+/** 인스타 프로필 그리드는 1080x1920 릴스를 4:5로 중앙 크롭(위아래 285px 잘림). 썸네일 글자는 이 안쪽에 둔다. */
+const COVER_TITLE_TOP = 330;
 const TopTitle: React.FC<{ until: number; cover: boolean }> = ({ until, cover }) => {
   const f = useCurrentFrame();
   if (!cover && f >= until) return null;
   // 첫 프레임부터 완성된 상태(= 커버). 끝날 때만 살짝 줄어들며 퇴장
   const out = cover ? 0 : interpolate(f, [until - 6, until], [0, 1], clamp);
   return (
-    <svg width={1080} height={330} style={{ position: "absolute", left: 0, top: 110, opacity: 1 - out, transform: `scale(${1 - out * 0.15})` }}>
-      <Outlined text={TITLE_LINES[0]} size={fit(TITLE_LINES[0], 92)} color="#ffffff" y={110} />
-      <Outlined text={TITLE_LINES[1] || ""} size={fit(TITLE_LINES[1] || "", 112)} color="#ffe066" y={250} />
+    <svg width={1080} height={340} style={{ position: "absolute", left: 0, top: cover ? COVER_TITLE_TOP : 110, opacity: 1 - out, transform: `scale(${1 - out * 0.15})` }}>
+      <Outlined text={TITLE_LINES[0]} size={fit(TITLE_LINES[0], cover ? 104 : 92, cover ? 10 : 11)} color="#ffffff" y={110} />
+      <Outlined text={TITLE_LINES[1] || ""} size={fit(TITLE_LINES[1] || "", cover ? 128 : 112, cover ? 9 : 11)} color="#ffe066" y={cover ? 262 : 250} />
     </svg>
   );
 };
@@ -240,8 +242,8 @@ const Plate: React.FC<{ x: number; y: number; name: string; sub: string; traits:
   return (
     <div style={{ position: "absolute", left: x, top: y, transform: `translate(-50%,0) scale(${p})`, transformOrigin: "50% 100%", textAlign: "center" }}>
       <div style={{ fontSize: 72, fontWeight: 900, whiteSpace: "nowrap", color, WebkitTextStroke: `13px ${INK}`, paintOrder: "stroke fill", lineHeight: 1.1 }}>{name}</div>
-      <div style={{ fontSize: 38, fontWeight: 900, whiteSpace: "nowrap", color: "#fff", WebkitTextStroke: `9px ${INK}`, paintOrder: "stroke fill", marginTop: 2 }}>{sub}</div>
-      <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 10 }}>
+      {!cover && <div style={{ fontSize: 38, fontWeight: 900, whiteSpace: "nowrap", color: "#fff", WebkitTextStroke: `9px ${INK}`, paintOrder: "stroke fill", marginTop: 2 }}>{sub}</div>}
+      <div style={{ display: cover ? "none" : "flex", gap: 8, justifyContent: "center", marginTop: 10 }}>
         {traits.map((t) => (
           <span key={t} style={{ background: "#fff", color: INK, border: `4px solid ${INK}`, borderRadius: 999, padding: "2px 14px 5px", fontSize: 32, fontWeight: 900, whiteSpace: "nowrap" }}>
             {t}
@@ -560,8 +562,8 @@ const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: numbe
       {!cover && k > 0 && sinceCut < 2 && <AbsoluteFill style={{ background: "#fff", opacity: 0.35 }} />}
       {isHook && (
         <>
-          <Plate x={280} y={700} name={`${DATA.hero.name}${DATA.hero.gender ? " " + DATA.hero.gender : ""}`} sub={DATA.hero.sub} traits={DATA.hero.traits} color={DATA.hero.color} delay={8} cover={cover} />
-          <Plate x={800} y={700} name={`${DATA.partner.name}${DATA.partner.gender ? " " + DATA.partner.gender : ""}`} sub={DATA.partner.sub} traits={DATA.partner.traits} color={DATA.partner.color} delay={14} cover={cover} />
+          <Plate x={280} y={cover ? 690 : 700} name={`${DATA.hero.name}${DATA.hero.gender ? " " + DATA.hero.gender : ""}`} sub={DATA.hero.sub} traits={DATA.hero.traits} color={DATA.hero.color} delay={8} cover={cover} />
+          <Plate x={800} y={cover ? 690 : 700} name={`${DATA.partner.name}${DATA.partner.gender ? " " + DATA.partner.gender : ""}`} sub={DATA.partner.sub} traits={DATA.partner.traits} color={DATA.partner.color} delay={14} cover={cover} />
         </>
       )}
       {s.mg && !cover && <FocusDim f={f} />}
@@ -689,10 +691,10 @@ export const WhatIfReel: React.FC<{ cover?: boolean }> = ({ cover = false }) => 
             </Sequence>
           );
         })}
-      {SHOW_GAUGE && <Gauge cover={cover} />}
+      {SHOW_GAUGE && !cover && <Gauge cover={cover} />}
       {!cover && <Subtitles />}
       {!cover && <EndCard fromF={total - 40} />}
-      <div style={{ position: "absolute", right: 40, top: 70, fontSize: 34, fontWeight: 900, color: "#fff", WebkitTextStroke: `8px ${INK}`, paintOrder: "stroke fill" }}>MBTIJU</div>
+      <div style={{ position: "absolute", right: 40, top: cover ? 1560 : 70, fontSize: 34, fontWeight: 900, color: "#fff", WebkitTextStroke: `8px ${INK}`, paintOrder: "stroke fill" }}>MBTIJU</div>
       {!cover && (
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 40, textAlign: "center", fontSize: 26, fontWeight: 700, color: "rgba(255,255,255,0.92)", textShadow: "0 2px 6px rgba(40,30,84,0.5)" }}>
           사주는 재미로 봐주세요 :)

@@ -32,7 +32,7 @@ jobs:
     name: Generate & Publish Reel/Shorts
     runs-on: ubuntu-latest
     # 2026-12-05: 1902프레임(약 63초) swiftshader 렌더가 90분을 넘겨 취소됨 -> 150분으로 상향
-    timeout-minutes: 150
+    timeout-minutes: 100
     defaults:
       run:
         working-directory: marketing_automation
@@ -112,6 +112,9 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           FLOW_STORAGE_STATE_B64: ${{ secrets.FLOW_STORAGE_STATE_B64 }}
           REEL_ENGINE: ${{ github.event.inputs.engine || 'whatif' }}
+          # 2026-12-06: GitHub 자동 = 쇼트(20~40초). 60초 롱폼은 로컬에서 --track long 으로 실행
+          REEL_LENGTH: 'short'
+          REEL_TRACK: 'auto'
           REMOTION_GL: 'swiftshader'
           # 공개 저장소 ubuntu-latest = 4 vCPU. 2 -> 4로 렌더 시간 단축
           REMOTION_CONCURRENCY: '4'

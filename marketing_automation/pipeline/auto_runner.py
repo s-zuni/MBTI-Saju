@@ -127,14 +127,24 @@ def main():
     parser.add_argument("--sheet-id", type=str, default="", help="구글 시트 ID 덮어쓰기")
     parser.add_argument("--sheet-tab", type=str, default="", help="구글 시트 탭명 덮어쓰기")
     parser.add_argument("--skip-render-test", action="store_true", help="렌더 전 드라이체크 플래그")
+    parser.add_argument("--length", choices=["short", "long"], default=os.getenv("REEL_LENGTH", "short"),
+                        help="영상 길이: short=20~40초(GitHub 자동 기본) / long=약 60초")
+    parser.add_argument("--track", choices=["auto", "long"], default=os.getenv("REEL_TRACK", "auto"),
+                        help="auto=정기 자동(쇼트 탭, 시각 가드) / long=로컬 수동 롱폼(롱폼 탭, 즉시 게시, 시각 가드 없음)")
     args = parser.parse_args()
+    long_track = args.track == "long"
+    if long_track:
+        args.length = "long"
+        args.sheet_tab = args.sheet_tab or os.getenv("REELS_LONG_TAB", "롱폼_로컬")
+        if args.youtube_schedule_kst == "18:30":  # 기본값이면 롱폼은 예약 없이 즉시 공개
+            args.youtube_schedule_kst = "none"
 
     # GitHub Actions 스케줄 큐 지연(새벽 지연 실행) 감지 및 방어
     # GITHUB_EVENT_NAME == 'schedule'인 경우에만 18:00~21:00 KST 범위를 벗어난 심각한 지연을 차단합니다.
     # (수동 실행이나 cron-job.org 등의 workflow_dispatch는 언제든 정상 실행)
     # 새 방식: 일찍 시작해 영상을 만들고, 게시 직전에 목표 시각(18:30 KST)까지 대기. 허용 구간 밖이면 시작 단계에서 즉시 종료.
     publish_gate = None
-    if os.getenv("GITHUB_EVENT_NAME", "").lower() == "schedule" and not args.no_publish:
+    if os.getenv("GITHUB_EVENT_NAME", "").lower() == "schedule" and not args.no_publish and not long_track:
         state, secs = _publish_window()
         if state == "skip":
             _notify_skip()
@@ -157,7 +167,7 @@ def main():
     # 1. 주제 미지정: 모든 엔진이 구글 시트('MBTIJU CONTENT' / '1개월_플랜') 대기 행을 먼저 조회한다.
     #    행의 '포맷'(whatif|voxel_3d)은 엔진을 덮어쓴다(워크플로 엔진이 legacy로 명시된 경우 제외).
     #    whatif는 행의 '주제(엔진 입력)'을 whatif 문법 주제로 사용. 시트 실패/대기 없음은 비치명 -> 기존 폴백.
-    if not topic and not args.episode and args.engine != "legacy" and not args.no_publish:
+    if not topic and not args.episode and args.engine != "legacy" and not args.no_publish and not long_track:
         # 오늘 행이 이미 게시완료(로컬 선게시 등)면 다음 날 주제를 당겨 오늘 두 편 올리지 않도록 종료
         try:
             from pipeline.reels_sheet import today_row_already_published
@@ -241,6 +251,9 @@ def main():
             series = "MBTI"
             mbti = "INFP"
 
+    if long_track and args.engine != "whatif":
+        print("[LONG] 롱폼 트랙은 whatif 엔진만 지원합니다. whatif 로 진행합니다.")
+        args.engine = "whatif"
     source_badge = (f"[만약에 상황극 · 시트 {sheet_row.episode_id}]" if sheet_row is not None else "[만약에 상황극]") if args.engine == "whatif" else (
         f"[3D 복셀 · 시트 {sheet_row.episode_id}]"
         if args.engine == "voxel_3d" and sheet_row is not None
@@ -270,6 +283,7 @@ def main():
                 publish_youtube=publish,
                 youtube_schedule_kst=args.youtube_schedule_kst,
                 publish_gate=publish_gate,
+                length=args.length,
             )
         elif args.engine == "voxel_3d":
             from pipeline.voxel_3d_runner import run_voxel_3d_pipeline
@@ -346,6 +360,8 @@ def main():
                     insta_link=insta_link,
                     youtube_link=yt_link,
                     local_file=os.path.basename(str(res.get("video_path", ""))),
+                    sheet_id=args.sheet_id or None,
+                    tab_name=args.sheet_tab or None,
                 )
             except Exception as e:
                 print(f"[REELS_SHEET][WARN] 시트 상태 기록 실패(게시는 정상): {e}")
