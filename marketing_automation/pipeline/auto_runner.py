@@ -260,10 +260,12 @@ def main():
         else ("[3D 복셀]" if args.engine == "voxel_3d" else "[Legacy]")
     )
 
+    run_label = "로컬 롱폼" if long_track else ("GitHub Actions" if os.getenv("GITHUB_ACTIONS") else "로컬 실행")
+
     # 2. 텔레그램 시작 알림 발송 (테스트 --no-publish 시에는 알림 생략 가능하지만 기존 동작 유지)
     if not args.no_publish:
         tg_notify(
-            f"🎬 <b>[GitHub Actions {source_badge}] '{html.escape(title)}' 자동 제작 시작!</b>\n\n"
+            f"🎬 <b>[{run_label} {source_badge}] '{html.escape(title)}' 자동 제작 시작!</b>\n\n"
             f"• <b>시리즈:</b> {html.escape(series)}\n"
             f"• <b>주제:</b> {html.escape(topic[:80])}\n"
             f"• <b>프로세스:</b> 대본 ➔ TTS/싱크 ➔ 3D 복셀 렌더링(영상+커버) ➔ Instagram & YouTube 게시\n\n"
@@ -328,7 +330,7 @@ def main():
         drive_link = drive.get("folder_link", "")
 
         msg_lines = [
-            f"🎉 <b>[GitHub Actions {source_badge}] '{html.escape(title)}' 자동 게시 완료!</b> (총 {elapsed:.1f}초)\n"
+            f"🎉 <b>[{run_label} {source_badge}] '{html.escape(title)}' 자동 게시 완료!</b> (총 {elapsed:.1f}초)\n"
         ]
 
         if insta_link:
@@ -376,7 +378,7 @@ def main():
         print("=" * 65)
 
     except Exception as e:
-        err_msg = f"❌ <b>[GitHub Actions {source_badge}] '{html.escape(title)}' 제작 실패:</b>\n<code>{html.escape(str(e)[:300])}</code>"
+        err_msg = f"❌ <b>[{run_label} {source_badge}] '{html.escape(title)}' 제작 실패:</b>\n<code>{html.escape(str(e)[:300])}</code>"
         print(f"\n[ERROR] 파이프라인 실패: {e}")
         if not args.no_publish:
             tg_notify(err_msg)
