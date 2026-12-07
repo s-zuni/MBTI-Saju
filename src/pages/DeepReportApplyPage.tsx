@@ -6,6 +6,7 @@ import { requestPayment } from '../payment';
 import { readGuestProfile } from '../hooks/useGuestProfile';
 import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
 import { usePromoPass, savePendingDeepPromo, formatRemainingPassTime } from '../utils/promoPass';
+import { trackViewItem, trackBeginCheckout, trackGenerateLead } from '../utils/analytics';
 import {
   DEEP_REPORT_ORIGINAL_PRICE,
   DEEP_REPORT_SALE_PRICE,
@@ -73,6 +74,16 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    trackViewItem({
+      item_id: 'DEEPREPORT',
+      item_name: '3년 심층 사주 리포트 신청',
+      item_category: 'deep_report',
+      price: amount,
+    }, { from: 'deep_report_apply' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     const guest = readGuestProfile();
     const meta = session?.user?.user_metadata;
     setFormData(prev => ({
@@ -109,6 +120,10 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || '미리보기를 불러오지 못했습니다.');
       setPreview(data.rows as PreviewRow[]);
+      trackGenerateLead({
+        from: 'deep_report_apply',
+        leadType: 'deep_report_preview',
+      });
     } catch (e: any) {
       setPreview(null);
       setPreviewError(e.message || '미리보기를 불러오지 못했습니다.');
@@ -204,6 +219,18 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
       const tossProductName = formData.reportType === 'saju'
         ? '3년 심층 결합 분석 리포트 (사주)'
         : '3년 심층 결합 분석 리포트 (MBTI+사주)';
+
+      trackBeginCheckout({
+        orderId,
+        item: {
+          item_id: 'DEEPREPORT',
+          item_name: tossProductName,
+          item_category: 'deep_report',
+          item_variant: formData.reportType,
+          price: amount,
+        },
+        coupon: appliedPromoCode,
+      });
 
       const response = await requestPayment({
         name: tossProductName,

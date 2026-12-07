@@ -16,6 +16,7 @@ import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { trackAiAnalysisResult } from '../utils/analytics';
 
 const BaseballIcon = ({ className }: { className?: string }) => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -152,13 +153,16 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
             if (!object) {
                 console.error('[KboPage] Result validation failed');
                 setGenError('분석 결과를 생성하지 못했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+                trackAiAnalysisResult({ serviceType: 'KBO', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setGenError(null);
+                trackAiAnalysisResult({ serviceType: 'KBO', status: 'complete' });
             }
         },
         onError: (err) => {
             console.error('KBO Analysis Error:', err);
             setGenError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+            trackAiAnalysisResult({ serviceType: 'KBO', status: 'error', errorReason: err?.message });
         }
     });
 

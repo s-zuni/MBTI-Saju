@@ -5,7 +5,7 @@ import { DEEP_REPORT_ORIGINAL_PRICE, DEEP_REPORT_SALE_PRICE } from '../config/de
 import { KAKAO_CHANNEL_CHAT_URL, KAKAO_CONSULT_PRODUCTS, buildKakaoPromoInquiryText } from '../config/kakaoConsult';
 import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
 import { usePromoPass, formatRemainingPassTime } from '../utils/promoPass';
-import { track, trackOnce } from '../utils/analytics';
+import { track, trackOnce, trackGenerateLead } from '../utils/analytics';
 
 interface FunnelBottomCtaProps {
   from?: string;
@@ -51,6 +51,12 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
 
   const handleKakaoConsultClick = async () => {
     track('funnel_bottom_kakao_consult_click', { from });
+    trackGenerateLead({
+      from,
+      leadType: 'kakao_consult',
+      value: showKakaoHalfOff ? YEAR_END_EVENT.kakaoEventPrices.single : KAKAO_CONSULT_PRODUCTS.single.price,
+      hasPromo: showKakaoHalfOff,
+    });
     if (showKakaoHalfOff && pass?.code) {
       track('ny_event_kakao_copy', { from });
       try {

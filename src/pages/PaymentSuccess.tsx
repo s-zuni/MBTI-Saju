@@ -5,7 +5,8 @@ import { supabase } from '../supabaseClient';
 import { clearPendingCheckout } from '../utils/pendingCheckout';
 import { getPendingServiceOrder, promotePendingOrderToTicket } from '../utils/servicePayCheckout';
 import { savePromoPass, consumePendingDeepPromo, markPromoDeepReportUsed } from '../utils/promoPass';
-import { track } from '../utils/analytics';
+import { SERVICE_NAMES } from '../config/creditConfig';
+import { getServiceItemCategory, track, trackPaymentFail, trackPurchase } from '../utils/analytics';
 
 const PaymentSuccess: React.FC = () => {
     const [searchParams] = useSearchParams();
@@ -96,6 +97,40 @@ const PaymentSuccess: React.FC = () => {
                 if (orderId.startsWith('ord_')) clearPendingCheckout();
                 track('checkout_success', { amount: Number(amount), kind: orderId.split('_')[0] ?? 'unknown', serviceType: data?.data?.serviceType || null });
 
+                const pendingBeforePromote = orderId.startsWith('SVC_') ? getPendingServiceOrder() : null;
+                const resolvedServiceType =
+                    data?.data?.serviceType ||
+                    pendingBeforePromote?.serviceType ||
+                    (orderId.startsWith('DEEPREPORT_ZH')
+                        ? 'DEEPREPORT_ZH'
+                        : orderId.startsWith('DEEPREPORT')
+                        ? 'DEEPREPORT'
+                        : orderId.split('_')[0] || 'unknown');
+                const resolvedServiceName =
+                    pendingBeforePromote?.serviceName ||
+                    (resolvedServiceType in SERVICE_NAMES
+                        ? SERVICE_NAMES[resolvedServiceType as keyof typeof SERVICE_NAMES]
+                        : orderId.startsWith('DEEPREPORT_ZH')
+                        ? '3年深度命理分析報告'
+                        : orderId.startsWith('DEEPREPORT')
+                        ? '3년 심층 사주 리포트'
+                        : '기타 서비스');
+
+                trackPurchase({
+                    transactionId: orderId,
+                    value: Number(amount),
+                    item: {
+                        item_id: resolvedServiceType,
+                        item_name: resolvedServiceName,
+                        item_category: getServiceItemCategory(resolvedServiceType),
+                        price: Number(amount),
+                    },
+                    coupon: pendingDeepPromoCode || null,
+                    extra: {
+                        order_kind: orderId.split('_')[0] ?? 'unknown',
+                    },
+                });
+
                 if (currentSession?.user) {
                     await supabase.auth.refreshSession();
                     await supabase.from('profiles').select('id').eq('id', currentSession.user.id).maybeSingle();
@@ -146,6 +181,12 @@ const PaymentSuccess: React.FC = () => {
                 }
             } catch (err: any) {
                 console.error('Payment Confirmation Error:', err);
+                trackPaymentFail({
+                    orderId,
+                    errorCode: 'CONFIRM_ERROR',
+                    serviceType: getPendingServiceOrder()?.serviceType || null,
+                    amount: Number(amount) || null,
+                });
                 setError(err.message || '결제 승인 중 오류가 발생했습니다.');
                 setLoading(false);
             }

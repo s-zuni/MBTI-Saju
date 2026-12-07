@@ -15,6 +15,7 @@ import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { trackAiAnalysisResult, trackFileDownload, trackShare } from '../utils/analytics';
 
 const DOMESTIC_REGIONS = [
     '서울특별시', '부산광역시', '대구광역시', '인천광역시', '광주광역시', '대전광역시', '울산광역시', '세종특별자치시', 
@@ -54,13 +55,16 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
             if (!object) {
                 console.error('[TripPage] Result validation failed:', validationError);
                 setError('여행지 분석 결과를 생성하지 못했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+                trackAiAnalysisResult({ serviceType: 'TRIP', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setError(null);
+                trackAiAnalysisResult({ serviceType: 'TRIP', status: 'complete' });
             }
         },
         onError: (err) => {
             console.error('[TripPage] Analysis failed:', err);
             setError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+            trackAiAnalysisResult({ serviceType: 'TRIP', status: 'error', errorReason: err?.message });
         }
     });
 
@@ -158,6 +162,8 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 backgroundColor: '#E0F2FE',
             });
             if (done) {
+                trackFileDownload({ fileType: 'image', contentType: 'trip_story', itemId: 'TRIP' });
+                trackShare({ method: 'story_download', contentType: 'trip', itemId: 'TRIP' });
                 alert('인스타그램 스토리용 이미지가 다운로드되었습니다.');
             }
         } catch (err) {

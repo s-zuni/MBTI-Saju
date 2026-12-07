@@ -9,6 +9,7 @@ import {
 import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
 import { usePromoPass, formatRemainingPassTime } from '../utils/promoPass';
 import KakaoConsultCard from '../components/KakaoConsultCard';
+import { trackViewItem } from '../utils/analytics';
 
 interface DeepReportLandingPageProps {
   onOpenDeepReport: (reportType?: string) => void;
@@ -68,6 +69,13 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    trackViewItem({
+      item_id: 'DEEPREPORT',
+      item_name: '3년 심층 사주 리포트',
+      item_category: 'deep_report',
+      price: showHalfOff ? YEAR_END_EVENT.deepReportEventPrice : DEEP_REPORT_SALE_PRICE,
+    }, { from: 'deep_report_landing' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const price = formatWon(showHalfOff ? YEAR_END_EVENT.deepReportEventPrice : DEEP_REPORT_SALE_PRICE);

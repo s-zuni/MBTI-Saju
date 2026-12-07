@@ -6,6 +6,7 @@ import {
   DEEP_REPORT_SALE_PRICE,
   DEEP_REPORT_DISCOUNT_RATE,
 } from '../config/deepReportConfig';
+import { trackBeginCheckout } from '../utils/analytics';
 
 interface ZhDeepReportModalProps {
   isOpen: boolean;
@@ -203,6 +204,17 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
       const orderTitle = isMbti
         ? '韓國 MBTIJU 3年深度命理分析報告 (八字×MBTI繁中版)'
         : '韓國 MBTIJU 3年深度命理分析報告 (正統八字專屬繁中版)';
+
+      trackBeginCheckout({
+        orderId,
+        item: {
+          item_id: 'DEEPREPORT_ZH',
+          item_name: orderTitle,
+          item_category: 'deep_report_zh',
+          item_variant: isMbti ? 'mbti_saju' : 'saju',
+          price: DEEP_REPORT_SALE_PRICE,
+        },
+      });
 
       const response = await requestPayment({
         name: orderTitle,

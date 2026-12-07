@@ -1,6 +1,7 @@
 import { ServiceType, SERVICE_NAMES, getServicePrice } from '../config/creditConfig';
 import { requestPayment, PaymentResponse } from '../payment';
 import { supabase } from '../supabaseClient';
+import { getServiceItemCategory, trackBeginCheckout } from './analytics';
 
 const PENDING_ORDER_KEY = 'mbtiju_pending_service_order';
 const PAID_TICKETS_KEY = 'mbtiju_paid_service_tickets';
@@ -188,6 +189,19 @@ export async function startServicePayment<T = any>(params: {
     returnPath,
     payload,
     createdAt: Date.now(),
+  });
+
+  trackBeginCheckout({
+    orderId,
+    item: {
+      item_id: serviceType,
+      item_name: serviceName,
+      item_category: getServiceItemCategory(serviceType),
+      price,
+    },
+    extra: {
+      return_path: returnPath,
+    },
   });
 
   return requestPayment({

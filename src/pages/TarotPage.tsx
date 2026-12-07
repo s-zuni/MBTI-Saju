@@ -14,6 +14,7 @@ import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { trackAiAnalysisResult, trackFileDownload, trackShare } from '../utils/analytics';
 
 const TarotCardBack = ({ className = "" }: { className?: string }) => (
     <div className={`w-full h-full bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 relative flex items-center justify-center p-3 border border-purple-500/20 rounded-xl overflow-hidden ${className}`}>
@@ -95,13 +96,16 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
             if (!object) {
                 console.error('[TarotPage] Result validation failed:', validationError);
                 setTarotError('타로 해석 결과를 생성하지 못했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+                trackAiAnalysisResult({ serviceType: 'TAROT', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setTarotError(null);
+                trackAiAnalysisResult({ serviceType: 'TAROT', status: 'complete' });
             }
         },
         onError: (error) => {
             console.error('[TarotPage] Analysis failed:', error);
             setTarotError('타로 해석을 불러오는 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+            trackAiAnalysisResult({ serviceType: 'TAROT', status: 'error', errorReason: error?.message });
         }
     });
 
@@ -224,6 +228,8 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 backgroundColor: '#090D1F',
             });
             if (done) {
+                trackFileDownload({ fileType: 'image', contentType: 'tarot_story', itemId: 'TAROT' });
+                trackShare({ method: 'story_download', contentType: 'tarot', itemId: 'TAROT' });
                 alert('인스타그램 스토리용 이미지가 다운로드되었습니다.');
             }
         } catch (err) {

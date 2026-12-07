@@ -13,7 +13,13 @@ import ReportErrorBoundary from './common/ReportErrorBoundary';
 import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { getRandomLoadingMessage } from '../config/loadingMessages';
 import { SERVICE_COSTS } from '../config/creditConfig';
-import { track } from '../utils/analytics';
+import {
+  track,
+  trackViewItem,
+  trackAiAnalysisResult,
+  trackFileDownload,
+  trackShare,
+} from '../utils/analytics';
 
 interface FreePreviewProps {
   onSignup?: () => void;
@@ -53,14 +59,17 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
     onFinish: ({ object, error: validationError }) => {
       if (object) {
         setGenerationError(null);
+        trackAiAnalysisResult({ serviceType: 'MBTI_SAJU', status: 'complete' });
       } else {
         console.error('[FreePreview] Full analysis validation failed:', validationError);
         setGenerationError('분석 결과를 생성하지 못했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+        trackAiAnalysisResult({ serviceType: 'MBTI_SAJU', status: 'error', errorReason: 'validation_failed' });
       }
     },
     onError: (err) => {
       console.error('[FreePreview] Full analysis error:', err);
       setGenerationError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+      trackAiAnalysisResult({ serviceType: 'MBTI_SAJU', status: 'error', errorReason: err?.message });
     },
   });
 
@@ -160,6 +169,12 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
       mbti: profile.mbti || 'none',
       hasTime: Boolean(profile.birthTime),
     });
+    trackViewItem({
+      item_id: 'MBTI_SAJU',
+      item_name: 'MBTI & 사주 분석',
+      item_category: 'saju_990',
+      price: SERVICE_COSTS.MBTI_SAJU,
+    }, { from: 'free_preview' });
   };
 
   const buildCurrentPayload = () => {
@@ -238,6 +253,7 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
         reportTitle: `${fullAnalysis.full_name || profile.name || '이용자'}님 MBTI × 사주 통합 리포트`,
         reportSubtitle: `${sajuResult ? `${sajuResult.ganZhi.day}일주` : '만세력'}${profile.mbti ? ` · ${profile.mbti}` : ''}`,
       });
+      trackFileDownload({ fileType: 'pdf', contentType: 'mbti_saju_report', itemId: 'MBTI_SAJU' });
     } catch (err) {
       console.error('Download failed:', err);
       alert('리포트 저장 중 오류가 발생했습니다.');
@@ -253,8 +269,10 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
       const shareText = `${fullAnalysis.full_name || '나'}님의 사주 풀이 키워드는 "${fullAnalysis.fusionNickname || ''}"입니다!\n\n나도 내 사주 풀이 받아보기 -> ${window.location.origin}`;
       if (navigator.share) {
         await navigator.share({ title: '나의 사주 풀이', text: shareText, url: window.location.origin });
+        trackShare({ method: 'web_share', contentType: 'mbti_saju_report', itemId: 'MBTI_SAJU' });
       } else {
         await navigator.clipboard.writeText(shareText);
+        trackShare({ method: 'clipboard', contentType: 'mbti_saju_report', itemId: 'MBTI_SAJU' });
         alert('공유 내용이 클립보드에 복사되었습니다!');
       }
     } catch (err: any) {

@@ -8,7 +8,7 @@ import {
 } from '../config/kakaoConsult';
 import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
 import { usePromoPass, formatRemainingPassTime } from '../utils/promoPass';
-import { track } from '../utils/analytics';
+import { track, trackGenerateLead } from '../utils/analytics';
 
 interface KakaoConsultCardProps {
     /** 퍼널 측정용 노출 위치 (예: 'home', 'support', 'premium', 'consultation') */
@@ -26,6 +26,12 @@ const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'fu
 
     const handleClick = async (e?: React.MouseEvent) => {
         track('kakao_consult_click', { from });
+        trackGenerateLead({
+            from,
+            leadType: 'kakao_consult',
+            value: showHalfOff ? YEAR_END_EVENT.kakaoEventPrices.single : single.price,
+            hasPromo: showHalfOff,
+        });
         if (showHalfOff && pass?.code) {
             e?.preventDefault();
             track('ny_event_kakao_copy', { from });

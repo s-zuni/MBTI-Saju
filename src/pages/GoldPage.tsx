@@ -14,6 +14,7 @@ import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { trackAiAnalysisResult, trackFileDownload } from '../utils/analytics';
 
 type GoldType = 'wealth' | 'business' | 'job' | 'jobchange';
 
@@ -147,13 +148,16 @@ const GoldPage: React.FC<{ session?: any }> = () => {
             if (!object) {
                 console.error('[GoldPage] Result validation failed:', validationError);
                 setError('재물 사주 분석 결과를 생성하지 못했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+                trackAiAnalysisResult({ serviceType: getServiceKey(activeTab), status: 'error', errorReason: 'validation_failed' });
             } else {
                 setError(null);
+                trackAiAnalysisResult({ serviceType: getServiceKey(activeTab), status: 'complete' });
             }
         },
         onError: (err) => {
             console.error('[GoldPage] Analysis failed:', err);
             setError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+            trackAiAnalysisResult({ serviceType: getServiceKey(activeTab), status: 'error', errorReason: err?.message });
         }
     });
 
@@ -278,6 +282,7 @@ const GoldPage: React.FC<{ session?: any }> = () => {
                 title: `${goldLabelMap[activeTab]} | MBTIJU`,
                 text: 'MBTIJU에서 확인한 나의 재물·커리어 사주 분석 결과입니다.',
             });
+            trackFileDownload({ fileType: 'image', contentType: 'gold_report', itemId: getServiceKey(activeTab) });
         } catch (err) {
             alert('이미지 저장 중 오류가 발생했습니다.');
         }
@@ -290,6 +295,7 @@ const GoldPage: React.FC<{ session?: any }> = () => {
                 reportTitle: goldLabelMap[activeTab],
                 reportSubtitle: `${profile.name || '이용자'}${profile.mbti ? ` · ${profile.mbti}` : ''}`,
             });
+            trackFileDownload({ fileType: 'pdf', contentType: 'gold_report', itemId: getServiceKey(activeTab) });
         } catch (err) {
             alert('PDF 저장 중 오류가 발생했습니다.');
         }

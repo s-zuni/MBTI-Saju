@@ -46,7 +46,14 @@ import {
   consumePaidServiceTicket,
   startServicePayment,
 } from '../utils/servicePayCheckout';
-import { track, trackOnce } from '../utils/analytics';
+import {
+  track,
+  trackOnce,
+  trackViewItem,
+  trackAiAnalysisResult,
+  trackFileDownload,
+  trackShare,
+} from '../utils/analytics';
 
 const GUEST_SAJU_MATE_RESULT_KEY = 'mbtiju_guest_saju_mate_result';
 
@@ -262,6 +269,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
     onFinish: ({ object }) => {
       if (!object) {
         setGenError('분석 결과를 완성하지 못했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+        trackAiAnalysisResult({ serviceType: 'SAJU_MATE', status: 'error', errorReason: 'validation_failed' });
       } else {
         setGenError(null);
       }
@@ -269,6 +277,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
     onError: (err) => {
       console.error('[SajuMatePage] AI Error:', err);
       track('saju_mate_error');
+      trackAiAnalysisResult({ serviceType: 'SAJU_MATE', status: 'error', errorReason: err?.message });
       setGenError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
     },
   });
@@ -396,6 +405,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
           worstId: matched?.worstCharacter.id || result.worstCharacterId || '',
           mirrorId: matched?.mirrorCharacter.id || result.mirrorCharacterId || '',
         });
+        trackAiAnalysisResult({ serviceType: 'SAJU_MATE', status: 'complete' });
       }
       try {
         localStorage.setItem(GUEST_SAJU_MATE_RESULT_KEY, JSON.stringify({ result, meta }));
@@ -421,6 +431,12 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
     setError(null);
     setHasPreviewed(true);
     track('saju_mate_free_preview_open');
+    trackViewItem({
+      item_id: 'SAJU_MATE',
+      item_name: '말랑 사주 메이트 궁합',
+      item_category: 'saju_990',
+      price: SERVICE_COSTS.SAJU_MATE,
+    }, { from: 'saju_mate' });
     setTimeout(() => {
       previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 100);
@@ -545,6 +561,8 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
         backgroundColor: '#FFF7F5',
       });
       if (done) {
+        trackFileDownload({ fileType: 'image', contentType: 'saju_mate_story', itemId: 'SAJU_MATE' });
+        trackShare({ method: 'story_download', contentType: 'saju_mate', itemId: 'SAJU_MATE' });
         alert('인스타그램 스토리용 궁합 카드가 준비되었습니다!');
       }
     } catch (err) {
@@ -574,8 +592,10 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
     try {
       if (navigator.share) {
         await navigator.share({ title: '말랑 사주 메이트 궁합 | MBTIJU', text: shareText, url: shareUrl });
+        trackShare({ method: 'web_share', contentType: 'saju_mate', itemId: 'SAJU_MATE' });
       } else {
         await navigator.clipboard.writeText(shareUrl);
+        trackShare({ method: 'clipboard', contentType: 'saju_mate', itemId: 'SAJU_MATE' });
         setCopyDone(true);
         setTimeout(() => setCopyDone(false), 2500);
       }

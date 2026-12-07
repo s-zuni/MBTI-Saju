@@ -13,6 +13,7 @@ import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { trackAiAnalysisResult } from '../utils/analytics';
 
 const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
     const navigate = useNavigate();
@@ -38,13 +39,16 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
         onFinish: ({ object }) => {
             if (!object) {
                 setTodayError('오늘의 운세를 생성하지 못했습니다. 다시 시도해 주세요.');
+                trackAiAnalysisResult({ serviceType: 'FORTUNE_TODAY', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setTodayError(null);
+                trackAiAnalysisResult({ serviceType: 'FORTUNE_TODAY', status: 'complete' });
             }
         },
         onError: (error) => {
             console.error('[TodayFortunePage] Today fortune generation failed:', error);
             setTodayError('오늘의 운세를 불러오는 중 일시적인 오류가 발생했습니다. 다시 시도해 주세요.');
+            trackAiAnalysisResult({ serviceType: 'FORTUNE_TODAY', status: 'error', errorReason: error?.message });
         }
     });
 
@@ -56,13 +60,16 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
             if (!object) {
                 console.error('[TodayFortunePage] Tomorrow fortune result validation failed');
                 setTomorrowError('내일 운세를 생성하지 못했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+                trackAiAnalysisResult({ serviceType: 'FORTUNE_TOMORROW', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setTomorrowError(null);
+                trackAiAnalysisResult({ serviceType: 'FORTUNE_TOMORROW', status: 'complete' });
             }
         },
         onError: (error) => {
             console.error('[TodayFortunePage] Tomorrow fortune generation failed:', error);
             setTomorrowError('내일 운세를 불러오는 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+            trackAiAnalysisResult({ serviceType: 'FORTUNE_TOMORROW', status: 'error', errorReason: error?.message });
         }
     });
 

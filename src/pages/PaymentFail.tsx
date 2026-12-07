@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { XCircle, AlertCircle } from 'lucide-react';
 import { getPendingServiceOrder } from '../utils/servicePayCheckout';
+import { trackPaymentFail } from '../utils/analytics';
 
 
 const PaymentFail: React.FC = () => {
@@ -11,7 +12,18 @@ const PaymentFail: React.FC = () => {
     const code = searchParams.get('code');
     const message = searchParams.get('message');
     const orderId = searchParams.get('orderId');
-    const retryPath = getPendingServiceOrder()?.returnPath || '/pricing';
+    const pendingOrder = getPendingServiceOrder();
+    const retryPath = pendingOrder?.returnPath || '/pricing';
+
+    useEffect(() => {
+        trackPaymentFail({
+            orderId,
+            errorCode: code,
+            serviceType: pendingOrder?.serviceType || null,
+            amount: pendingOrder?.price || null,
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
         <div className="min-h-screen bg-slate-50 pt-14 md:pt-20 pb-24 flex flex-col items-center justify-center px-4">

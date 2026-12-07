@@ -13,6 +13,7 @@ import { safeCalculateSaju } from '../utils/sajuUtils';
 import { stripMarkdown } from '../utils/textUtils';
 import { useGuestProfile } from '../hooks/useGuestProfile';
 import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { trackAiAnalysisResult, trackFileDownload } from '../utils/analytics';
 
 const BIRTH_TIME_SLOTS = [
     { value: 'unknown', label: '모름' },
@@ -65,13 +66,16 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
             if (!object) {
                 console.error('[JamidusuPage] Result validation failed:', validationError);
                 setError('분석 결과를 생성하지 못했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+                trackAiAnalysisResult({ serviceType: 'JAMIDUSU', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setError(null);
+                trackAiAnalysisResult({ serviceType: 'JAMIDUSU', status: 'complete' });
             }
         },
         onError: (err) => {
             console.error('[JamidusuPage] Analysis failed:', err);
             setError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
+            trackAiAnalysisResult({ serviceType: 'JAMIDUSU', status: 'error', errorReason: err?.message });
         }
     });
 
@@ -153,6 +157,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 title: '자미두수 명반 분석 | MBTIJU',
                 text: 'MBTIJU에서 확인한 나의 자미두수 수호별 리포트입니다.',
             });
+            trackFileDownload({ fileType: 'image', contentType: 'jamidusu_report', itemId: 'JAMIDUSU' });
         } catch (err) {
             alert('이미지 저장 중 오류가 발생했습니다.');
         }
@@ -165,6 +170,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 reportTitle: '자미두수 12궁 수호별 명반 리포트',
                 reportSubtitle: `${profile.name || '이용자'}${profile.mbti ? ` · ${profile.mbti}` : ''}`,
             });
+            trackFileDownload({ fileType: 'pdf', contentType: 'jamidusu_report', itemId: 'JAMIDUSU' });
         } catch (err) {
             alert('PDF 저장 중 오류가 발생했습니다.');
         }

@@ -39,7 +39,8 @@ import AuthCallback from './components/auth/AuthCallback';
 // Lazy load modals for better initial performance
 import FreePreview from './components/FreePreview';
 import KakaoConsultCard from './components/KakaoConsultCard';
-import { trackOnce } from './utils/analytics';
+import { useGuestProfile } from './hooks/useGuestProfile';
+import { trackOnce, trackPageView, captureSessionAttribution, syncUserProperties } from './utils/analytics';
 const AnalysisModal = lazy(() => import('./components/AnalysisModal'));
 const MbtiSajuModal = lazy(() => import('./components/MbtiSajuModal'));
 const DeepReportApplyPage = lazy(() => import('./pages/DeepReportApplyPage'));
@@ -129,8 +130,24 @@ function AppContent({
 }: any) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { profile } = useGuestProfile();
   const isChatPage = location.pathname.startsWith('/chat') || location.pathname.startsWith('/room');
   const isAdminPage = location.pathname.startsWith('/admin');
+
+  useEffect(() => {
+    captureSessionAttribution(location.pathname, location.search);
+    trackPageView(location.pathname, location.search);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    syncUserProperties({
+      isLoggedIn: Boolean(session?.user),
+      mbti: profile.mbti,
+      gender: profile.gender,
+      birthDate: profile.birthDate,
+      birthTime: profile.birthTime,
+    });
+  }, [session?.user, profile.mbti, profile.gender, profile.birthDate, profile.birthTime]);
 
   const handleStart = () => {
     navigate('/myluck?type=today');

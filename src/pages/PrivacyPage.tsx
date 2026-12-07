@@ -44,9 +44,11 @@ const PrivacyPage: React.FC = () => {
                     </section>
 
                     <section>
-                        <h2 className="text-lg font-bold text-slate-800">2. 브라우저 로컬 저장소(`localStorage`) 이용 및 관리 책임</h2>
+                        <h2 className="text-lg font-bold text-slate-800">2. 브라우저 로컬 저장소(`localStorage`) 및 쿠키·웹 분석 도구 이용 안내</h2>
                         <p>① 회사는 회원가입 없이도 이용자가 여러 서비스를 연속적으로 편리하게 이용할 수 있도록, 입력하신 프로필(이름·성별·생년월일·출생시간·MBTI), 임시 결제 티켓, AI 채팅 이용권 잔여 횟수 및 일부 분석 결과를 이용자의 기기 브라우저 `localStorage`에 저장할 수 있습니다.</p>
                         <p>② `localStorage` 데이터는 회사의 중앙 회원 계정이 아닌 <strong>이용자 기기 내부에만 저장</strong>되며, 이용자는 언제든 브라우저 설정(&quot;사이트 데이터 및 캐시 삭제&quot;)을 통해 직접 삭제할 수 있습니다. 공용 PC 또는 타인과 공유하는 기기에서 사용 후 브라우저 데이터를 삭제하지 않아 발생한 개인정보 노출이나, 이용자의 캐시 삭제로 인한 결과 유실에 대해 회사는 책임을 지지 않습니다.</p>
+                        <p>③ 회사는 서비스 이용 패턴 파악 및 결제 전환율 개선을 위해 <strong>Google Tag Manager(`GTM-WZHXX7PK`) 및 Google Analytics 4(GA4)</strong>를 이용하여 방문 페이지 경로, 버튼 클릭, 결제 진행 및 완료 여부 등 비식별 이용 행태 통계를 수집·분석합니다. 이때 이름, 정확한 생년월일, 이메일, 카카오톡 ID 등 개인을 직접 식별할 수 있는 정보(PII)는 분석 도구로 전송하지 않으며, 성별·MBTI 유형·출생 연대 등 비식별화된 통계 속성만 활용될 수 있습니다.</p>
+                        <p>④ 이용자는 웹 브라우저의 쿠키 저장 거부 설정을 선택하거나, Google에서 제공하는 <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline hover:text-indigo-800">Google Analytics 차단 브라우저 부가기능</a>을 설치하여 웹 분석 데이터 수집을 거부할 수 있습니다. 단, 쿠키 및 로컬 저장소 저장을 모두 차단할 경우 비회원 결제 티켓 유지 등 일부 서비스 이용이 제한될 수 있습니다.</p>
                     </section>
 
                     <section>
@@ -80,6 +82,9 @@ const PrivacyPage: React.FC = () => {
                             <li>
                                 <strong>클라우드 인프라 및 DB 관리 (국외 이전: 미국/글로벌 리전)</strong>: Vercel Inc. / Supabase Inc. — 웹·API 서버리스 호스팅, 주문·심층리포트·비정상 호출 방어 로그 보관
                             </li>
+                            <li>
+                                <strong>웹 이용 행태 통계 분석 (국외 이전: 미국)</strong>: Google LLC (Google Tag Manager / Google Analytics 4) — 쿠키 기반 비식별 방문·클릭·결제 전환 통계 분석(직접 식별자 미전송)
+                            </li>
                         </ul>
                     </section>
 
@@ -101,8 +106,8 @@ const PrivacyPage: React.FC = () => {
                     </section>
 
                     <p className="text-xs text-slate-400 mt-8 pt-4 border-t border-slate-100">
-                        공고일자: 2026년 11월 23일 <br />
-                        시행일자: 2026년 11월 23일
+                        공고일자: 2026년 12월 7일 <br />
+                        시행일자: 2026년 12월 7일
                     </p>
                 </div>
             </div>
