@@ -109,6 +109,51 @@ def _publish_gate() -> bool:
     return True
 
 
+def _sheet_tab_name(args) -> str:
+    from pipeline.reels_sheet import DEFAULT_REELS_SHEET_TAB
+
+    return (args.sheet_tab or os.getenv("REELS_SHEET_TAB") or DEFAULT_REELS_SHEET_TAB).strip()
+
+
+def _pick_unpublished_row(pick, sheet_id=None, tab_name=None, episode_id=None, check=True, max_skips=5):
+    """시트 대기 행을 고르되, 이미 게시된 행(게시 기록 / 인스타 캡션)이면 '게시완료'로 고치고 다음 행을 고른다.
+
+    시트 기록이 실패하면 같은 행이 또 뽑히므로 그때는 중복 게시 대신 오늘 실행을 멈춘다.
+    """
+    from pipeline.reel_dedupe import find_existing_post
+    from pipeline.reels_sheet import DEFAULT_REELS_SHEET_TAB, mark_reel_row_published
+
+    tab = (tab_name or os.getenv("REELS_SHEET_TAB") or DEFAULT_REELS_SHEET_TAB).strip()
+    for _ in range(max_skips):
+        row = pick(sheet_id=sheet_id, tab_name=tab_name, episode_id=episode_id)
+        if row is None or not check or episode_id:
+            return row
+        dup = find_existing_post(row, tab)
+        if not dup:
+            return row
+        link = dup.get("link", "")
+        print(f"  ♻️ [DEDUPE] {row.episode_id} 은(는) 이미 게시됨({dup['source']}: {link}) -> 시트 '게시완료'로 고치고 다음 행 선택")
+        ok = mark_reel_row_published(
+            row,
+            insta_link=link if "instagram.com" in link else "",
+            youtube_link=link if "youtu" in link else "",
+            sheet_id=sheet_id,
+            tab_name=tab_name,
+        )
+        tg_notify(
+            f"♻️ <b>[릴스 중복 방지]</b> {html.escape(row.episode_id)} 은(는) 이미 게시돼 있어 건너뜁니다 "
+            f"({html.escape(dup['source'])}). {html.escape(link)}"
+        )
+        if not ok:
+            msg = "🛑 <b>[릴스 중복 방지]</b> 시트 '게시완료' 기록이 실패해 같은 행이 반복 선택됩니다. 중복 게시 대신 오늘 실행을 멈춥니다."
+            print(msg)
+            tg_notify(msg)
+            sys.exit(0)
+    msg = "🛑 <b>[릴스 중복 방지]</b> 이미 게시된 행이 연속으로 나와 오늘 실행을 멈춥니다. 시트 상태를 확인해 주세요."
+    tg_notify(msg)
+    sys.exit(0)
+
+
 def main():
     parser = argparse.ArgumentParser(description="MBTI×사주 릴스&숏츠 자동화 러너 (GitHub Actions / Cron용)")
     parser.add_argument("--topic", type=str, default="", help="특정 주제 (미지정 시 구글 시트 대기 주제 -> 자동 기획)")
@@ -187,10 +232,12 @@ def main():
             print("[1/3] 📋 구글 시트(MBTIJU CONTENT / 1개월_플랜)에서 대기 주제 조회 중...")
             from pipeline.reels_sheet import pick_next_reel_row
 
-            sheet_row = pick_next_reel_row(
+            sheet_row = _pick_unpublished_row(
+                pick_next_reel_row,
                 sheet_id=args.sheet_id or None,
                 tab_name=args.sheet_tab or None,
                 episode_id=args.episode or None,
+                check=not args.no_publish,
             )
             if sheet_row is not None:
                 fmt = (sheet_row.format or "").strip().lower()
@@ -328,6 +375,14 @@ def main():
         insta_link = insta.get("link", "")
         yt_link = youtube.get("link", "")
         drive_link = drive.get("folder_link", "")
+        if sheet_row is not None and (insta_link or yt_link):
+            try:
+                from pipeline.reel_dedupe import record_published
+                from pipeline.reels_sheet import get_kst_timestamp_str
+
+                record_published(sheet_row, _sheet_tab_name(args), insta_link, yt_link, get_kst_timestamp_str())
+            except Exception as e:  # noqa: BLE001
+                print(f"[DEDUPE][WARN] 게시 기록 저장 실패: {e}")
 
         msg_lines = [
             f"🎉 <b>[{run_label} {source_badge}] '{html.escape(title)}' 자동 게시 완료!</b> (총 {elapsed:.1f}초)\n"

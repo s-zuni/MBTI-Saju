@@ -41,6 +41,15 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      # 릴스 중복 게시 방지 기록(pipeline/reel_dedupe.py). 러너가 휘발성이라 캐시로 이어받는다.
+      - name: Restore reels published log
+        uses: actions/cache@v4
+        with:
+          path: marketing_automation/data/reels_published_log.json
+          key: reels-published-log-${{ github.run_id }}
+          restore-keys: |
+            reels-published-log-
+
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:

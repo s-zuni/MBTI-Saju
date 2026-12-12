@@ -75,3 +75,4 @@ state.db
 assets/threads_pinned/*.mp4
 motion_reels/public/audio/voice_auto.wav
 motion_reels/out/
+data/reels_published_log.json
