@@ -234,10 +234,10 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         msg = str(e)
         hint = ""
-        if "403" in msg or "PERMISSION" in msg.upper():
-            hint = f"\n-> GA4 관리 > 속성 액세스 관리에 {who} 를 '뷰어'로 추가하세요."
-        elif "SERVICE_DISABLED" in msg or "has not been used" in msg:
+        if "SERVICE_DISABLED" in msg or "has not been used" in msg or "is disabled" in msg:
             hint = "\n-> 이 서비스 계정의 GCP 프로젝트에서 'Google Analytics Data API'를 사용 설정하세요."
+        elif "403" in msg or "PERMISSION" in msg.upper():
+            hint = f"\n-> GA4 관리 > 속성 액세스 관리에 {who} 를 '뷰어'로 추가하세요."
         print(f"[GA4] 조회 실패: {msg[:400]}{hint}")
         if args.telegram:
             send_telegram(f"조회 실패: {msg[:200]}{hint}")
