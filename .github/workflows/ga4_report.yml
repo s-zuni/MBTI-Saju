@@ -1,0 +1,41 @@
+name: Weekly GA4 Report
+
+# mbtiju.com GA4 지표(유입 채널·Threads 캠페인·퍼널·랜딩)를 Data API로 조회해 텔레그램으로 보낸다.
+# 필요: 저장소 변수 GA4_PROPERTY_ID(숫자 속성 ID), GA4 속성 액세스 관리에 서비스 계정 '뷰어' 추가.
+on:
+  schedule:
+    # 매주 월요일 09:10 KST (일요일 00:10 UTC)
+    - cron: '10 0 * * 1'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: '비교 기간(일): 최근 N일 vs 직전 N일'
+        required: false
+        default: '7'
+      property_id:
+        description: 'GA4 속성 ID(숫자). 비우면 저장소 변수 GA4_PROPERTY_ID 사용'
+        required: false
+        default: ''
+
+jobs:
+  ga4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: marketing_automation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: marketing_automation/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: GA4 report
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GA4_PROPERTY_ID: ${{ github.event.inputs.property_id || vars.GA4_PROPERTY_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m pipeline.ga4_report --days ${{ github.event.inputs.days || '7' }} --telegram
