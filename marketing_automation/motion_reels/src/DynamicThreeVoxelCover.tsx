@@ -8,78 +8,43 @@ import { ActiveVoxelReelT } from "./DynamicThreeVoxelReel";
 
 const DATA = activeReel as ActiveVoxelReelT;
 const INDIGO = "#281e54";
-const EXTRUDE_DARK = "#362773";
-const EXTRUDE_MID = "#4a3899";
 
-const fitCoverFontSize = (line: string, maxPx: number, minPx: number) => {
-  const cleanLen = Math.max(line.replace(/\s+/g, "").length, 4);
-  const spaceCount = (line.match(/\s/g) || []).length;
-  const effectiveUnits = cleanLen + spaceCount * 0.4;
-  // Target max text width ~920px inside 1080px canvas
-  const fitted = Math.floor(920 / effectiveUnits);
-  return Math.max(minPx, Math.min(maxPx, fitted));
+/** WhatIfCover와 같은 규칙: 글자 수가 많으면 비례 축소 */
+const fit = (line: string, base: number, maxChars: number) => {
+  const len = line.replace(/\s+/g, "").length;
+  return len <= maxChars ? base : Math.round((base * maxChars) / len);
 };
 
-/** 3D Blocky Voxel-Extruded SVG Text Layer (bright indigo extrusion, zero black) */
-const Voxel3DText: React.FC<{
-  y: number;
-  fontSize: number;
-  text: string;
-  faceColor: string;
-  depth?: number;
-}> = ({ y, fontSize, text, faceColor, depth = 11 }) => {
-  const layers = Array.from({ length: depth }, (_, i) => depth - i);
-  return (
-    <g>
-      {layers.map((d) => (
-        <text
-          key={d}
-          x={540 + d * 1.15}
-          y={y + d * 1.4}
-          textAnchor="middle"
-          fontFamily="Pretendard"
-          fontWeight={900}
-          fontSize={fontSize}
-          fill={d > depth * 0.5 ? EXTRUDE_DARK : EXTRUDE_MID}
-          stroke={EXTRUDE_DARK}
-          strokeWidth={20}
-          strokeLinejoin="miter"
-          paintOrder="stroke"
-        >
-          {text}
-        </text>
-      ))}
-      <text
-        x={540}
-        y={y}
-        textAnchor="middle"
-        fontFamily="Pretendard"
-        fontWeight={900}
-        fontSize={fontSize}
-        fill={faceColor}
-        stroke={INDIGO}
-        strokeWidth={18}
-        strokeLinejoin="round"
-        paintOrder="stroke"
-      >
-        {text}
-      </text>
-    </g>
-  );
-};
+/** 인스타 프로필 그리드는 1080x1920을 4:5로 중앙 크롭(위아래 285px 잘림). 제목은 이 안쪽, WhatIfCover와 같은 위치. */
+const COVER_TITLE_TOP = 330;
+
+const Outlined: React.FC<{ text: string; size: number; color: string; y: number }> = ({ text, size, color, y }) => (
+  <text
+    x={540}
+    y={y}
+    textAnchor="middle"
+    fontFamily="Pretendard"
+    fontWeight={900}
+    fontSize={size}
+    fill={color}
+    stroke={INDIGO}
+    strokeWidth={18}
+    strokeLinejoin="round"
+    paintOrder="stroke"
+  >
+    {text}
+  </text>
+);
 
 export const DynamicThreeVoxelCover: React.FC = () => {
   const backdrop: BackdropKey = DATA.coverBackdrop || DATA.scenes?.[0]?.backdrop || "cafe";
   const palette: PaletteKey = DATA.coverPalette || DATA.scenes?.[0]?.palette || "water";
   const partnerPalette =
     DATA.coverPartnerPalette === undefined ? DATA.scenes?.[0]?.partnerPalette ?? "fire" : DATA.coverPartnerPalette;
-  const badge = DATA.coverBadge || `MBTI × 사주 · ${DATA.category || "오늘의 주제"}`;
+  // 2026-12-12: 새 썸네일(WhatIfCover)처럼 간결하게 - 카테고리 배지·3D 돌출 글자 제거, 제목 2줄 + 3D 장면만
   const rawLines = DATA.coverTitleLines?.length ? DATA.coverTitleLines : [DATA.title];
   const line1 = rawLines[0] || DATA.title;
   const line2 = rawLines[1] || "";
-
-  const size1 = fitCoverFontSize(line1, 96, 54);
-  const size2 = line2 ? fitCoverFontSize(line2, 108, 56) : 96;
 
   return (
     <AbsoluteFill style={{ background: "#e7f5ff", fontFamily: "Pretendard", overflow: "hidden" }}>
@@ -98,86 +63,12 @@ export const DynamicThreeVoxelCover: React.FC = () => {
         />
       </ThreeCanvas>
 
-      {/* Soft lavender-indigo upper scrim to pop the 3D voxel title cleanly (zero black) */}
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          height: 820,
-          background:
-            "linear-gradient(180deg, rgba(40,30,84,0.44) 0%, rgba(40,30,84,0.24) 56%, rgba(40,30,84,0) 100%)",
-        }}
-      />
+      <svg width={1080} height={340} style={{ position: "absolute", left: 0, top: line2 ? COVER_TITLE_TOP : COVER_TITLE_TOP + 70 }}>
+        <Outlined text={line1} size={fit(line1, 104, 10)} color="#ffffff" y={110} />
+        {line2 && <Outlined text={line2} size={fit(line2, 128, 9)} color={C.yellow} y={262} />}
+      </svg>
 
-      {/* Blocky 3D Voxel Tag Badge inside IG 4:5 / 1:1 grid safe zone (Y=315) */}
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 325,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          gap: 14,
-        }}
-      >
-        <div
-          style={{
-            width: 18,
-            height: 18,
-            background: "#74c0fc",
-            border: `3px solid ${INDIGO}`,
-            boxShadow: `4px 4px 0 ${INDIGO}`,
-          }}
-        />
-        <div
-          style={{
-            background: INDIGO,
-            border: `5px solid ${C.yellow}`,
-            padding: "10px 28px",
-            fontSize: 34,
-            fontWeight: 900,
-            color: "#ffffff",
-            letterSpacing: "0.04em",
-            boxShadow: `7px 7px 0 ${EXTRUDE_DARK}`,
-          }}
-        >
-          {badge}
-        </div>
-        <div
-          style={{
-            width: 18,
-            height: 18,
-            background: C.yellow,
-            border: `3px solid ${INDIGO}`,
-            boxShadow: `4px 4px 0 ${INDIGO}`,
-          }}
-        />
-      </div>
-
-      {/* 3D Voxel-Extruded Main Title inside IG 4:5 / 1:1 grid safe zone (Y=400..750) */}
-      <div style={{ position: "absolute", left: 0, right: 0, top: line2 ? 405 : 465 }}>
-        <svg width={1080} height={360} style={{ overflow: "visible" }}>
-          <Voxel3DText y={118} fontSize={size1} text={line1} faceColor="#ffffff" depth={10} />
-          {line2 && <Voxel3DText y={262} fontSize={size2} text={line2} faceColor={C.yellow} depth={13} />}
-        </svg>
-      </div>
-
-      {/* Brand watermark */}
-      <div
-        style={{
-          position: "absolute",
-          right: 40,
-          top: 70,
-          fontSize: 34,
-          fontWeight: 900,
-          color: "#ffffff",
-          textShadow: `0 3px 0 ${INDIGO}`,
-        }}
-      >
+      <div style={{ position: "absolute", right: 40, top: 1560, fontSize: 34, fontWeight: 900, color: "#ffffff", WebkitTextStroke: `8px ${INDIGO}`, paintOrder: "stroke fill" }}>
         MBTIJU
       </div>
     </AbsoluteFill>

@@ -1,9 +1,8 @@
 name: Threads Top Post to Voxel Carousel
 
 on:
-  schedule:
-    # 화/목/토 12:20 KST (03:20 UTC). 게시 허용 시간대 가드(기본 KST 11:30-13:30, 19:00-22:00) 안에 들어옴
-    - cron: '20 3 * * 2,4,6'
+  # 예약(schedule)은 GitHub 지연으로 매번 허용 시간대 밖(새벽)에 실행돼 게시가 건너뛰어졌다.
+  # 이제 daily_threads.yml 점심 슬롯(13:25 KST, 외부 정시 dispatch)이 화/목/토에 이 워크플로를 dispatch 한다.
   workflow_dispatch:
     inputs:
       post_id:

@@ -45,6 +45,9 @@ jobs:
     name: Publish Threads Post from Sheet
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write  # 점심 슬롯에서 캐러셀 워크플로를 dispatch 하기 위함
     defaults:
       run:
         working-directory: marketing_automation
@@ -95,3 +98,19 @@ jobs:
             ARGS="$ARGS --force-refill"
           fi
           python -m pipeline.threads_runner $ARGS
+
+      # 캐러셀 예약(schedule)은 GitHub 대기열 지연으로 매번 새벽에 돌아 게시 시간대 가드에 걸려 건너뛰어졌다(12-08, 12-10).
+      # 정시에 외부에서 dispatch 되는 점심(13:25 KST) Threads 실행이 화/목/토에 캐러셀을 대신 띄운다.
+      - name: Kick off carousel (Tue/Thu/Sat lunch slot)
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && (github.event.inputs.mode || 'sheet') == 'sheet' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DOW=$(TZ=Asia/Seoul date +%u)   # 1=월 ... 7=일
+          HOUR=$(TZ=Asia/Seoul date +%H)
+          if { [ "$DOW" = "2" ] || [ "$DOW" = "4" ] || [ "$DOW" = "6" ]; } && [ "$HOUR" -ge 11 ] && [ "$HOUR" -le 13 ]; then
+            echo "점심 슬롯 + 캐러셀 요일 -> daily_carousel.yml dispatch"
+            gh workflow run daily_carousel.yml --repo "$GITHUB_REPOSITORY" --ref main
+          else
+            echo "캐러셀 대상 아님 (KST 요일 $DOW, $HOUR시)"
+          fi

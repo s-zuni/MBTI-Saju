@@ -323,5 +323,31 @@ def mark_reel_row_published(
         print(f"[REELS_SHEET] ✅ {row.episode_id or f'Row {row.row_number}'} '게시완료' 상태 기록 완료")
         return True
     except Exception as e:
-        print(f"[REELS_SHEET][WARN] 시트 상태 기록 실패 (게시 자체는 정상 완료됨): {e}")
+        who = getattr(creds, "service_account_email", "") or "OAuth 사용자"
+        print(f"[REELS_SHEET][WARN] 시트 상태 기록 실패 (게시 자체는 정상 완료됨, 인증 주체: {who}): {e}")
+        # 상태가 '대기'로 남으면 다음 실행이 같은 행을 다시 게시한다 -> 반드시 사람에게 알린다
+        _alert_mark_failure(row, tab, who, insta_link, youtube_link, str(e))
         return False
+
+
+def _alert_mark_failure(row: ScheduledReelRow, tab: str, who: str, insta: str, yt: str, err: str) -> None:
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        return
+    from html import escape
+
+    text = (
+        f"🚨 <b>[시트 기록 실패]</b> {escape(row.episode_id or f'Row {row.row_number}')} ({escape(tab)}) 이 '대기'로 남아 "
+        f"<b>다음 실행에서 중복 게시</b>될 수 있습니다. 시트에서 '게시완료'로 직접 바꿔 주세요.\n"
+        f"인증 주체: <code>{escape(who)}</code> (시트 편집 권한 필요)\n"
+        f"IG: {escape(insta or '-')}\nYT: {escape(yt or '-')}\n오류: {escape(err[:160])}"
+    )
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True},
+            timeout=10,
+        )
+    except Exception:  # noqa: BLE001
+        pass

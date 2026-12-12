@@ -51,6 +51,7 @@ class BracketTitleAndCtaPolicyTest(unittest.TestCase):
 
 
 class ThreadsSheetSelectionAndImagesTest(unittest.TestCase):
+    @mock.patch.dict("os.environ", {"THREADS_IMAGES_ENABLED": "1", "THREADS_DIRECT_LINK": "0"})
     def test_parse_and_select_with_image_positions(self):
         rows = ts.parse_scheduled_posts(SAMPLE_VALUES)
         self.assertEqual(len(rows), 3)
@@ -264,6 +265,7 @@ class ThreadsRunnerNoFallbackTest(unittest.TestCase):
             mock_tg.assert_called_once()
             self.assertIn("금지", mock_tg.call_args[0][0])
 
+    @mock.patch.dict("os.environ", {"THREADS_IMAGES_ENABLED": "1", "THREADS_DIRECT_LINK": "0"})
     def test_exhausted_sheet_triggers_30day_refill_instead_of_ai_fallback(self):
         new_post = ts.ScheduledSheetPost(
             row_number=92,
@@ -338,3 +340,14 @@ class ThreadsRunnerNoFallbackTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ThreadsImagePauseTest(unittest.TestCase):
+    def test_images_paused_by_default(self):
+        post = mock.Mock(image_urls=["https://x/a.jpg"], image_target="main")
+        with mock.patch.dict("os.environ", {}, clear=False):
+            import os as _os
+            _os.environ.pop("THREADS_IMAGES_ENABLED", None)
+            self.assertEqual(ts.resolve_post_images(post, 2), {})
+        with mock.patch.dict("os.environ", {"THREADS_IMAGES_ENABLED": "1"}):
+            self.assertEqual(ts.resolve_post_images(post, 2), {0: ["https://x/a.jpg"]})

@@ -562,6 +562,10 @@ def _detect_hero(title: str) -> Dict[str, str]:
     return {"tag": f"{gan}{elem} 일간", "label": _GAN_LABEL.get(gan, ""), "gan": gan}
 
 
+# 나레이션은 남성 목소리로 고정 (2026-12-08 사용자 요청). 바꾸려면 환경변수 NARRATOR_VOICE.
+NARRATOR_VOICE = os.getenv("NARRATOR_VOICE", "").strip() or "onyx"
+
+
 def _synthesize_tts_and_timeline(scenes_raw: List[Dict[str, Any]], ffmpeg_bin: str) -> tuple[Path, float, List[Dict[str, Any]]]:
     oai_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not oai_key:
@@ -592,11 +596,12 @@ def _synthesize_tts_and_timeline(scenes_raw: List[Dict[str, Any]], ffmpeg_bin: s
 
         with client.audio.speech.with_streaming_response.create(
             model="gpt-4o-mini-tts",
-            voice="coral",
+            voice=NARRATOR_VOICE,
             input=text,
             instructions=(
-                "Speak naturally in bright, warm, engaging Seoul Korean like a friendly short-form narrator. "
-                "Clear enunciation, lively pace."
+                "Speak as a young adult MALE narrator with a warm, friendly mid-low male voice, in natural Seoul Korean, "
+                "like a guy telling a funny story to a friend in short-form video. Clear enunciation, lively pace. "
+                "Always keep the same male voice; never sound female."
             ),
         ) as resp:
             resp.stream_to_file(str(raw_mp3))
@@ -784,6 +789,7 @@ def run_voxel_3d_pipeline(
                     sc["backdrop"] = "ocean"
             cover_palette = gan_pal
 
+    badge_category = re.sub(r"^\s*\[[^\]]*\]\s*", "", category) or "오늘의 주제"  # 시트 카테고리 접두사([V] 등) 제거
     spec = {
         "id": episode_id,
         "heroTag": hero.get("tag", ""),
@@ -791,7 +797,7 @@ def run_voxel_3d_pipeline(
         "category": category,
         "title": title,
         "hookLines": hook_lines[:2],
-        "coverBadge": f"MBTI × 사주 · {category}",
+        "coverBadge": f"MBTI × 사주 · {badge_category}",
         "coverTitleLines": thumb_lines[:2],
         "coverBackdrop": cover_backdrop,
         "coverPalette": cover_palette,

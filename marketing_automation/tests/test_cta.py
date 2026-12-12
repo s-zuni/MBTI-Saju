@@ -349,3 +349,30 @@ class ThreadsBanmalAndZeroEmojiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DirectLinkPolicyTest(unittest.TestCase):
+    MAIN = "<짝사랑 상대가 나한테 관심 있는지 확인하는 법>\n본문"
+
+    def test_indirect_cta_becomes_direct_link(self):
+        posts, has, d = cta.apply_direct_link_policy([self.MAIN, "프로필에서 무료 만세력 분석 하고 가"], True)
+        self.assertTrue(has)
+        self.assertIn("https://www.mbtiju.com/relationship?type=crush", posts[-1])
+        self.assertIn("utm_source=threads", posts[-1])
+        self.assertTrue(d.startswith("indirect -> direct"))
+
+    def test_kakao_and_existing_links_are_kept(self):
+        kakao = "프로필 카톡 1:1 상담에서 질문 1개 무료로 먼저 물어보고 가"
+        self.assertEqual(cta.apply_direct_link_policy([self.MAIN, kakao], True)[0][-1], kakao)
+        linked = "바로 확인해봐\nhttps://www.mbtiju.com/premium"
+        self.assertEqual(cta.apply_direct_link_policy([self.MAIN, linked], True)[0][-1], linked)
+
+    def test_no_cta_ratio_and_switch(self):
+        with mock.patch.dict(os.environ, {"THREADS_NOCTA_LINK_RATIO": "1"}):
+            posts, has, _ = cta.apply_direct_link_policy([self.MAIN], False)
+            self.assertTrue(has)
+            self.assertEqual(len(posts), 2)
+        with mock.patch.dict(os.environ, {"THREADS_NOCTA_LINK_RATIO": "0"}):
+            self.assertEqual(cta.apply_direct_link_policy([self.MAIN], False)[:2], ([self.MAIN], False))
+        with mock.patch.dict(os.environ, {"THREADS_DIRECT_LINK": "0"}):
+            self.assertEqual(cta.apply_direct_link_policy([self.MAIN, "프로필 가"], True)[2], "off")

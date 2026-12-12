@@ -98,6 +98,10 @@ type Props = {
   entrance?: VoxelEntrance;
   /** slide 입장 방향 (-1: 왼쪽에서, 1: 오른쪽에서) */
   entranceDir?: number;
+  /** 성별: "♀"/"female" 이면 긴머리·리본·치마, 그 외는 남성형(짧은 머리). 미지정=남성형 */
+  gender?: string;
+  /** 머리 모양 변주(0..2) */
+  style?: number;
 };
 
 const GLYPHS: Record<Exclude<VoxelEffect, "none">, { rows: string[]; color: string }> = {
@@ -193,7 +197,11 @@ export const VoxelCharacter: React.FC<Props> = ({
   effect = "none",
   entrance = "none",
   entranceDir = 1,
+  gender,
+  style = 0,
 }) => {
+  const female = gender === "♀" || gender === "female";
+  const sty = ((style % 3) + 3) % 3;
   const t = (frame + phase) / 30;
   const pose: Pose = action ? poseFor(action, t, frame) : {};
   // 동작 전환이 튀지 않도록 첫 8프레임 동안 포즈를 서서히 적용
@@ -269,6 +277,13 @@ export const VoxelCharacter: React.FC<Props> = ({
           <meshStandardMaterial color={palette.shoe} roughness={0.5} />
         </mesh>
       </group>
+
+      {female && (
+        <mesh position={[0, 0.62, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.98, 0.3, 0.62]} />
+          <meshStandardMaterial color={palette.hoodieAccent} roughness={0.7} />
+        </mesh>
+      )}
 
       {/* Torso (Hoodie) */}
       <group position={[0, 1.05, 0]}>
@@ -357,19 +372,65 @@ export const VoxelCharacter: React.FC<Props> = ({
           <meshStandardMaterial color={palette.hair} roughness={0.55} />
         </mesh>
         {/* Back hair */}
-        <mesh position={[0, 0.04, -0.46]} castShadow>
-          <boxGeometry args={[1.22, 0.96, 0.28]} />
-          <meshStandardMaterial color={palette.hairDark} roughness={0.58} />
-        </mesh>
-        {/* Side hair tufts */}
-        <mesh position={[-0.58, 0.2, -0.06]} castShadow>
-          <boxGeometry args={[0.16, 0.56, 0.94]} />
-          <meshStandardMaterial color={palette.hair} roughness={0.55} />
-        </mesh>
-        <mesh position={[0.58, 0.2, -0.06]} castShadow>
-          <boxGeometry args={[0.16, 0.56, 0.94]} />
-          <meshStandardMaterial color={palette.hair} roughness={0.55} />
-        </mesh>
+        {female ? (
+          sty === 1 ? null : (
+            <mesh position={[0, sty === 2 ? -0.14 : -0.5, -0.46]} castShadow>
+              <boxGeometry args={[1.22, sty === 2 ? 1.2 : 1.9, 0.28]} />
+              <meshStandardMaterial color={palette.hairDark} roughness={0.58} />
+            </mesh>
+          )
+        ) : (
+          <mesh position={[0, 0.14, -0.46]} castShadow>
+            <boxGeometry args={[1.22, 0.7, 0.28]} />
+            <meshStandardMaterial color={palette.hairDark} roughness={0.58} />
+          </mesh>
+        )}
+        {/* Side hair */}
+        {([-1, 1] as const).map((sx) => (
+          <mesh key={sx} position={[sx * 0.58, female ? -0.08 : 0.28, female ? 0.0 : -0.06]} castShadow>
+            <boxGeometry args={[0.16, female ? 0.98 : 0.4, female ? 0.6 : 0.94]} />
+            <meshStandardMaterial color={palette.hair} roughness={0.55} />
+          </mesh>
+        ))}
+        {/* 여성: 리본 / 양갈래 / 포니테일 장식 */}
+        {female && sty === 0 && (
+          <mesh position={[0.5, 0.55, 0.3]} castShadow>
+            <boxGeometry args={[0.34, 0.2, 0.16]} />
+            <meshStandardMaterial color={palette.hoodieAccent} roughness={0.5} />
+          </mesh>
+        )}
+        {female && sty === 1 &&
+          ([-1, 1] as const).map((sx) => (
+            <group key={sx}>
+              <mesh position={[sx * 0.78, -0.3, -0.05]} castShadow>
+                <boxGeometry args={[0.3, 1.1, 0.3]} />
+                <meshStandardMaterial color={palette.hair} roughness={0.55} />
+              </mesh>
+              <mesh position={[sx * 0.78, 0.28, -0.05]} castShadow>
+                <boxGeometry args={[0.34, 0.12, 0.34]} />
+                <meshStandardMaterial color={palette.hoodieAccent} roughness={0.5} />
+              </mesh>
+            </group>
+          ))}
+        {female && sty === 2 && (
+          <mesh position={[0, 0.5, -0.62]} castShadow>
+            <boxGeometry args={[0.3, 0.3, 0.3]} />
+            <meshStandardMaterial color={palette.hoodieAccent} roughness={0.5} />
+          </mesh>
+        )}
+        {/* 남성: 스타일별 윗머리 볼륨 */}
+        {!female && sty === 1 && (
+          <mesh position={[0, 0.8, 0.2]} castShadow>
+            <boxGeometry args={[0.7, 0.24, 0.5]} />
+            <meshStandardMaterial color={palette.hair} roughness={0.52} />
+          </mesh>
+        )}
+        {!female && sty === 2 && (
+          <mesh position={[0, 0.7, -0.1]} castShadow>
+            <boxGeometry args={[0.9, 0.2, 0.9]} />
+            <meshStandardMaterial color={palette.hairDark} roughness={0.52} />
+          </mesh>
+        )}
         {/* Front bangs voxel blocks */}
         <mesh position={[-0.32, 0.34, 0.53]} castShadow>
           <boxGeometry args={[0.36, 0.24, 0.14]} />

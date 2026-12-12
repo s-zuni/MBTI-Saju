@@ -70,3 +70,8 @@ test_out.mp4
 test_*.jpg
 test_*.mp4
 state.db
+
+# 렌더 산출물 / 로컬 전용 영상
+assets/threads_pinned/*.mp4
+motion_reels/public/audio/voice_auto.wav
+motion_reels/out/

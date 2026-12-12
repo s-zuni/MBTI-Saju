@@ -30,6 +30,9 @@ export type SceneStageProps = {
   crowd?: PaletteKey | null;
   /** 캐러셀 정지컷용: 카메라를 위로 올려(+) 캐릭터를 화면 아래로 내리고, zoom>1이면 멀리서 본다. 미지정 시 기존 동일 */
   frameShift?: { dy: number; zoom: number };
+  /** 주인공/상대 성별("♂"/"♀") — 3D 모델 외형(머리·치마)에 반영 */
+  heroGender?: string;
+  partnerGender?: string;
 };
 
 const CROWD_SPOTS: [number, number, number][] = [
@@ -48,7 +51,9 @@ const Crowd: React.FC<{ palette: PaletteKey; frame: number }> = ({ palette, fram
         mood="happy"
         position={p}
         rotation={[0, -p[0] * 0.12, 0]}
-        scale={0.72}
+        scale={0.5}
+        gender={i % 2 === 0 ? "♀" : "♂"}
+        style={i}
         phase={i * 7}
         action={CROWD_ACTIONS[i]}
       />
@@ -67,6 +72,8 @@ type Direction = {
   dur: number;
   cover: boolean;
   frameShift?: { dy: number; zoom: number };
+  heroGender?: string;
+  partnerGender?: string;
 };
 const DirectionCtx = createContext<Direction>({ camera: "front", variant: 0, frame: 0, dur: 1, cover: false });
 
@@ -92,6 +99,10 @@ const resolvePalette = (k?: string) => {
   return VOXEL_PALETTES.water;
 };
 
+/** 캐릭터를 작게(2026-12-08 요청): 이전 0.94/1.02 → 약 0.62/0.68 */
+const CHAR_SCALE_PAIR = 0.62;
+const CHAR_SCALE_SOLO = 0.68;
+
 const lerpN = (a: number, b: number, p: number) => a + (b - a) * p;
 
 const applyCam = (
@@ -114,12 +125,12 @@ const applyCam = (
       return { pos: [pos[0] * 0.5, 0.85, look[2] + R * 0.95], look: [look[0], 2.15, look[2]], fov: 40 };
     case "high":
       return { pos: [pos[0], 4.6, look[2] + R * 0.95], look: [look[0], 1.2, look[2]], fov: 38 };
-    case "close":
-      return { pos: [pos[0], 2.35, look[2] + R * lerpN(0.7, 0.62, p)], look: [look[0], 2.05, look[2]], fov: 34 };
+    case "close": // 확대 금지(2026-12-08): 기본 거리 유지, 살짝 낮은 각도만
+      return { pos: [pos[0], 2.0, look[2] + R * 1.02], look, fov: 38 };
     case "wide":
       return { pos: [pos[0], 3.1, look[2] + R * 1.18], look, fov: 44 };
     case "push":
-      return { pos: [pos[0], pos[1], look[2] + R * lerpN(1.25, 0.97, p)], look, fov: 38 };
+      return { pos: [pos[0], pos[1], look[2] + R * lerpN(1.12, 1.04, p)], look, fov: 38 };
     default:
       return { pos, look, fov: 38 };
   }
@@ -172,6 +183,9 @@ const Hero: React.FC<React.ComponentProps<typeof VoxelCharacter>> = (props) => {
       speaking={d.speaking}
       entrance={d.cover ? "none" : ENTRANCES[d.variant % ENTRANCES.length]}
       entranceDir={d.variant % 2 ? 1 : -1}
+      gender={d.heroGender}
+      style={0}
+      scale={CHAR_SCALE_SOLO}
       {...props}
     />
   );
@@ -180,7 +194,7 @@ const Hero: React.FC<React.ComponentProps<typeof VoxelCharacter>> = (props) => {
 const Partner: React.FC<React.ComponentProps<typeof VoxelCharacter>> = (props) => {
   const d = useContext(DirectionCtx);
   const act = d.partnerAction || (d.action ? PARTNER_REACT[d.action] : undefined);
-  return <VoxelCharacter action={act} entrance={d.cover ? "none" : "pop"} {...props} />;
+  return <VoxelCharacter action={act} entrance={d.cover ? "none" : "pop"} gender={d.partnerGender} style={1} scale={CHAR_SCALE_PAIR} {...props} />;
 };
 
 const TwoOrOneCharacters: React.FC<{
@@ -204,7 +218,7 @@ const TwoOrOneCharacters: React.FC<{
           mood={mood}
           position={[-spacing, 0, 0.25]}
           rotation={[0, 0.34, 0]}
-          scale={0.94}
+          scale={CHAR_SCALE_PAIR}
           talk={talk}
           wave={wave}
           jump={jump}
@@ -215,7 +229,7 @@ const TwoOrOneCharacters: React.FC<{
           mood={mood === "tired" ? "curious" : "happy"}
           position={[spacing, 0, 0.25]}
           rotation={[0, -0.34, 0]}
-          scale={0.94}
+          scale={CHAR_SCALE_PAIR}
           phase={14}
           talk={false}
           speaking={false}
@@ -231,7 +245,7 @@ const TwoOrOneCharacters: React.FC<{
       mood={mood}
       position={[0, 0, 0.25]}
       rotation={[0, 0.08, 0]}
-      scale={1.02}
+      scale={CHAR_SCALE_SOLO}
       talk={talk}
       wave={wave}
       jump={jump}
@@ -686,9 +700,9 @@ export const RainbowSky3D: React.FC<SceneStageProps> = ({
       </group>
 
       {/* Hero + 2 Friends */}
-      <VoxelCharacter frame={frame} palette={VOXEL_PALETTES.wood} mood="happy" position={[-1.5, 0, -0.2]} rotation={[0, 0.25, 0]} scale={0.9} phase={8} jump={jump} action="sway" />
+      <VoxelCharacter frame={frame} palette={VOXEL_PALETTES.wood} mood="happy" position={[-1.5, 0, -0.2]} rotation={[0, 0.25, 0]} scale={0.6} phase={8} gender="♀" style={2} jump={jump} action="sway" />
       <Hero frame={frame} palette={resolvePalette(palette)} mood={mood} position={[0, 0, 0.35]} wave={wave} talk={talk} />
-      <VoxelCharacter frame={frame} palette={VOXEL_PALETTES.fire} mood="happy" position={[1.5, 0, -0.2]} rotation={[0, -0.25, 0]} scale={0.9} phase={16} jump={jump} action="cheer" />
+      <VoxelCharacter frame={frame} palette={VOXEL_PALETTES.fire} mood="happy" position={[1.5, 0, -0.2]} rotation={[0, -0.25, 0]} scale={0.6} phase={16} gender="♂" style={1} jump={jump} action="cheer" />
     </>
   );
 };
@@ -815,6 +829,8 @@ export const BrightVoxelStage: React.FC<SceneStageProps & { backdrop: BackdropKe
     dur: rest.dur,
     cover: Boolean(rest.coverMode),
     frameShift: rest.frameShift,
+    heroGender: rest.heroGender,
+    partnerGender: rest.partnerGender,
   };
   let scene: React.ReactNode;
   switch (backdrop) {

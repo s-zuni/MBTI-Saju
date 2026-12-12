@@ -527,7 +527,7 @@ const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: numbe
   const camera = s.cams[k] || s.cams[0];
   const sinceCut = f - cuts[k];
   // 컷 순간 살짝 펀치 줌 (하드컷을 또렷하게)
-  const punch = cover ? 1 : 1 + 0.07 * (1 - appear(sinceCut, 0, 6));
+  const punch = 1; // 확대 펀치 줌 제거 (2026-12-08)
   const speaking = s.words.some((w) => tAbs >= w.s - 0.03 && tAbs <= w.e + 0.05);
   const solo = s.solo;
   const isHook = index === 0;
@@ -552,6 +552,8 @@ const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: numbe
             coverMode={isHook}
             jump={s.id === "reveal" || s.id === "shift"}
             crowd={s.crowd ? PARTNER : null}
+            heroGender={DATA.hero.gender}
+            partnerGender={DATA.partner.gender}
           />
         </ThreeCanvas>
       </AbsoluteFill>

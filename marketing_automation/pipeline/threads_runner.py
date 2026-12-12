@@ -249,6 +249,20 @@ def main():
                     posts[-1] = new_cta
             except Exception as cta_err:
                 print(f"[CTA][WARN] 서비스 링크 재조정 실패 → 시트 원문 유지: {cta_err}")
+        # 직접 링크 정책: 간접 CTA -> mbtiju.com 딥링크, CTA 없는 글 절반에 딥링크 답글 추가 (cta.apply_direct_link_policy)
+        try:
+            from pipeline.cta import apply_direct_link_policy
+
+            posts, has_cta, link_decision = apply_direct_link_policy(
+                posts, has_cta,
+                category=selected_sheet_post.category,
+                topic_tag=selected_sheet_post.topic_tag,
+                cta_kind=selected_sheet_post.cta_kind,
+                hint_key=selected_sheet_post.service_hint,
+            )
+            print(f"[CTA] 직접 링크 정책: {link_decision}")
+        except Exception as link_err:
+            print(f"[CTA][WARN] 직접 링크 정책 적용 실패 → 기존 CTA 유지: {link_err}")
         thread = GeneratedThread(
             category=selected_sheet_post.category,
             topic_tag=selected_sheet_post.topic_tag,

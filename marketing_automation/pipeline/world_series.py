@@ -383,8 +383,11 @@ def world_cast(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
     h = plan.get("hero") or {}
     name = sanitize_title(str(h.get("name") or "지우"))[:4] or "지우"
     traits = [sanitize_title(str(t))[:4] for t in (plan.get("typeTraits") or []) if str(t).strip()][:3] or ["?", "?", "?"]
+    import datetime
+
+    g = "♀" if datetime.date.today().toordinal() % 2 == 0 else "♂"  # 주인공 성별은 회차마다 번갈아
     return {
-        "hero": {"name": name, "sub": sanitize_title(str(h.get("sub") or "평범한 직장인"))[:10], "traits": ["현실", "주인공", "관찰자"],
+        "hero": {"name": name, "gender": g, "sub": sanitize_title(str(h.get("sub") or "평범한 직장인"))[:10], "traits": ["현실", "주인공", "관찰자"],
                  "palette": c["heroPalette"], "color": PALETTE_COLOR.get(c["heroPalette"], "#ffe066")},
         "partner": {"name": c["short"], "sub": "80억 명 전부", "traits": traits,
                     "palette": c["typePalette"], "color": PALETTE_COLOR.get(c["typePalette"], "#ffe066")},

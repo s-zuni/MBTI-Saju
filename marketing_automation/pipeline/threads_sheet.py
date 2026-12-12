@@ -226,7 +226,12 @@ def _normalize_image_target(raw: str) -> str:
 
 
 def resolve_post_images(post: ScheduledSheetPost, total_posts: int) -> Dict[int, List[str]]:
-    """시트 행의 image_urls와 image_target('main' | 'cta')을 publish_thread용 {post_idx: [urls]}로 변환합니다."""
+    """시트 행의 image_urls와 image_target('main' | 'cta')을 publish_thread용 {post_idx: [urls]}로 변환합니다.
+
+    2026-12-12: 사진 첨부 글의 조회가 무사진 대비 크게 낮아 사진 첨부를 기본 중지. 다시 켜려면 THREADS_IMAGES_ENABLED=1.
+    """
+    if (os.getenv("THREADS_IMAGES_ENABLED", "0") or "").strip().lower() not in ("1", "true", "on", "yes"):
+        return {}
     if not post.image_urls or total_posts <= 0:
         return {}
     if post.image_target == "main":

@@ -385,6 +385,48 @@ def retarget_threads_cta(main_post: str, cta_text: str, category: str = "", topi
     return service_threads_cta(key, seed=seed, source=source), f"retarget {cur or '-'} -> {key}"
 
 
+# ─────────────────────────────────────────────────────────────
+# Threads 직접 링크 정책 (2026-12-12)
+# 12/01 '링크·사진 30% 상한' 이후 CTA 없는 글이 34편 중 3편 -> 31편 중 15편으로 늘고, 사진 첨부 글의 조회 중앙값이
+# 무사진 대비 크게 낮아(프로필 유도 기준 173 vs 1,056) 유입이 줄었다. 게시 직전에
+#   - 링크 없는 간접(프로필 유도) CTA -> 주제 서비스 mbtiju.com 딥링크 CTA로 교체(카톡 상담 CTA는 유지)
+#   - CTA 없는 글 -> 절반(THREADS_NOCTA_LINK_RATIO, 기본 0.5)에 딥링크 CTA 답글 추가
+# 끄려면 THREADS_DIRECT_LINK=0.
+# ─────────────────────────────────────────────────────────────
+def _env_on(name: str, default: str) -> bool:
+    return (os.getenv(name, default) or "").strip().lower() not in ("0", "false", "off", "no", "")
+
+
+def apply_direct_link_policy(posts: List[str], has_cta: bool, category: str = "", topic_tag: str = "",
+                             cta_kind: str = "", hint_key: str = "", source: str = "threads"
+                             ) -> Tuple[List[str], bool, str]:
+    """반환: (posts, has_cta, 결정 로그). posts[0]은 본문, has_cta면 마지막 글이 CTA 답글."""
+    if not posts or not _env_on("THREADS_DIRECT_LINK", "1"):
+        return posts, has_cta, "off"
+    main = posts[0]
+    key = classify_service(main, category, hint_key, topic_tag)
+    if key == "consult":
+        key = "saju"
+    seed = sum(ord(c) for c in (main or "")[:60])
+    out = list(posts)
+    if has_cta and len(out) >= 2:
+        last = out[-1] or ""
+        if extract_urls(last):
+            return out, True, "keep(already has link)"
+        if "카톡" in (cta_kind or "") or "카톡" in last:
+            return out, True, "keep(kakao consult)"
+        out[-1] = service_threads_cta(key, seed=seed, source=source)
+        return out, True, f"indirect -> direct {key}"
+    try:
+        ratio = float(os.getenv("THREADS_NOCTA_LINK_RATIO", "0.5"))
+    except ValueError:
+        ratio = 0.5
+    if (seed % 100) < int(ratio * 100):
+        out.append(service_threads_cta(key, seed=seed, source=source))
+        return out, True, f"none -> direct {key}"
+    return out, has_cta, "keep(no cta, ratio skip)"
+
+
 # kind -> [(릴스 마지막 씬 나레이션, 인스타 캡션 CTA, Threads 답글 CTA 템플릿({url}))]
 # Threads 템플릿의 {url}은 kind에 따라 kakao chat, premium 또는 메인 주소로 채워진다(pick_threads_cta).
 CTA_PLANS = {
