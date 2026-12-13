@@ -28,6 +28,7 @@ from pipeline.threads_content import (
     _ensure_bracket_title,
     _has_polite_ending,
     _sanitize_tag,
+    format_threads_readability,
 )
 from pipeline.threads_sheet import (
     DEFAULT_THREADS_SHEET_ID,
@@ -541,18 +542,24 @@ def _sanitize_generated_body(text: str) -> str:
     cleaned = re.sub(r"https?://\S+", "", cleaned).strip()
     # 괄호 한자 병기 '목(木)', '정미(丁未)' 는 괄호째 제거
     cleaned = re.sub(r"\s?\([一-鿿\s,·]+\)", "", cleaned)
-    return _clean_post(cleaned)
+    return format_threads_readability(_clean_post(cleaned), is_main=True)
 
 
 def _body_quality_issue(body: str) -> str:
     """발행 불가 사유를 반환(문제 없으면 빈 문자열)."""
-    rest = "\n".join((body or "").strip().splitlines()[1:]).strip()
+    lines = (body or "").strip().splitlines()
+    rest = "\n".join(lines[1:]).strip()
     if len(rest) < MIN_BODY_CHARS:
         return f"본문 부족({len(rest)}자)"
     if _HANJA_RE.search(body or ""):
         return "한자 포함"
     if _has_polite_ending([body]):
         return "존댓말 포함"
+    non_empty_rest = [l.strip() for l in lines[1:] if l.strip()]
+    if len(non_empty_rest) < 3:
+        return f"줄바꿈 부족({len(non_empty_rest)}줄)"
+    if max((len(l) for l in non_empty_rest), default=0) > 120:
+        return "과도하게 긴 줄(120자 초과)"
     return ""
 
 
@@ -713,8 +720,8 @@ def generate_30day_sheet_rows(
         for bp in batch:
             item = accepted[(bp.day_num, bp.slot)]
             main_clean = _sanitize_generated_body(item.main_post)
-            r1_clean = _clean_post(item.reply1) if (bp.topic_tag == "타로" and (item.reply1 or "").strip()) else ""
-            r2_clean = _clean_post(item.reply2) if (bp.topic_tag == "타로" and (item.reply2 or "").strip()) else ""
+            r1_clean = format_threads_readability(_clean_post(item.reply1), is_main=False) if (bp.topic_tag == "타로" and (item.reply1 or "").strip()) else ""
+            r2_clean = format_threads_readability(_clean_post(item.reply2), is_main=False) if (bp.topic_tag == "타로" and (item.reply2 or "").strip()) else ""
 
             cta_type, cta_text = build_v2_custom_cta(
                 main_post=main_clean,

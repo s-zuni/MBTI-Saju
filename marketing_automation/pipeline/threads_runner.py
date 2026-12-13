@@ -228,6 +228,12 @@ def main():
             )
 
         posts = list(selected_sheet_post.posts)
+        # 혹시 시트에 줄바꿈 없는 한 덩어리 글이 남아있더라도 게시 직전 가독성 줄바꿈 자동 보정
+        from pipeline.threads_content import format_threads_readability
+        posts = [
+            format_threads_readability(p, is_main=(idx == 0))
+            for idx, p in enumerate(posts)
+        ]
         has_cta = selected_sheet_post.has_cta
         if args.with_cta and not has_cta:
             posts.append(build_cta(posts[0], selected_sheet_post.category))

@@ -272,6 +272,118 @@ def _has_polite_ending(posts: list) -> bool:
     return any(bool(_POLITE_LINE_RE.search(p or "")) for p in posts)
 
 
+def _split_inline_structure(text: str) -> str:
+    """한 줄에 붙어 있는 번호 목록·MBTI 비교·타로 선택 해석·긴 문장들을 가독성 있게 줄바꿈합니다."""
+    if not text:
+        return ""
+
+    out_lines: List[str] = []
+    for raw_line in text.splitlines():
+        line = re.sub(r"[ \t]+", " ", raw_line).strip()
+        if not line:
+            out_lines.append("")
+            continue
+        # URL이 있는 줄은 건드리지 않음
+        if "http://" in line or "https://" in line:
+            out_lines.append(line)
+            continue
+
+        # 1) 인라인 번호 목록 분리: "... 1. xxx 2. xxx 3. xxx"
+        #    (단, 문장 끝의 "1번 / 2번 / 3번" 선택지 나열은 건드리지 않음)
+        s = re.sub(r"(?<!^)(?<=\s)([1-9])\.\s+", r"\n\1. ", line)
+        # "1번: ... 2번: ... 3번: ..." / "1번 카드는 ... 2번 카드는 ... 3번 카드는 ..."
+        s = re.sub(r"(?<!^)(?<=\s)([1-9]번\s*[:\-])", r"\n\1", s)
+        s = re.sub(r"(?<!^)(?<=\s)([1-9]번\s+(?:고른|카드))", r"\n\1", s)
+        # "ISTJ·INTJ — ... ENFJ·ESFJ — ..." 처럼 인라인 대시 유형 비교가 붙어 있는 경우
+        s = re.sub(r"(?<!^)(?<=\s)([EI][NS][FT][JP](?:[·/,][EI][NS][FT][JP])*\s*[—\-])", r"\n\1", s)
+
+        # 2) 번호 분리 후 긴 줄(>55자) 또는 번호 항목 뒤에 다른 문장이 붙은 경우 문장 종결(. ? !) 뒤에서 줄바꿈
+        sub_lines: List[str] = []
+        for seg in s.splitlines():
+            seg = seg.strip()
+            if not seg:
+                continue
+            is_numbered = bool(re.match(r"^(?:[1-9]\.\s|[1-9]번\s*[:\-]|[1-9]번\s+(?:고른|카드))", seg))
+            if not is_numbered and len(seg) <= 55:
+                sub_lines.append(seg)
+                continue
+            # 소수점(0.5), 번호(1. ), 말줄임표(...), 따옴표 안 짧은 끝 제외
+            broken = re.sub(r"(?<!\d)(?<!\.)([.?!])(?!\.)\s+(?=[^\"'”’\s])", r"\1\n", seg)
+            # 분리했는데 앞쪽 1~2글자 번호('1.')만 혼자 떨어졌으면 다시 합침
+            parts = [p.strip() for p in broken.splitlines() if p.strip()]
+            merged: List[str] = []
+            for p in parts:
+                if merged and re.match(r"^[1-9]\.$", merged[-1]):
+                    merged[-1] = f"{merged[-1]} {p}"
+                else:
+                    merged.append(p)
+            sub_lines.extend(merged)
+
+        out_lines.extend(sub_lines)
+
+    # 3) 빈 줄 리듬 정리: 번호 목록 앞/뒤, 마지막 질문 줄 앞에 여백 추가
+    cleaned: List[str] = []
+    is_list_item = lambda l: bool(re.match(r"^(?:[1-9]\.\s|[1-9]번\s*[:\-]|[1-9]번\s+(?:고른|카드)|[EI][NS][FT][JP](?:[·/,][EI][NS][FT][JP])*\s*[—\-])", l))
+    non_empty_indices = [i for i, l in enumerate(out_lines) if l]
+    last_non_empty = non_empty_indices[-1] if non_empty_indices else -1
+
+    for i, l in enumerate(out_lines):
+        if not l:
+            if cleaned and cleaned[-1] != "":
+                cleaned.append("")
+            continue
+        prev = cleaned[-1] if cleaned else None
+        if prev is not None and prev != "":
+            # 일반 문장 -> 번호 목록 시작
+            if is_list_item(l) and not is_list_item(prev):
+                cleaned.append("")
+            # 번호 목록 끝 -> 일반 문장 시작
+            elif not is_list_item(l) and is_list_item(prev):
+                cleaned.append("")
+            # 마지막 줄이 질문형(?)이고 본문이 꽤 길면 앞에 한 줄 띄움
+            elif i == last_non_empty and l.endswith("?") and len(non_empty_indices) >= 4:
+                cleaned.append("")
+        cleaned.append(l)
+
+    res = "\n".join(cleaned)
+    return re.sub(r"\n{3,}", "\n\n", res).strip()
+
+
+def format_threads_readability(text: str, is_main: bool = True) -> str:
+    """
+    Threads 본문/답글의 줄바꿈을 깔끔하게 보정합니다.
+    - 이미 줄바꿈이 잘 되어 있는 글(모든 비-URL 줄이 80자 이하이고 인라인 번호 목록이 없음)은 원형 그대로 보존.
+    - 한 덩어리 줄글이나 인라인 번호 목록이 붙어 있는 글만 읽기 좋게 줄바꿈합니다.
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return ""
+    if is_main:
+        raw = _ensure_bracket_title(raw)
+
+    lines = raw.splitlines()
+    non_url_lines = [l.strip() for l in lines if l.strip() and "http://" not in l and "https://" not in l]
+    has_inline_list = any(
+        re.search(r"(?<!^)(?<=\s)(?:[1-9]\.\s+|[1-9]번\s*[:\-]|[1-9]번\s+(?:고른|카드))", l)
+        for l in non_url_lines
+    )
+    max_len = max((len(l) for l in non_url_lines), default=0)
+
+    # 이미 깔끔하면 1글자도 건드리지 않음
+    if not has_inline_list and max_len <= 55:
+        return re.sub(r"\n{3,}", "\n\n", raw).strip()
+
+    if is_main and lines and re.match(r"^<[^<>]+>$", lines[0].strip()):
+        title = lines[0].strip()
+        rest = "\n".join(lines[1:]).lstrip("\n")
+        formatted_rest = _split_inline_structure(rest)
+        if formatted_rest:
+            return _trim(f"{title}\n\n{formatted_rest}")
+        return _trim(title)
+
+    return _trim(_split_inline_structure(raw))
+
+
 def _clean_post(text: str) -> str:
     """이모지 제거 + 반말 보정 + 길이 제한을 한 번에 수행합니다."""
     return _trim(_convert_polite_to_banmal(_strip_emojis(text)))

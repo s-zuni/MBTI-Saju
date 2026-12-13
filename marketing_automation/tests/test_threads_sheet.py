@@ -36,6 +36,23 @@ class BracketTitleAndCtaPolicyTest(unittest.TestCase):
             "<이미 꺽새 제목>\n\n본문",
         )
 
+    def test_format_threads_readability_splits_dense_list_and_sentences(self):
+        dense = (
+            "<테스트 제목>\n\n"
+            "요즘 이런 사람 진짜 많지? 사주 보면 다 이유가 있음. "
+            "1. 첫 번째 특징임 2. 두 번째 특징임 3. 세 번째 특징임. "
+            "이거 진짜 맞지 않냐? 너는 몇 개 해당됨?"
+        )
+        out = tc.format_threads_readability(dense, is_main=True)
+        self.assertIn("\n\n1. 첫 번째 특징임\n2. 두 번째 특징임\n3. 세 번째 특징임.\n\n", out)
+        self.assertTrue(out.endswith("\n\n너는 몇 개 해당됨?"))
+        # 이미 깔끔한 글은 원형 그대로 보존
+        clean = "<제목>\n\n첫 줄임\n둘째 줄임\n\n너는 어떰?"
+        self.assertEqual(tc.format_threads_readability(clean, is_main=True), clean)
+        # 본문 품질 검사: 줄바꿈 부족 차단
+        long_single_line = "<제목>\n\n" + ("가" * 140)
+        self.assertIn("줄바꿈 부족", tsr._body_quality_issue(long_single_line))
+
     def test_threads_ctas_have_no_price_and_no_legacy_credit_words(self):
         for kind, plans in cta.CTA_PLANS.items():
             for _, _, th_tpl in plans:
@@ -196,9 +213,10 @@ class ThreadsSheetRefillTest(unittest.TestCase):
 
     def test_body_quality_rejects_title_only_hanja_and_polite(self):
         self.assertIn("본문 부족", tsr._body_quality_issue("<제목만 있는 글>"))
-        self.assertEqual(tsr._body_quality_issue("<제목>\n\n" + FILLER), "")
-        self.assertEqual(tsr._body_quality_issue("<제목>\n\n" + FILLER + " 丙"), "한자 포함")
-        cleaned = tsr._sanitize_generated_body("<제목>\n\n정미(丁未)년은 목(木) 기운 얘기임\n" + FILLER)
+        multi_line_filler = "첫 번째 특징임.\n두 번째 특징임.\n세 번째 특징임.\n" + FILLER[:40] + "\n" + FILLER[:40] + "\n" + FILLER[:40]
+        self.assertEqual(tsr._body_quality_issue("<제목>\n\n" + multi_line_filler), "")
+        self.assertEqual(tsr._body_quality_issue("<제목>\n\n" + multi_line_filler + " 丙"), "한자 포함")
+        cleaned = tsr._sanitize_generated_body("<제목>\n\n정미(丁未)년은 목(木) 기운 얘기임\n" + multi_line_filler)
         self.assertNotRegex(cleaned, r"[一-鿿]")
 
     def test_generate_30day_sheet_rows_with_mock_llm(self):
@@ -215,7 +233,7 @@ class ThreadsSheetRefillTest(unittest.TestCase):
                         tsr.GeneratedSlotItem(
                             day_num=d,
                             slot=sl,
-                            main_post=f"<Day {d} {sl} 타로 3택 테스트>\n\n" + FILLER + "\n\n1번 / 2번 / 3번 중 하나 골라봐",
+                            main_post=f"<Day {d} {sl} 타로 3택 테스트>\n\n첫 번째 상황 설명임.\n두 번째 상황 설명임.\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n\n1번 / 2번 / 3번 중 하나 골라봐",
                             reply1="1번 고른 사람\n\n좋은 소식 올 흐름임",
                             reply2="2번 고른 사람\n\n조금 기다려라\n\n3번 고른 사람\n\n먼저 연락해봐",
                         )
@@ -225,7 +243,7 @@ class ThreadsSheetRefillTest(unittest.TestCase):
                         tsr.GeneratedSlotItem(
                             day_num=d,
                             slot=sl,
-                            main_post=f"<Day {d} {sl} {tag} 사찰 팩폭>\n\n일상 특징 3가지임\n" + FILLER + "\n너도 해당됨?",
+                            main_post=f"<Day {d} {sl} {tag} 사찰 팩폭>\n\n일상 특징 3가지임\n1. 첫째 특징\n2. 둘째 특징\n3. 셋째 특징\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n너도 해당됨?",
                             reply1="",
                             reply2="",
                         )
