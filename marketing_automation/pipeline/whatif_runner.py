@@ -989,6 +989,18 @@ def run_whatif_pipeline(
     print("\n[4/5] 🔍 QA...")
     qa = _run_ffmpeg_qa(ffmpeg_bin, video_path)
     print(f"  📊 black={len(qa['black_segments'])}, mean={qa['mean_volume_db']}dB, max={qa['max_volume_db']}dB")
+    # 게시 전 육안 검수용 콘택트 시트(4x3). WHATIF_REVIEW_HOLD=1 이면 게시하지 않고 여기서 멈춘다.
+    contact_path = out_dir / "auto_whatif_contact.jpg"
+    try:
+        fps = max(0.1, 12 / max(total, 1.0))
+        subprocess.run([ffmpeg_bin, "-v", "error", "-y", "-i", str(video_path), "-vf",
+                        f"fps={fps:.4f},scale=270:-2,tile=4x3", "-frames:v", "1", str(contact_path)], check=True)
+        print(f"  🖼️ 검수용 콘택트 시트: {contact_path}")
+    except Exception as e:  # noqa: BLE001
+        print(f"  [WARN] 콘택트 시트 생성 실패(게시와 무관): {e}")
+    if os.getenv("WHATIF_REVIEW_HOLD", "").strip().lower() in ("1", "true", "yes"):
+        print("  ⏸️ WHATIF_REVIEW_HOLD=1: 렌더·QA까지만 하고 게시는 건너뜁니다.")
+        publish_insta = publish_youtube = False
     caption = _clean_caption_ig(world_caption(c, plan) if world else str(plan.get("caption") or ""), hook)
     if not caption.startswith(hook):
         caption = f"{hook}\n\n{caption}"
