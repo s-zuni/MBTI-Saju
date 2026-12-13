@@ -12,7 +12,7 @@ import GuestProfileCard from './GuestProfileCard';
 import FunnelBottomCta from './FunnelBottomCta';
 import ReportErrorBoundary from './common/ReportErrorBoundary';
 import StreamingStatusBanner from './common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, peekPaidServiceTicket, removePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 
 interface PrefillData {
     targetName: string;
@@ -71,6 +71,7 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
     const reportRef = useRef<HTMLDivElement>(null);
     const ticketCheckedRef = useRef(false);
     const receiptTokenRef = useRef<string | null>(null);
+    const ticketOrderIdRef = useRef<string | null>(null);
     const lastPayloadRef = useRef<any>(null);
     const [hasStarted, setHasStarted] = useState(false);
     const [localError, setLocalError] = useState<string | null>(null);
@@ -94,6 +95,8 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
         onFinish: ({ object, error: validationError }) => {
             if (object) {
                 setLocalError(null);
+                // 결과 생성 성공 시에만 티켓 삭제 (실패 시에는 남겨 재시도·새로고침 후 복구 가능)
+                removePaidServiceTicket('COMPATIBILITY', ticketOrderIdRef.current || undefined);
                 if (refreshCredits) {
                     refreshCredits();
                 }
@@ -107,6 +110,12 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
         },
         onError: (err) => {
             console.error('[CompatibilityModal] Analysis failed:', err);
+            // 이미 사용 처리된/유효하지 않은 영수증이면 더 이상 재사용할 수 없으므로 티켓을 정리
+            const msg = String((err as any)?.message || '');
+            if (msg.includes('INVALID_OR_USED_RECEIPT') || msg.includes('유효하지 않거나 이미 사용된')) {
+                removePaidServiceTicket('COMPATIBILITY', ticketOrderIdRef.current || undefined);
+                receiptTokenRef.current = null;
+            }
             setLocalError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
         }
     });
@@ -114,9 +123,10 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
     useEffect(() => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
-        const ticket = consumePaidServiceTicket('COMPATIBILITY');
+        const ticket = peekPaidServiceTicket('COMPATIBILITY');
         if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
+            ticketOrderIdRef.current = ticket.orderId;
             if (ticket.payload) {
                 lastPayloadRef.current = ticket.payload;
                 setHasStarted(true);
@@ -130,7 +140,7 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
                 if (p.targetMbti && p.targetMbti !== '미입력') setTargetMbti(p.targetMbti);
                 submit(p);
             } else {
-                savePaidServiceTicket(ticket);
+                // 티켓은 localStorage에 그대로 남아 있으므로 입력 후 분석 시 receiptTokenRef로 호출된다.
                 setLocalError('결제가 완료되었습니다. 정보를 입력하신 뒤 분석 버튼을 눌러 주세요.');
             }
         }

@@ -149,6 +149,43 @@ export function savePaidServiceTicket(ticket: PendingServiceOrder): void {
   }
 }
 
+/**
+ * 티켓을 삭제하지 않고 조회만 한다. 결과 생성이 성공한 뒤 `removePaidServiceTicket`으로 지운다.
+ * (분석 실패·새로고침·창 닫힘 시에도 영수증 토큰이 남아 재시도할 수 있게 하기 위함)
+ */
+export function peekPaidServiceTicket(
+  acceptedTypes: ServiceType | ServiceType[]
+): PendingServiceOrder | null {
+  const list = Array.isArray(acceptedTypes) ? acceptedTypes : [acceptedTypes];
+  try {
+    const rawTickets = localStorage.getItem(PAID_TICKETS_KEY);
+    if (!rawTickets) return null;
+    const tickets: Record<string, PendingServiceOrder> = JSON.parse(rawTickets);
+    for (const type of list) {
+      if (tickets[type]) return tickets[type];
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function removePaidServiceTicket(serviceType: ServiceType, orderId?: string): void {
+  try {
+    const rawTickets = localStorage.getItem(PAID_TICKETS_KEY);
+    if (!rawTickets) return;
+    const tickets: Record<string, PendingServiceOrder> = JSON.parse(rawTickets);
+    const current = tickets[serviceType];
+    if (!current) return;
+    // 그 사이 새로 결제된 다른 주문의 티켓을 지우지 않도록 orderId가 주어지면 일치할 때만 삭제
+    if (orderId && current.orderId !== orderId) return;
+    delete tickets[serviceType];
+    localStorage.setItem(PAID_TICKETS_KEY, JSON.stringify(tickets));
+  } catch {
+    // ignore
+  }
+}
+
 export function consumePaidServiceTicket(
   acceptedTypes: ServiceType | ServiceType[]
 ): PendingServiceOrder | null {

@@ -237,10 +237,19 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
         (error) => ({ ok: false as const, error })
     );
 
+    // 클라이언트 이탈(모바일 앱 전환·탭 닫기 등)과 AI 실패를 구분한다.
+    // - AI 생성이 끝나기 전에 클라이언트가 끊으면: 결과를 못 받았으므로 영수증을 복구(재시도 가능).
+    // - AI 생성이 이미 끝난 뒤에 끊으면: 결과를 전달받았을 수 있으므로 복구하지 않는다(무료 재사용 방지).
+    let clientCancelled = false;
+    let aiCompleted = false;
+
     return new ReadableStream<Uint8Array>({
         async start(streamController) {
             try {
                 for await (const chunk of started.textStream) {
+                    if (clientCancelled) {
+                        throw new Error(`[${label}] client disconnected mid-stream`);
+                    }
                     if (chunk) {
                         streamController.enqueue(encoder.encode(chunk));
                     }
@@ -249,17 +258,28 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
                 if (!objRes.ok || !objRes.value) {
                     throw (objRes.ok ? new Error(`[${label}] Schema validation returned empty object`) : objRes.error);
                 }
+                aiCompleted = true;
                 if (onFinishValid) {
                     await onFinishValid(objRes.value);
                 }
                 streamController.close();
             } catch (err) {
+                if (clientCancelled) {
+                    console.warn(`[${label}] client disconnected (aiCompleted=${aiCompleted})`);
+                    if (!aiCompleted && onFailure) {
+                        await onFailure();
+                    }
+                    return;
+                }
                 console.error(`[${label}] mid-stream error (${started.providerName}):`, err);
                 if (onFailure) {
                     await onFailure();
                 }
                 streamController.error(err);
             }
+        },
+        cancel() {
+            clientCancelled = true;
         },
     });
 }
@@ -321,25 +341,43 @@ export async function streamTextWithFallback({
             clearTimeout(timer);
             const encoder = new TextEncoder();
 
+            // 클라이언트 이탈과 AI 실패 구분: 생성 완료 전 이탈만 영수증 복구, 완료 후 이탈은 복구하지 않음
+            let clientCancelled = false;
+            let aiCompleted = false;
+
             return new ReadableStream<Uint8Array>({
                 async start(streamController) {
                     try {
                         streamController.enqueue(encoder.encode(first.value));
                         while (true) {
+                            if (clientCancelled) {
+                                throw new Error(`[${label}] client disconnected mid-stream`);
+                            }
                             const next = await iterator.next();
                             if (next.done) break;
                             if (next.value) {
                                 streamController.enqueue(encoder.encode(next.value));
                             }
                         }
+                        aiCompleted = true;
                         streamController.close();
                     } catch (err) {
+                        if (clientCancelled) {
+                            console.warn(`[${label}] client disconnected (aiCompleted=${aiCompleted})`);
+                            if (!aiCompleted && onFailure) {
+                                await onFailure();
+                            }
+                            return;
+                        }
                         console.error(`[${label}] mid-stream error (${providerName}):`, err);
                         if (onFailure) {
                             await onFailure();
                         }
                         streamController.error(err);
                     }
+                },
+                cancel() {
+                    clientCancelled = true;
                 },
             });
         } catch (error) {
