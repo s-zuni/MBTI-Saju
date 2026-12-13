@@ -13,7 +13,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload, trackShare } from '../utils/analytics';
 
 const TarotCardBack = ({ className = "" }: { className?: string }) => (
@@ -99,11 +99,17 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 trackAiAnalysisResult({ serviceType: 'TAROT', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setTarotError(null);
+                // 결과 생성 성공 시에만 티켓 삭제 (실패 시 남겨 재시도·새로고침 후 복구 가능)
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
                 trackAiAnalysisResult({ serviceType: 'TAROT', status: 'complete' });
             }
         },
         onError: (error) => {
             console.error('[TarotPage] Analysis failed:', error);
+            if (isUsedReceiptError(error)) {
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
+                receiptTokenRef.current = null;
+            }
             setTarotError('타로 해석을 불러오는 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
             trackAiAnalysisResult({ serviceType: 'TAROT', status: 'error', errorReason: error?.message });
         }
@@ -112,7 +118,7 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
     useEffect(() => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
-        const ticket = consumePaidServiceTicket('TAROT');
+        const ticket = peekPaidServiceTicket('TAROT');
         if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
             if (ticket.payload) {
@@ -128,7 +134,6 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 setStep('result');
                 submit(ticket.payload);
             } else {
-                savePaidServiceTicket(ticket);
                 setTarotError('결제가 완료되었습니다. 카드를 뽑으시면 바로 해석이 시작됩니다.');
             }
         }

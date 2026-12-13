@@ -13,7 +13,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload } from '../utils/analytics';
 
 const MBTI_LIST = [
@@ -236,11 +236,17 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
                 trackAiAnalysisResult({ serviceType: getServiceKey(activeTab), status: 'error', errorReason: 'validation_failed' });
             } else {
                 setError(null);
+                // 결과 생성 성공 시에만 티켓 삭제 (실패 시 남겨 재시도·새로고침 후 복구 가능)
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
                 trackAiAnalysisResult({ serviceType: getServiceKey(activeTab), status: 'complete' });
             }
         },
         onError: (err) => {
             console.error('[RelationshipPage] Analysis failed:', err);
+            if (isUsedReceiptError(err)) {
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
+                receiptTokenRef.current = null;
+            }
             setError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
             trackAiAnalysisResult({ serviceType: getServiceKey(activeTab), status: 'error', errorReason: err?.message });
         }
@@ -249,7 +255,7 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
     useEffect(() => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
-        const ticket = consumePaidServiceTicket([
+        const ticket = peekPaidServiceTicket([
             'LOVE_COUPLE',
             'LOVE_MARRIED',
             'LOVE_MARRIAGE',
@@ -281,7 +287,6 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
                         : ticket.serviceType === 'LOVE_CRUSH' ? 'crush'
                         : 'couple';
                 setActiveTab(typeFromService);
-                savePaidServiceTicket(ticket);
                 setError('결제가 완료되었습니다. 상대방 정보를 입력하신 뒤 [결과 확인하기]를 눌러 주세요.');
             }
         }

@@ -43,7 +43,9 @@ import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import {
   buildServiceRequestHeaders,
-  consumePaidServiceTicket,
+  isUsedReceiptError,
+  peekPaidServiceTicket,
+  removePaidServiceTicketByReceipt,
   startServicePayment,
 } from '../utils/servicePayCheckout';
 import {
@@ -272,10 +274,16 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
         trackAiAnalysisResult({ serviceType: 'SAJU_MATE', status: 'error', errorReason: 'validation_failed' });
       } else {
         setGenError(null);
+        // 결과 생성 성공 시에만 티켓 삭제 (실패 시 남겨 재시도·새로고침 후 복구 가능)
+        removePaidServiceTicketByReceipt(receiptTokenRef.current);
       }
     },
     onError: (err) => {
       console.error('[SajuMatePage] AI Error:', err);
+      if (isUsedReceiptError(err)) {
+        removePaidServiceTicketByReceipt(receiptTokenRef.current);
+        receiptTokenRef.current = null;
+      }
       track('saju_mate_error');
       trackAiAnalysisResult({ serviceType: 'SAJU_MATE', status: 'error', errorReason: err?.message });
       setGenError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
@@ -286,7 +294,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
   useEffect(() => {
     if (ticketCheckedRef.current) return;
     ticketCheckedRef.current = true;
-    const ticket = consumePaidServiceTicket('SAJU_MATE');
+    const ticket = peekPaidServiceTicket('SAJU_MATE');
     if (ticket) {
       receiptTokenRef.current = ticket.receiptToken || null;
       if (ticket.payload) {

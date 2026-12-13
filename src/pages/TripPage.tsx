@@ -14,7 +14,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload, trackShare } from '../utils/analytics';
 
 const DOMESTIC_REGIONS = [
@@ -58,11 +58,17 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 trackAiAnalysisResult({ serviceType: 'TRIP', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setError(null);
+                // 결과 생성 성공 시에만 티켓 삭제 (실패 시 남겨 재시도·새로고침 후 복구 가능)
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
                 trackAiAnalysisResult({ serviceType: 'TRIP', status: 'complete' });
             }
         },
         onError: (err) => {
             console.error('[TripPage] Analysis failed:', err);
+            if (isUsedReceiptError(err)) {
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
+                receiptTokenRef.current = null;
+            }
             setError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
             trackAiAnalysisResult({ serviceType: 'TRIP', status: 'error', errorReason: err?.message });
         }
@@ -71,7 +77,7 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
     useEffect(() => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
-        const ticket = consumePaidServiceTicket(['TRIP', 'COMPATIBILITY_TRIP']);
+        const ticket = peekPaidServiceTicket(['TRIP', 'COMPATIBILITY_TRIP']);
         if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
             if (ticket.payload) {
@@ -83,7 +89,6 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 setIsFormSubmitted(true);
                 submit(ticket.payload);
             } else {
-                savePaidServiceTicket(ticket);
                 setError('결제가 완료되었습니다. 생년월일과 여행 조건을 확인한 뒤 버튼을 눌러 주세요.');
             }
         }

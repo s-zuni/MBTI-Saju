@@ -12,7 +12,7 @@ import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import { safeCalculateSaju } from '../utils/sajuUtils';
 import { stripMarkdown } from '../utils/textUtils';
 import { useGuestProfile } from '../hooks/useGuestProfile';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload } from '../utils/analytics';
 
 const BIRTH_TIME_SLOTS = [
@@ -69,11 +69,17 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 trackAiAnalysisResult({ serviceType: 'JAMIDUSU', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setError(null);
+                // 결과 생성 성공 시에만 티켓 삭제 (실패 시 남겨 재시도·새로고침 후 복구 가능)
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
                 trackAiAnalysisResult({ serviceType: 'JAMIDUSU', status: 'complete' });
             }
         },
         onError: (err) => {
             console.error('[JamidusuPage] Analysis failed:', err);
+            if (isUsedReceiptError(err)) {
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
+                receiptTokenRef.current = null;
+            }
             setError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
             trackAiAnalysisResult({ serviceType: 'JAMIDUSU', status: 'error', errorReason: err?.message });
         }
@@ -82,7 +88,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
     useEffect(() => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
-        const ticket = consumePaidServiceTicket('JAMIDUSU');
+        const ticket = peekPaidServiceTicket('JAMIDUSU');
         if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
             let payload = ticket.payload;
@@ -108,7 +114,6 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 if (payload.gender) setTargetGender(payload.gender);
                 submit(payload);
             } else {
-                savePaidServiceTicket(ticket);
                 setError('결제가 완료되었습니다. 생년월일을 입력한 뒤 [결과 확인하기]를 눌러 주세요.');
             }
         }

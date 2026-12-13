@@ -12,7 +12,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult } from '../utils/analytics';
 
 const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
@@ -42,6 +42,8 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
                 trackAiAnalysisResult({ serviceType: 'FORTUNE_TODAY', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setTodayError(null);
+                // 결과 생성 성공 시에만 티켓 삭제 (실패 시 남겨 재시도·새로고침 후 복구 가능)
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
                 trackAiAnalysisResult({ serviceType: 'FORTUNE_TODAY', status: 'complete' });
             }
         },
@@ -63,11 +65,17 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
                 trackAiAnalysisResult({ serviceType: 'FORTUNE_TOMORROW', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setTomorrowError(null);
+                // 결과 생성 성공 시에만 티켓 삭제 (실패 시 남겨 재시도·새로고침 후 복구 가능)
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
                 trackAiAnalysisResult({ serviceType: 'FORTUNE_TOMORROW', status: 'complete' });
             }
         },
         onError: (error) => {
             console.error('[TodayFortunePage] Tomorrow fortune generation failed:', error);
+            if (isUsedReceiptError(error)) {
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
+                receiptTokenRef.current = null;
+            }
             setTomorrowError('내일 운세를 불러오는 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
             trackAiAnalysisResult({ serviceType: 'FORTUNE_TOMORROW', status: 'error', errorReason: error?.message });
         }
@@ -76,7 +84,7 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
     useEffect(() => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
-        const ticket = consumePaidServiceTicket(['FORTUNE_TODAY', 'FORTUNE_TOMORROW']);
+        const ticket = peekPaidServiceTicket(['FORTUNE_TODAY', 'FORTUNE_TOMORROW']);
         if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
             const fallbackPayload = profile.birthDate ? (() => {
@@ -107,7 +115,6 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
                     fetchFortune(payload);
                 }
             } else {
-                savePaidServiceTicket(ticket);
                 setTab(ticket.serviceType === 'FORTUNE_TOMORROW' ? 'tomorrow' : 'today');
                 setFormError('결제가 완료되었습니다. 생년월일을 입력하신 뒤 확인 버튼을 눌러 주세요.');
             }

@@ -15,7 +15,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult } from '../utils/analytics';
 
 const BaseballIcon = ({ className }: { className?: string }) => (
@@ -156,11 +156,17 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 trackAiAnalysisResult({ serviceType: 'KBO', status: 'error', errorReason: 'validation_failed' });
             } else {
                 setGenError(null);
+                // 결과 생성 성공 시에만 티켓 삭제 (실패 시 남겨 재시도·새로고침 후 복구 가능)
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
                 trackAiAnalysisResult({ serviceType: 'KBO', status: 'complete' });
             }
         },
         onError: (err) => {
             console.error('KBO Analysis Error:', err);
+            if (isUsedReceiptError(err)) {
+                removePaidServiceTicketByReceipt(receiptTokenRef.current);
+                receiptTokenRef.current = null;
+            }
             setGenError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');
             trackAiAnalysisResult({ serviceType: 'KBO', status: 'error', errorReason: err?.message });
         }
@@ -169,7 +175,7 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
     useEffect(() => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
-        const ticket = consumePaidServiceTicket('KBO');
+        const ticket = peekPaidServiceTicket('KBO');
         if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
             if (ticket.payload) {
@@ -178,7 +184,6 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 setHasStarted(true);
                 submit(ticket.payload);
             } else {
-                savePaidServiceTicket(ticket);
                 setError('결제가 완료되었습니다. 구단과 생년월일을 확인한 뒤 분석 버튼을 눌러 주세요.');
             }
         }

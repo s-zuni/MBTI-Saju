@@ -13,7 +13,7 @@ import FreeSajuPreviewCard from './saju/FreeSajuPreviewCard';
 import FullSajuReportContent from './saju/FullSajuReportContent';
 import SajuGrid from './saju/SajuGrid';
 import ReportErrorBoundary from './common/ReportErrorBoundary';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 
 interface MbtiSajuModalProps {
   isOpen: boolean;
@@ -52,6 +52,8 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
     onFinish: ({ object, error: validationError }) => {
       if (object) {
         setGenerationError(null);
+        // 결과 생성 성공 시에만 티켓 삭제 (실패 시에는 남겨 재시도·새로고침 후 복구 가능)
+        removePaidServiceTicketByReceipt(receiptTokenRef.current);
         if (refreshCredits) {
           refreshCredits();
         }
@@ -65,6 +67,10 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
     },
     onError: (err) => {
       console.error('MbtiSaju Analysis Error:', err);
+      if (isUsedReceiptError(err)) {
+        removePaidServiceTicketByReceipt(receiptTokenRef.current);
+        receiptTokenRef.current = null;
+      }
     }
   });
 
@@ -158,7 +164,7 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
     }
     if (!ticketCheckedRef.current) {
       ticketCheckedRef.current = true;
-      const ticket = consumePaidServiceTicket(['MBTI_SAJU', 'REGENERATE_MBTI_SAJU']);
+      const ticket = peekPaidServiceTicket(['MBTI_SAJU', 'REGENERATE_MBTI_SAJU']);
       if (ticket) {
         receiptTokenRef.current = ticket.receiptToken || null;
         const payload = ticket.payload || buildAnalysisPayload();
@@ -169,7 +175,6 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
           submitFullRef.current(payload);
           return;
         }
-        savePaidServiceTicket(ticket);
         setGenerationError('결제가 완료되었습니다. 생년월일을 입력한 뒤 다시 시도해 주세요.');
       }
     }

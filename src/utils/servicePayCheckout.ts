@@ -186,6 +186,35 @@ export function removePaidServiceTicket(serviceType: ServiceType, orderId?: stri
   }
 }
 
+/**
+ * 영수증 토큰이 일치하는 티켓을 삭제한다. 결과 생성 성공 시 호출한다.
+ * (페이지마다 서비스 타입/주문번호를 따로 들고 있을 필요가 없도록 토큰으로 식별)
+ */
+export function removePaidServiceTicketByReceipt(receiptToken?: string | null): void {
+  if (!receiptToken) return;
+  try {
+    const rawTickets = localStorage.getItem(PAID_TICKETS_KEY);
+    if (!rawTickets) return;
+    const tickets: Record<string, PendingServiceOrder> = JSON.parse(rawTickets);
+    let changed = false;
+    for (const key of Object.keys(tickets)) {
+      if (tickets[key]?.receiptToken === receiptToken) {
+        delete tickets[key];
+        changed = true;
+      }
+    }
+    if (changed) localStorage.setItem(PAID_TICKETS_KEY, JSON.stringify(tickets));
+  } catch {
+    // ignore
+  }
+}
+
+/** 서버가 "유효하지 않거나 이미 사용된 영수증"(402)으로 거절한 오류인지 판별 */
+export function isUsedReceiptError(err: unknown): boolean {
+  const msg = String((err as any)?.message || '');
+  return msg.includes('INVALID_OR_USED_RECEIPT') || msg.includes('유효하지 않거나 이미 사용된');
+}
+
 export function consumePaidServiceTicket(
   acceptedTypes: ServiceType | ServiceType[]
 ): PendingServiceOrder | null {
