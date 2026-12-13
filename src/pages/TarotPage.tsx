@@ -13,7 +13,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload, trackShare } from '../utils/analytics';
 
 const TarotCardBack = ({ className = "" }: { className?: string }) => (
@@ -113,19 +113,24 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
         const ticket = consumePaidServiceTicket('TAROT');
-        if (ticket?.payload) {
+        if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
-            lastPayloadRef.current = ticket.payload;
-            if (ticket.payload.spreadType) setSelectedSpread(ticket.payload.spreadType);
-            if (ticket.payload.question) setQuestion(ticket.payload.question);
-            if (Array.isArray(ticket.payload.selectedCards)) {
-                const hydrated = ticket.payload.selectedCards.map(
-                    (c: any) => TAROT_DECK.find((deckCard) => deckCard.id === c?.id) || c
-                );
-                setSelectedCards(hydrated);
+            if (ticket.payload) {
+                lastPayloadRef.current = ticket.payload;
+                if (ticket.payload.spreadType) setSelectedSpread(ticket.payload.spreadType);
+                if (ticket.payload.question) setQuestion(ticket.payload.question);
+                if (Array.isArray(ticket.payload.selectedCards)) {
+                    const hydrated = ticket.payload.selectedCards.map(
+                        (c: any) => TAROT_DECK.find((deckCard) => deckCard.id === c?.id) || c
+                    );
+                    setSelectedCards(hydrated);
+                }
+                setStep('result');
+                submit(ticket.payload);
+            } else {
+                savePaidServiceTicket(ticket);
+                setTarotError('결제가 완료되었습니다. 카드를 뽑으시면 바로 해석이 시작됩니다.');
             }
-            setStep('result');
-            submit(ticket.payload);
         }
     }, [submit]);
 
@@ -188,22 +193,30 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 name_ko,
                 keywords,
             }));
+            const payload = {
+                question: question.trim() || (selectedSpread === 'daily' ? '오늘 하루의 흐름과 조언' : ''),
+                selectedCards: compactCards,
+                spreadType: selectedSpread,
+                userContext: {
+                    name: profile.name,
+                    mbti: profile.mbti || '미입력',
+                    birthDate: profile.birthDate,
+                    birthTime: profile.birthTime,
+                    gender: profile.gender,
+                }
+            };
+            if (receiptTokenRef.current) {
+                lastPayloadRef.current = payload;
+                setTarotError(null);
+                setStep('result');
+                submit(payload);
+                return;
+            }
             const res = await startServicePayment({
                 serviceType: 'TAROT',
                 serviceName: '신비타로 해석',
                 returnPath: '/myluck?type=tarot',
-                payload: {
-                    question: question.trim() || (selectedSpread === 'daily' ? '오늘 하루의 흐름과 조언' : ''),
-                    selectedCards: compactCards,
-                    spreadType: selectedSpread,
-                    userContext: {
-                        name: profile.name,
-                        mbti: profile.mbti || '미입력',
-                        birthDate: profile.birthDate,
-                        birthTime: profile.birthTime,
-                        gender: profile.gender,
-                    }
-                },
+                payload,
                 customerName: profile.name,
             });
             if (!res.success && res.error_msg) {
@@ -285,7 +298,9 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                             autoComplete="off"
                                             autoCorrect="off"
                                             className="w-full bg-slate-50 border-2 border-slate-50 rounded-[2rem] px-8 py-6 text-slate-900 placeholder-slate-300 text-base md:text-lg outline-none focus:border-purple-100 focus:bg-white focus:shadow-xl transition-all" 
-                                            onKeyDown={(e) => e.key === 'Enter' && handleStart()} 
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleStart();
+                                            }} 
                                         />
                                         <div className="absolute right-6 top-1/2 -translate-y-1/2 opacity-20 group-focus-within:opacity-100 transition-opacity">
                                             <Shuffle className="w-6 h-6 text-purple-400" />
@@ -357,7 +372,7 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                     <StreamingStatusBanner
                                         isStreaming={isLoading}
                                         hasData={!!reading}
-                                        error={!reading ? (tarotError || analysisError?.message || null) : null}
+                                        error={tarotError || analysisError?.message || null}
                                         onRetry={lastPayloadRef.current ? handleRetryReading : () => setStep('spread')}
                                         streamingTitle="결제가 완료되어 뽑으신 타로 카드를 해석하고 있습니다"
                                         streamingSubtitle="카드별 해석이 나오는 대로 아래에 바로 표시됩니다."

@@ -1,14 +1,12 @@
-import { streamObject } from 'ai';
-import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
-import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
+import { getPreciseSajuData, buildRichSajuContext, SajuInputError } from './_utils/saju';
+import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
-    getAIProvider,
-    isRetryableAIError,
     BASE_SYSTEM_PROMPT,
     getTemporalAnchorBlock,
     formatMbtiForPrompt,
     buildSingleFactualLockBlock,
     wrapResponseWithFactualGuard,
+    streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { goldSchema } from '../src/config/schemas';
@@ -91,6 +89,8 @@ export default async (req: Request) => {
             mbti,
             name,
             gender,
+            isLunar,
+            isLeapMonth,
             businessField,     // for business
             desiredCompany,    // for job
             desiredRole,       // for job
@@ -106,7 +106,23 @@ export default async (req: Request) => {
             });
         }
 
-        const saju = getPreciseSajuData({ birthDate, birthTime, gender });
+        let saju;
+        try {
+            saju = getPreciseSajuData({
+                birthDate,
+                birthTime,
+                gender,
+                isLunar: Boolean(isLunar),
+                isLeapMonth: Boolean(isLeapMonth),
+            });
+        } catch (err: any) {
+            await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
+            const message = err instanceof SajuInputError ? err.message : '생년월일시를 정확히 입력해 주세요.';
+            return new Response(JSON.stringify({ error: message }), {
+                status: 400,
+                headers: responseHeaders,
+            });
+        }
         const richSajuContext = buildRichSajuContext(saju);
 
             let userQuery = `${getTemporalAnchorBlock()}
@@ -207,37 +223,20 @@ ${richSajuContext}
                 await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
             };
 
-            try {
-                let lastError;
-                for (let attempt = 0; attempt < 4; attempt++) {
-                    try {
-                        const { model } = getAIProvider(attempt);
-                        const result = await streamObject({
-                            model,
-                            schema: goldSchema,
-                            system: STATIC_GOLD_SYSTEM_PROMPT,
-                            prompt: userQuery,
-                            temperature: 0.4,
-                            maxOutputTokens: 16384,
-                            maxRetries: 0,
-                            onError: async () => { await safeReleaseReceipt(); },
-                            onFinish: async ({ object, error }) => {
-                                if (!object || error) await safeReleaseReceipt();
-                            },
-                        });
-                        return wrapResponseWithFactualGuard(
-                            result.toTextStreamResponse({ headers: responseHeaders }),
-                            { expectedSingleMbti: mbti }
-                        );
-                    } catch (error) {
-                        lastError = error;
-                        if (!isRetryableAIError(error)) break;
-                    }
-                }
-                throw lastError;
-            } catch (err) {
-                throw err;
-            }
+            const stream = await streamObjectWithFallback({
+                schema: goldSchema,
+                system: STATIC_GOLD_SYSTEM_PROMPT,
+                prompt: userQuery,
+                label: `gold:${type}`,
+                onFailure: safeReleaseReceipt,
+            });
+            return wrapResponseWithFactualGuard(
+                new Response(stream, {
+                    status: 200,
+                    headers: { ...responseHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+                }),
+                { expectedSingleMbti: mbti }
+            );
     } catch (error: any) {
         await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
         console.error('Gold API Error:', error);

@@ -12,7 +12,7 @@ import GuestProfileCard from './GuestProfileCard';
 import FunnelBottomCta from './FunnelBottomCta';
 import ReportErrorBoundary from './common/ReportErrorBoundary';
 import StreamingStatusBanner from './common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 
 interface PrefillData {
     targetName: string;
@@ -81,6 +81,7 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
     const [targetName, setTargetName] = useState(prefillData?.targetName || '');
     const [targetBirthDate, setTargetBirthDate] = useState(prefillData?.targetBirthDate || '');
     const [targetBirthTime, setTargetBirthTime] = useState(prefillData?.targetBirthTime || '');
+    const [targetGender, setTargetGender] = useState<'female' | 'male'>('female');
     const [targetMbti, setTargetMbti] = useState(prefillData?.targetMbti || '');
     const [currentLoadingMessage, setCurrentLoadingMessage] = useState('');
 
@@ -114,18 +115,24 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
         const ticket = consumePaidServiceTicket('COMPATIBILITY');
-        if (ticket?.payload) {
+        if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
-            lastPayloadRef.current = ticket.payload;
-            setHasStarted(true);
-            const p = ticket.payload;
-            if (typeof p.isPartnerMode === 'boolean') setIsPartnerMode(p.isPartnerMode);
-            if (p.relationshipType) setRelationshipType(p.relationshipType);
-            if (p.targetName) setTargetName(p.targetName);
-            if (p.targetBirthDate) setTargetBirthDate(p.targetBirthDate);
-            if (p.targetBirthTime) setTargetBirthTime(p.targetBirthTime);
-            if (p.targetMbti && p.targetMbti !== '미입력') setTargetMbti(p.targetMbti);
-            submit(p);
+            if (ticket.payload) {
+                lastPayloadRef.current = ticket.payload;
+                setHasStarted(true);
+                const p = ticket.payload;
+                if (typeof p.isPartnerMode === 'boolean') setIsPartnerMode(p.isPartnerMode);
+                if (p.relationshipType) setRelationshipType(p.relationshipType);
+                if (p.targetName) setTargetName(p.targetName);
+                if (p.targetBirthDate) setTargetBirthDate(p.targetBirthDate);
+                if (p.targetBirthTime) setTargetBirthTime(p.targetBirthTime);
+                if (p.targetGender) setTargetGender(p.targetGender);
+                if (p.targetMbti && p.targetMbti !== '미입력') setTargetMbti(p.targetMbti);
+                submit(p);
+            } else {
+                savePaidServiceTicket(ticket);
+                setLocalError('결제가 완료되었습니다. 정보를 입력하신 뒤 분석 버튼을 눌러 주세요.');
+            }
         }
     }, [submit]);
 
@@ -166,11 +173,36 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
 
         let targetSajuData = null;
         if (isPartnerMode) {
-            targetSajuData = safeCalculateSaju(targetBirthDate, targetBirthTime);
+            targetSajuData = safeCalculateSaju(targetBirthDate, targetBirthTime, targetGender);
             if (!targetSajuData) {
                 setLocalError('상대방의 유효한 생년월일(1900~2050년)을 입력해주세요.');
                 return;
             }
+        }
+
+        const payload = {
+            isPartnerMode,
+            relationshipType,
+            targetName,
+            targetBirthDate,
+            targetBirthTime,
+            targetGender,
+            targetMbti: targetMbti || '미입력',
+            userName: profile.name || '이용자',
+            userBirthDate: profile.birthDate,
+            userBirthTime: profile.birthTime,
+            userMbti: profile.mbti || '미입력',
+            userGender: profile.gender,
+            sajuData: userSajuData,
+            targetSajuData,
+        };
+
+        if (receiptTokenRef.current) {
+            lastPayloadRef.current = payload;
+            setHasStarted(true);
+            setLocalError(null);
+            submit(payload);
+            return;
         }
 
         setIsPaying(true);
@@ -181,21 +213,7 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
                 serviceType: 'COMPATIBILITY',
                 serviceName: isPartnerMode ? 'MBTI × 사주 심층 궁합' : '나의 이상 궁합 찾기',
                 returnPath: '/?openService=compatibility',
-                payload: {
-                    isPartnerMode,
-                    relationshipType,
-                    targetName,
-                    targetBirthDate,
-                    targetBirthTime,
-                    targetMbti: targetMbti || '미입력',
-                    userName: profile.name || '이용자',
-                    userBirthDate: profile.birthDate,
-                    userBirthTime: profile.birthTime,
-                    userMbti: profile.mbti || '미입력',
-                    userGender: profile.gender,
-                    sajuData: userSajuData,
-                    targetSajuData,
-                },
+                payload,
                 customerName: profile.name || '비회원',
             });
             if (!res.success && res.error_msg) {
@@ -348,6 +366,28 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
                                     </select>
                                 </div>
                             </div>
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">상대방 성별</label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    {[
+                                        { value: 'female' as const, label: '여성' },
+                                        { value: 'male' as const, label: '남성' },
+                                    ].map((g) => (
+                                        <button
+                                            key={g.value}
+                                            type="button"
+                                            onClick={() => setTargetGender(g.value)}
+                                            className={`py-3 rounded-2xl font-bold text-sm transition-all ${
+                                                targetGender === g.value
+                                                    ? 'bg-pink-50 text-pink-700 ring-2 ring-pink-200'
+                                                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                            }`}
+                                        >
+                                            {g.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
                         </div>
                     ) : (
                         <div className="p-6 bg-pink-50/50 rounded-2xl border border-pink-100 animate-fade-in">
@@ -384,7 +424,7 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
                     <StreamingStatusBanner
                         isStreaming={isLoading}
                         hasData={!!result}
-                        error={!result ? (localError || analysisError?.message || null) : null}
+                        error={localError || analysisError?.message || null}
                         onRetry={handleRetry}
                         streamingTitle={currentLoadingMessage || '결제가 완료되어 궁합 풀이를 실시간으로 작성하고 있습니다'}
                         streamingSubtitle="완성되는 항목부터 아래에 바로 표시됩니다."

@@ -12,7 +12,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult } from '../utils/analytics';
 
 const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
@@ -77,23 +77,42 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
         const ticket = consumePaidServiceTicket(['FORTUNE_TODAY', 'FORTUNE_TOMORROW']);
-        if (ticket?.payload) {
+        if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
-            if (ticket.serviceType === 'FORTUNE_TOMORROW') {
-                lastTomorrowPayloadRef.current = ticket.payload;
-                setTab('tomorrow');
-                setTomorrowUnlocked(true);
-                setTomorrowError(null);
-                fetchTomorrow(ticket.payload);
+            const fallbackPayload = profile.birthDate ? (() => {
+                const sajuData = safeCalculateSaju(profile.birthDate, profile.birthTime || null, profile.gender);
+                if (!sajuData) return null;
+                return {
+                    birthDate: profile.birthDate,
+                    birthTime: profile.birthTime || null,
+                    gender: profile.gender,
+                    mbti: profile.mbti || '미입력',
+                    sajuData,
+                    scope: ticket.serviceType === 'FORTUNE_TOMORROW' ? 'tomorrow' : 'today',
+                };
+            })() : null;
+            const payload = ticket.payload || fallbackPayload;
+            if (payload) {
+                if (ticket.serviceType === 'FORTUNE_TOMORROW') {
+                    lastTomorrowPayloadRef.current = payload;
+                    setTab('tomorrow');
+                    setTomorrowUnlocked(true);
+                    setTomorrowError(null);
+                    fetchTomorrow(payload);
+                } else {
+                    lastTodayPayloadRef.current = payload;
+                    setTab('today');
+                    setTodayUnlocked(true);
+                    setTodayError(null);
+                    fetchFortune(payload);
+                }
             } else {
-                lastTodayPayloadRef.current = ticket.payload;
-                setTab('today');
-                setTodayUnlocked(true);
-                setTodayError(null);
-                fetchFortune(ticket.payload);
+                savePaidServiceTicket(ticket);
+                setTab(ticket.serviceType === 'FORTUNE_TOMORROW' ? 'tomorrow' : 'today');
+                setFormError('결제가 완료되었습니다. 생년월일을 입력하신 뒤 확인 버튼을 눌러 주세요.');
             }
         }
-    }, [fetchFortune, fetchTomorrow]);
+    }, [fetchFortune, fetchTomorrow, profile.birthDate, profile.birthTime, profile.gender, profile.mbti]);
 
     useEffect(() => {
         let interval: NodeJS.Timeout;
@@ -115,7 +134,7 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
     const currentYear = new Date().getFullYear();
     const formattedHeaderDate = (() => {
         if (activeDate && /^\d{4}-\d{2}-\d{2}$/.test(activeDate)) {
-            const parsed = new Date(activeDate);
+            const parsed = new Date(`${activeDate}T00:00:00+09:00`);
             if (!Number.isNaN(parsed.getTime())) {
                 return parsed.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
             }
@@ -173,20 +192,29 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
             return;
         }
         setFormError(null);
+        const payload = {
+            birthDate: profile.birthDate,
+            birthTime: profile.birthTime || null,
+            gender: profile.gender,
+            mbti: profile.mbti || '미입력',
+            sajuData,
+            scope: 'tomorrow',
+        };
+        if (receiptTokenRef.current) {
+            lastTomorrowPayloadRef.current = payload;
+            setTab('tomorrow');
+            setTomorrowUnlocked(true);
+            setTomorrowError(null);
+            fetchTomorrow(payload);
+            return;
+        }
         setIsPaying(true);
         try {
             const res = await startServicePayment({
                 serviceType: 'FORTUNE_TOMORROW',
                 serviceName: '내일의 운세',
                 returnPath: '/myluck?type=today',
-                payload: {
-                    birthDate: profile.birthDate,
-                    birthTime: profile.birthTime || null,
-                    gender: profile.gender,
-                    mbti: profile.mbti || '미입력',
-                    sajuData,
-                    scope: 'tomorrow',
-                },
+                payload,
                 customerName: profile.name,
             });
             if (!res.success && res.error_msg) {
@@ -315,7 +343,7 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
                             <StreamingStatusBanner
                                 isStreaming={activeLoading}
                                 hasData={!!activeData}
-                                error={!activeData ? (activeError || (!activeLoading ? '운세 정보를 불러올 수 없습니다.' : null)) : null}
+                                error={!activeLoading ? (activeError || (!activeData ? '운세 정보를 불러올 수 없습니다.' : null)) : null}
                                 onRetry={handleRetryCurrent}
                                 isFree={tab === 'today'}
                                 streamingTitle={

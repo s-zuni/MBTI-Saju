@@ -15,7 +15,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult } from '../utils/analytics';
 
 const BaseballIcon = ({ className }: { className?: string }) => (
@@ -170,12 +170,17 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
         const ticket = consumePaidServiceTicket('KBO');
-        if (ticket?.payload) {
+        if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
-            lastPayloadRef.current = ticket.payload;
-            if (ticket.payload.requirements) setSelectedTeam(ticket.payload.requirements);
-            setHasStarted(true);
-            submit(ticket.payload);
+            if (ticket.payload) {
+                lastPayloadRef.current = ticket.payload;
+                if (ticket.payload.requirements) setSelectedTeam(ticket.payload.requirements);
+                setHasStarted(true);
+                submit(ticket.payload);
+            } else {
+                savePaidServiceTicket(ticket);
+                setError('결제가 완료되었습니다. 구단과 생년월일을 확인한 뒤 분석 버튼을 눌러 주세요.');
+            }
         }
     }, [submit]);
 
@@ -213,6 +218,26 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
             return;
         }
 
+        const payload = {
+            type: 'kbo',
+            name: userName,
+            gender: profile.gender,
+            mbti: profile.mbti || '미입력',
+            birthDate: profile.birthDate,
+            birthTime: profile.birthTime,
+            sajuData,
+            requirements: selectedTeam
+        };
+
+        if (receiptTokenRef.current) {
+            lastPayloadRef.current = payload;
+            setError(null);
+            setGenError(null);
+            setHasStarted(true);
+            submit(payload);
+            return;
+        }
+
         setIsPaying(true);
         setError(null);
         setGenError(null);
@@ -221,16 +246,7 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 serviceType: 'KBO',
                 serviceName: 'KBO 팬 궁합 분석',
                 returnPath: '/myluck?type=kbo',
-                payload: {
-                    type: 'kbo',
-                    name: userName,
-                    gender: profile.gender,
-                    mbti: profile.mbti || '미입력',
-                    birthDate: profile.birthDate,
-                    birthTime: profile.birthTime,
-                    sajuData,
-                    requirements: selectedTeam
-                },
+                payload,
                 customerName: userName,
             });
             if (!res.success && res.error_msg) {
@@ -352,7 +368,7 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                             <StreamingStatusBanner
                                 isStreaming={isLoading}
                                 hasData={!!result}
-                                error={!result ? (genError || aiError?.message || null) : null}
+                                error={genError || aiError?.message || null}
                                 onRetry={handleRetry}
                                 streamingTitle={currentLoadingMessage || '결제가 완료되어 구단 궁합을 실시간으로 작성하고 있습니다'}
                                 streamingSubtitle="완성되는 항목부터 아래에 바로 표시됩니다."

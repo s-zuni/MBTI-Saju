@@ -13,7 +13,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload } from '../utils/analytics';
 
 const MBTI_LIST = [
@@ -256,22 +256,34 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
             'LOVE_REUNION',
             'LOVE_CRUSH',
         ]);
-        if (ticket?.payload) {
+        if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
-            lastPayloadRef.current = ticket.payload;
-            setHasStarted(true);
-            const p = ticket.payload;
-            if (p.type && ['couple', 'married', 'marriage', 'reunion', 'crush'].includes(p.type)) {
-                setActiveTab(p.type);
+            if (ticket.payload) {
+                lastPayloadRef.current = ticket.payload;
+                setHasStarted(true);
+                const p = ticket.payload;
+                if (p.type && ['couple', 'married', 'marriage', 'reunion', 'crush'].includes(p.type)) {
+                    setActiveTab(p.type);
+                }
+                if (p.targetName) setTargetName(p.targetName);
+                if (p.targetMbti && p.targetMbti !== '미입력') setTargetMbti(p.targetMbti);
+                if (p.targetBirthDate) setTargetBirthDate(p.targetBirthDate);
+                if (p.targetBirthTime) setTargetBirthTime(p.targetBirthTime);
+                if (p.targetGender) setTargetGender(p.targetGender);
+                if (p.separationDate) setSeparationDate(p.separationDate);
+                if (p.separationReason) setSeparationReason(p.separationReason);
+                setPendingAutoPayload(p);
+            } else {
+                const typeFromService: LoveSajuType =
+                    ticket.serviceType === 'LOVE_MARRIED' ? 'married'
+                        : ticket.serviceType === 'LOVE_MARRIAGE' ? 'marriage'
+                        : ticket.serviceType === 'LOVE_REUNION' ? 'reunion'
+                        : ticket.serviceType === 'LOVE_CRUSH' ? 'crush'
+                        : 'couple';
+                setActiveTab(typeFromService);
+                savePaidServiceTicket(ticket);
+                setError('결제가 완료되었습니다. 상대방 정보를 입력하신 뒤 [결과 확인하기]를 눌러 주세요.');
             }
-            if (p.targetName) setTargetName(p.targetName);
-            if (p.targetMbti && p.targetMbti !== '미입력') setTargetMbti(p.targetMbti);
-            if (p.targetBirthDate) setTargetBirthDate(p.targetBirthDate);
-            if (p.targetBirthTime) setTargetBirthTime(p.targetBirthTime);
-            if (p.targetGender) setTargetGender(p.targetGender);
-            if (p.separationDate) setSeparationDate(p.separationDate);
-            if (p.separationReason) setSeparationReason(p.separationReason);
-            setPendingAutoPayload(p);
         }
     }, []);
 
@@ -311,7 +323,7 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
             return;
         }
 
-        if (!targetBirthDate) {
+        if (activeTab !== 'crush' && !targetBirthDate) {
             setError('상대방 생년월일을 입력해주세요.');
             return;
         }
@@ -322,9 +334,35 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
         }
 
         const sajuData = safeCalculateSaju(profile.birthDate, profile.birthTime, profile.gender);
-        const targetSajuData = safeCalculateSaju(targetBirthDate, targetBirthTime, targetGender);
-        if (!sajuData || !targetSajuData) {
+        const targetSajuData = targetBirthDate ? safeCalculateSaju(targetBirthDate, targetBirthTime, targetGender) : null;
+        if (!sajuData || (targetBirthDate && !targetSajuData)) {
             setError('본인과 상대방의 유효한 생년월일(1900~2050년)을 입력해주세요.');
+            return;
+        }
+
+        const payload = {
+            type: activeTab,
+            birthDate: profile.birthDate,
+            birthTime: profile.birthTime,
+            gender: profile.gender,
+            mbti: profile.mbti || '미입력',
+            name: profile.name || '이용자',
+            sajuData,
+            targetName,
+            targetMbti: targetMbti || '미입력',
+            targetBirthDate,
+            targetBirthTime,
+            targetGender,
+            targetSajuData,
+            separationDate,
+            separationReason,
+        };
+
+        if (receiptTokenRef.current) {
+            lastPayloadRef.current = payload;
+            setHasStarted(true);
+            setError(null);
+            submit(payload);
             return;
         }
 
@@ -336,23 +374,7 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
                 serviceType: serviceKey,
                 serviceName: `연애 · 궁합 사주 (${getTabLabel(activeTab)})`,
                 returnPath: `/relationship?type=${activeTab}`,
-                payload: {
-                    type: activeTab,
-                    birthDate: profile.birthDate,
-                    birthTime: profile.birthTime,
-                    gender: profile.gender,
-                    mbti: profile.mbti || '미입력',
-                    name: profile.name || '이용자',
-                    sajuData,
-                    targetName,
-                    targetMbti: targetMbti || '미입력',
-                    targetBirthDate,
-                    targetBirthTime,
-                    targetGender,
-                    targetSajuData,
-                    separationDate,
-                    separationReason,
-                },
+                payload,
                 customerName: profile.name || '비회원',
             });
             if (!res.success && res.error_msg) {
@@ -612,7 +634,7 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
                             <StreamingStatusBanner
                                 isStreaming={isLoading}
                                 hasData={!!result}
-                                error={!result ? error : null}
+                                error={error}
                                 onRetry={handleRetry}
                                 streamingTitle="결제가 완료되어 궁합 풀이를 실시간으로 작성하고 있습니다"
                                 streamingSubtitle="완성되는 항목부터 바로 아래에 표시됩니다."

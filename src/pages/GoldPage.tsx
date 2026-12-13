@@ -13,7 +13,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload } from '../utils/analytics';
 
 type GoldType = 'wealth' | 'business' | 'job' | 'jobchange';
@@ -165,20 +165,31 @@ const GoldPage: React.FC<{ session?: any }> = () => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
         const ticket = consumePaidServiceTicket(['GOLD_WEALTH', 'GOLD_BUSINESS', 'GOLD_JOB', 'GOLD_JOBCHANGE']);
-        if (ticket?.payload) {
+        if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
-            lastPayloadRef.current = ticket.payload;
-            setHasStarted(true);
-            const p = ticket.payload;
-            if (p.type && ['wealth', 'business', 'job', 'jobchange'].includes(p.type)) {
-                setActiveTab(p.type);
+            if (ticket.payload) {
+                lastPayloadRef.current = ticket.payload;
+                setHasStarted(true);
+                const p = ticket.payload;
+                if (p.type && ['wealth', 'business', 'job', 'jobchange'].includes(p.type)) {
+                    setActiveTab(p.type);
+                }
+                if (p.businessField) setBusinessField(p.businessField);
+                if (p.desiredCompany) setDesiredCompany(p.desiredCompany);
+                if (p.desiredRole) setDesiredRole(p.desiredRole);
+                if (p.currentJob) setCurrentJob(p.currentJob);
+                if (p.desiredJob) setDesiredJob(p.desiredJob);
+                setPendingAutoPayload(p);
+            } else {
+                const typeFromService: GoldType =
+                    ticket.serviceType === 'GOLD_BUSINESS' ? 'business'
+                        : ticket.serviceType === 'GOLD_JOB' ? 'job'
+                        : ticket.serviceType === 'GOLD_JOBCHANGE' ? 'jobchange'
+                        : 'wealth';
+                setActiveTab(typeFromService);
+                savePaidServiceTicket(ticket);
+                setError('결제가 완료되었습니다. 정보를 입력하신 뒤 [결과 확인하기]를 눌러 주세요.');
             }
-            if (p.businessField) setBusinessField(p.businessField);
-            if (p.desiredCompany) setDesiredCompany(p.desiredCompany);
-            if (p.desiredRole) setDesiredRole(p.desiredRole);
-            if (p.currentJob) setCurrentJob(p.currentJob);
-            if (p.desiredJob) setDesiredJob(p.desiredJob);
-            setPendingAutoPayload(p);
         }
     }, []);
 
@@ -232,6 +243,27 @@ const GoldPage: React.FC<{ session?: any }> = () => {
             setError('유효한 생년월일(1900~2050년)을 입력해주세요.');
             return;
         }
+        const payload = {
+            type: activeTab,
+            birthDate: profile.birthDate,
+            birthTime: profile.birthTime,
+            gender: profile.gender,
+            mbti: profile.mbti || '미입력',
+            name: profile.name || '이용자',
+            sajuData,
+            businessField,
+            desiredCompany,
+            desiredRole,
+            currentJob,
+            desiredJob,
+        };
+        if (receiptTokenRef.current) {
+            lastPayloadRef.current = payload;
+            setHasStarted(true);
+            setError(null);
+            submit(payload);
+            return;
+        }
         setIsPaying(true);
         try {
             setError(null);
@@ -239,20 +271,7 @@ const GoldPage: React.FC<{ session?: any }> = () => {
                 serviceType: serviceKey,
                 serviceName: `재물 · 직장 사주 (${getTabLabel(activeTab)})`,
                 returnPath: `/gold?type=${activeTab}`,
-                payload: {
-                    type: activeTab,
-                    birthDate: profile.birthDate,
-                    birthTime: profile.birthTime,
-                    gender: profile.gender,
-                    mbti: profile.mbti || '미입력',
-                    name: profile.name || '이용자',
-                    sajuData,
-                    businessField,
-                    desiredCompany,
-                    desiredRole,
-                    currentJob,
-                    desiredJob,
-                },
+                payload,
                 customerName: profile.name || '비회원',
             });
             if (!res.success && res.error_msg) {
@@ -457,7 +476,7 @@ const GoldPage: React.FC<{ session?: any }> = () => {
                             <StreamingStatusBanner
                                 isStreaming={isLoading}
                                 hasData={!!result}
-                                error={!result ? error : null}
+                                error={error}
                                 onRetry={handleRetry}
                                 streamingTitle="결제가 완료되어 재물 풀이를 실시간으로 작성하고 있습니다"
                                 streamingSubtitle="완성되는 항목부터 바로 아래에 표시됩니다."

@@ -1,15 +1,13 @@
-import { streamObject } from 'ai';
 import { z } from 'zod';
-import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
-import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
+import { getPreciseSajuData, buildRichSajuContext, BRANCH_INFO, SajuInputError } from './_utils/saju';
+import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
-    getAIProvider,
-    isRetryableAIError,
     BASE_SYSTEM_PROMPT,
     getTemporalAnchorBlock,
     formatMbtiForPrompt,
     buildSingleFactualLockBlock,
     wrapResponseWithFactualGuard,
+    streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import {
@@ -76,10 +74,8 @@ function getDeterministicValue(seed: string, offset: number, min: number, max: n
 }
 
 function getDateString(offsetDays: number = 0): string {
-    const d = new Date();
-    d.setHours(d.getHours() + 9); // KST
-    d.setDate(d.getDate() + offsetDays);
-    return d.toISOString().split('T')[0]!; // YYYY-MM-DD
+    const kstMs = Date.now() + 9 * 60 * 60 * 1000 + offsetDays * 86400_000;
+    return new Date(kstMs).toISOString().slice(0, 10); // YYYY-MM-DD (KST)
 }
 
 // 같은 입력에는 같은 결과를 돌려주기 위한 캐시 키. 캐시 대상이 아니면 null.
@@ -108,15 +104,17 @@ function getDeterministicKboResults(birthDate: string, mbti: string, currentTeam
         score: getDeterministicValue(mainSeed, team.length + team.charCodeAt(0), 40, 98)
     })).sort((a, b) => b.score - a.score);
 
+    const isNoTeam = !currentTeam || currentTeam === '없음' || currentTeam === '없음 (아직 없음)';
     const bestTeam = teamScores[0]?.team || KBO_TEAMS[0]!;
     const worstTeam = teamScores[teamScores.length - 1]?.team || KBO_TEAMS[KBO_TEAMS.length - 1]!;
-    const currentTeamScore = teamScores.find(t => t.team === currentTeam)?.score || 50;
-    const winFairyScore = getDeterministicValue(mainSeed + (currentTeam === '없음 (아직 없음)' ? bestTeam : currentTeam), 777, 30, 95);
+    const effectiveTeam = isNoTeam ? bestTeam : currentTeam;
+    const currentTeamScore = teamScores.find(t => t.team === effectiveTeam)?.score || 50;
+    const winFairyScore = getDeterministicValue(mainSeed + effectiveTeam, 777, 30, 95);
 
     const dimensionLabels = ['열정 수치', '직관 에너지', '응원 화력', '승리 행운', '팀 로열티'];
     const dimensions = dimensionLabels.map((label, i) => ({
         label,
-        value: getDeterministicValue(mainSeed + (currentTeam === '없음 (아직 없음)' ? bestTeam : currentTeam), i + 999, 40, 100)
+        value: getDeterministicValue(mainSeed + effectiveTeam, i + 999, 40, 100)
     }));
 
     return {
@@ -147,7 +145,15 @@ export default async function handler(req: Request) {
     }
 
     const url = new URL(req.url, 'http://localhost');
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ error: '잘못된 요청 형식입니다.' }), {
+            status: 400,
+            headers: reqCorsHeaders,
+        });
+    }
     const rawType = url.searchParams.get('type') || body?.type || body?.serviceType || body?.analysisType || 'trip';
     const scope = url.searchParams.get('scope') || body?.scope;
     
@@ -221,8 +227,15 @@ export default async function handler(req: Request) {
     const { 
         birthDate, birthTime, mbti, region, selectedRegion, tripType, duration, name, 
         startDate, endDate, targetBirthDate, targetBirthTime, targetGender, requirements,
-        sajuData, targetSajuData
+        isLunar, isLeapMonth,
     } = body;
+
+    let receiptReleased = false;
+    const safeReleaseReceipt = async () => {
+        if (!requirePaymentReceipt || receiptReleased) return;
+        receiptReleased = true;
+        await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
+    };
 
     const finalRegion = region || selectedRegion || (tripType === 'international' ? '해외 추천 지역' : '전국');
     const finalPeriod = startDate && endDate
@@ -234,7 +247,26 @@ export default async function handler(req: Request) {
     const temporalBlock = getTemporalAnchorBlock();
 
     // Always compute deterministic Saju data
-    let saju = getPreciseSajuData({ birthDate, birthTime, gender: body.gender });
+    let saju;
+    try {
+        const effectiveBirthDate = targetType === 'jamidusu' ? (targetBirthDate ?? birthDate) : birthDate;
+        const effectiveBirthTime = targetType === 'jamidusu' ? (targetBirthTime ?? birthTime) : birthTime;
+        const effectiveGender = targetType === 'jamidusu' ? (targetGender ?? body.gender) : body.gender;
+        saju = getPreciseSajuData({
+            birthDate: effectiveBirthDate,
+            birthTime: effectiveBirthTime,
+            gender: effectiveGender,
+            isLunar: Boolean(isLunar),
+            isLeapMonth: Boolean(isLeapMonth),
+        });
+    } catch (err: any) {
+        await safeReleaseReceipt();
+        const message = err instanceof SajuInputError ? err.message : '생년월일시를 정확히 입력해 주세요.';
+        return new Response(JSON.stringify({ error: message }), {
+            status: 400,
+            headers: reqCorsHeaders,
+        });
+    }
     let sajuContextBlock = buildRichSajuContext(saju);
 
     const elementNames: Record<string, string> = { wood: '목(木)', fire: '화(火)', earth: '토(土)', metal: '금(金)', water: '수(水)' };
@@ -252,15 +284,10 @@ export default async function handler(req: Request) {
     let lockMbti = mbti;
 
     if (targetType === 'jamidusu') {
-        // 프런트는 birthDate/birthTime/gender로 보내므로 target* 값이 없으면 이를 사용한다.
         const jmBirthDate = targetBirthDate ?? birthDate;
         const jmBirthTime = targetBirthTime ?? birthTime;
         const jmGender = targetGender ?? body.gender;
-        const finalTargetSaju = jmBirthDate
-            ? getPreciseSajuData({ birthDate: jmBirthDate, birthTime: jmBirthTime, gender: jmGender })
-            : saju;
-        saju = finalTargetSaju;
-        sajuContextBlock = buildRichSajuContext(finalTargetSaju);
+        const finalTargetSaju = saju;
         userQuery = `[정통 자미두수 12궁 명반 분석 요청]
 성별: ${jmGender === 'male' ? '남성' : '여성'}
 생년월일시: ${jmBirthDate} ${jmBirthTime || '시간모름'}
@@ -404,78 +431,49 @@ MBTI: ${safeMbtiPromptValue}
 9. luckyItem: item(120~180자, 소품 종류와 배치·휴대법), color(100~160자, 색감 톤과 코디 적용법), ritual(130~200자, 감정 소모된 날 5분 안에 기운을 되돌리는 실행 루틴)을 각각 구체적으로 채우세요.
 10. 절대 **, __, # 같은 마크다운 기호나 이모지를 사용하지 마세요.`;
     } else if (targetType === 'fortune_today' || targetType === 'fortune_tomorrow' || targetType === 'fortune') {
-        const yearStr = birthDate?.split('-')[0] || '1990';
-        const zodiac = ["쥐", "소", "호랑이", "토끼", "용", "뱀", "말", "양", "원숭이", "닭", "개", "돼지"][(parseInt(yearStr) - 4) % 12];
+        const zodiac = BRANCH_INFO[saju.pillars.year.zhi]?.animal || '용';
         const dateTag = scope === 'tomorrow' || targetType === 'fortune_tomorrow' ? '내일' : '오늘';
         const targetDate = getDateString(dateTag === '내일' ? 1 : 0);
+        const targetDaySaju = getPreciseSajuData({ birthDate: targetDate, birthTime: '12:00', gender: 'male' });
         userQuery = `[대상 날짜: ${targetDate} (${dateTag})]
-띠: ${zodiac}, 생년월일: ${birthDate}, MBTI: ${mbtiPromptValue}, 사주 일간: ${saju?.dayMaster?.korean || '알수없음'}, 오행분포: ${JSON.stringify(translateRatio(saju?.elementRatio))}.
-반드시 '${dateTag}'(${targetDate})의 운세만 생성하세요. 생성되는 운세의 date 필드는 반드시 '${targetDate}' 이어야 합니다.
-- fortune 본문은 반드시 600~900자(4~5문단 \\n\\n)로 (1) 오늘/내일 전체 기운의 냉정한 현실 진단, (2) 일·학업과 재물에서 조심할 변수, (3) 대인·연애 관계에서의 태도, (4) 하루를 버텨내는 스스로를 위한 따뜻한 조언 순으로 풍성하게 서술하세요.
+대상 일자(${targetDate})의 만세력 일진(日柱): ${targetDaySaju.ganZhi.day}(${targetDaySaju.ganZhiHanja.day}) / 월주: ${targetDaySaju.ganZhi.month}(${targetDaySaju.ganZhiHanja.month}) / 세운: ${targetDaySaju.ganZhi.year}(${targetDaySaju.ganZhiHanja.year})
+띠(입춘 기준 년지 ${saju.ganZhi.year}): ${zodiac}띠, 생년월일: ${birthDate}, MBTI: ${mbtiPromptValue}, 사주 일간: ${saju?.dayMaster?.korean || '알수없음'}, 오행분포: ${JSON.stringify(translateRatio(saju?.elementRatio))}.
+반드시 '${dateTag}'(${targetDate}, 일진 ${targetDaySaju.ganZhi.day})의 운세만 생성하세요. 생성되는 운세의 date 필드는 반드시 '${targetDate}' 이어야 합니다.
+- fortune 본문은 반드시 600~900자(4~5문단 \\n\\n)로 (1) 오늘/내일 일진(${targetDaySaju.ganZhi.day})과 원국 기운의 냉정한 현실 진단, (2) 일·학업과 재물에서 조심할 변수, (3) 대인·연애 관계에서의 태도, (4) 하루를 버텨내는 스스로를 위한 따뜻한 조언 순으로 풍성하게 서술하세요.
 - mission은 오늘 바로 해볼 수 있는 현실적 미션과 따뜻한 한마디(80~140자)로 작성하세요. 이모지와 ** 기호는 절대 사용하지 마세요.`;
     }
 
     const factualLockBlock = buildSingleFactualLockBlock({ saju, mbti: lockMbti, name: lockName });
     const finalUserQuery = `${temporalBlock}\n\n${sajuContextBlock}\n\n${userQuery}\n\n${factualLockBlock}`;
 
-    let receiptReleased = false;
-    const safeReleaseReceipt = async () => {
-        if (!requirePaymentReceipt || receiptReleased) return;
-        receiptReleased = true;
-        await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
-    };
-
     try {
-        let lastError;
-        for (let attempt = 0; attempt < 4; attempt++) {
-            try {
-                const { model } = getAIProvider(attempt);
-                const result = await streamObject({
-                    model,
-                    schema: currentSchema,
-                    system: STATIC_SPECIAL_SYSTEM_PROMPT,
-                    prompt: finalUserQuery,
-                    temperature: 0.4,
-                    maxOutputTokens: 16384,
-                    maxRetries: 0,
-                    onError: async ({ error }) => {
-                        console.warn(`[analysis-special stream onError - ${targetType}]:`, error);
-                        await safeReleaseReceipt();
-                    },
-                    onFinish: async ({ object, error }) => {
-                        if (!object || error) {
-                            await safeReleaseReceipt();
-                            return;
-                        }
-                        // 검증을 통과한 완성 결과만 저장 (같은 날/같은 입력이면 재사용)
-                        if (!cacheKey || !authResult.user) return;
-                        try {
-                            await authResult.supabaseAdmin
-                                .from('ai_result_cache')
-                                .upsert(
-                                    { user_id: authResult.user.id, cache_key: cacheKey, result: object },
-                                    { onConflict: 'user_id,cache_key', ignoreDuplicates: true }
-                                );
-                        } catch (cacheError) {
-                            console.warn('[ai_result_cache] save failed:', cacheError);
-                        }
-                    },
-                });
-                return wrapResponseWithFactualGuard(
-                    result.toTextStreamResponse({ headers: reqCorsHeaders }),
-                    { expectedSingleMbti: lockMbti }
-                );
-            } catch (error) {
-                lastError = error;
-                console.warn(`Attempt ${attempt + 1} failed for type ${targetType}:`, error);
-                
-                if (!isRetryableAIError(error)) {
-                    console.error(`Non-retryable error on attempt ${attempt + 1}:`, error);
-                    break;
+        const stream = await streamObjectWithFallback({
+            schema: currentSchema,
+            system: STATIC_SPECIAL_SYSTEM_PROMPT,
+            prompt: finalUserQuery,
+            label: `analysis-special:${targetType}`,
+            onFailure: safeReleaseReceipt,
+            onFinishValid: async (object) => {
+                if (!cacheKey || !authResult.user) return;
+                try {
+                    await authResult.supabaseAdmin
+                        .from('ai_result_cache')
+                        .upsert(
+                            { user_id: authResult.user.id, cache_key: cacheKey, result: object },
+                            { onConflict: 'user_id,cache_key', ignoreDuplicates: true }
+                        );
+                } catch (cacheError) {
+                    console.warn('[ai_result_cache] save failed:', cacheError);
                 }
-            }
-        }
-        throw lastError;
+            },
+        });
+        return wrapResponseWithFactualGuard(
+            new Response(stream, {
+                status: 200,
+                headers: { ...reqCorsHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+            }),
+            { expectedSingleMbti: lockMbti }
+        );
     } catch (error: any) {
         await safeReleaseReceipt();
         console.error(`[Streaming Error - ${targetType}]:`, error);

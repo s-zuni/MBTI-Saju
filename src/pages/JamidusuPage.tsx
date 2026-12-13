@@ -12,7 +12,7 @@ import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import { safeCalculateSaju } from '../utils/sajuUtils';
 import { stripMarkdown } from '../utils/textUtils';
 import { useGuestProfile } from '../hooks/useGuestProfile';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload } from '../utils/analytics';
 
 const BIRTH_TIME_SLOTS = [
@@ -83,16 +83,36 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
         const ticket = consumePaidServiceTicket('JAMIDUSU');
-        if (ticket?.payload) {
+        if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
-            lastPayloadRef.current = ticket.payload;
-            setHasStarted(true);
-            if (ticket.payload.birthDate) setTargetBirthDate(ticket.payload.birthDate);
-            if (ticket.payload.birthTime !== undefined) setTargetBirthTime(ticket.payload.birthTime);
-            if (ticket.payload.gender) setTargetGender(ticket.payload.gender);
-            submit(ticket.payload);
+            let payload = ticket.payload;
+            if (!payload && targetBirthDate) {
+                const cleanTime = targetBirthTime === 'unknown' ? '' : targetBirthTime;
+                const sajuData = safeCalculateSaju(targetBirthDate, cleanTime, targetGender);
+                if (sajuData) {
+                    payload = {
+                        type: 'jamidusu',
+                        gender: targetGender,
+                        birthDate: targetBirthDate,
+                        birthTime: cleanTime,
+                        mbti: profile.mbti || '미입력',
+                        sajuData,
+                    };
+                }
+            }
+            if (payload) {
+                lastPayloadRef.current = payload;
+                setHasStarted(true);
+                if (payload.birthDate) setTargetBirthDate(payload.birthDate);
+                if (payload.birthTime !== undefined) setTargetBirthTime(payload.birthTime);
+                if (payload.gender) setTargetGender(payload.gender);
+                submit(payload);
+            } else {
+                savePaidServiceTicket(ticket);
+                setError('결제가 완료되었습니다. 생년월일을 입력한 뒤 [결과 확인하기]를 눌러 주세요.');
+            }
         }
-    }, [submit]);
+    }, [submit, targetBirthDate, targetBirthTime, targetGender, profile.mbti]);
 
     const handleRetry = () => {
         if (!lastPayloadRef.current) return;
@@ -120,6 +140,23 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
             gender: targetGender,
         });
 
+        const payload = {
+            type: 'jamidusu',
+            gender: targetGender,
+            birthDate: targetBirthDate,
+            birthTime: cleanBirthTime,
+            mbti: profile.mbti || '미입력',
+            sajuData,
+        };
+
+        if (receiptTokenRef.current) {
+            lastPayloadRef.current = payload;
+            setHasStarted(true);
+            setError(null);
+            submit(payload);
+            return;
+        }
+
         setIsPaying(true);
         try {
             setError(null);
@@ -127,14 +164,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 serviceType: 'JAMIDUSU',
                 serviceName: '자미두수 수호별 찾기',
                 returnPath: '/myluck?type=jamidusu',
-                payload: {
-                    type: 'jamidusu',
-                    gender: targetGender,
-                    birthDate: targetBirthDate,
-                    birthTime: cleanBirthTime,
-                    mbti: profile.mbti || '미입력',
-                    sajuData,
-                },
+                payload,
                 customerName: profile.name,
             });
             if (!res.success && res.error_msg) {
@@ -272,7 +302,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                 <StreamingStatusBanner
                                     isStreaming={isLoading}
                                     hasData={!!result}
-                                    error={!result ? error : null}
+                                    error={error}
                                     onRetry={handleRetry}
                                     streamingTitle="결제가 완료되어 자미두수 12궁을 실시간으로 풀이하고 있습니다"
                                     streamingSubtitle="완성되는 궁부터 아래에 바로 표시됩니다."

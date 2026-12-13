@@ -178,10 +178,16 @@ const DAY_MASTER_DESC: Record<string, string> = {
     '계수': '비, 시냇물, 지혜, 섬세함, 참모, 아이디어',
 };
 
-function parseBirthTime(birthTime?: string | null): { hour: number; minute: number; isTimeUnknown: boolean } {
+const SIJIN_CENTER_RANGES: Record<string, string> = {
+    '자': '23:30~01:30', '축': '01:30~03:30', '인': '03:30~05:30', '묘': '05:30~07:30',
+    '진': '07:30~09:30', '사': '09:30~11:30', '오': '11:30~13:30', '미': '13:30~15:30',
+    '신': '15:30~17:30', '유': '17:30~19:30', '술': '19:30~21:30', '해': '21:30~23:30',
+};
+
+function parseBirthTime(birthTime?: string | null): { hour: number; minute: number; isTimeUnknown: boolean; isSijinRange: boolean } {
     const trimmed = (birthTime || '').trim();
     if (!trimmed || trimmed === 'unknown' || trimmed.includes('모름') || trimmed.includes('미상')) {
-        return { hour: 12, minute: 0, isTimeUnknown: true };
+        return { hour: 12, minute: 0, isTimeUnknown: true, isSijinRange: false };
     }
 
     // 시진 구간("23:00-01:00", "01:00-03:00", "자시 (23:30 ~ 01:30)" 등)은 시작 경계 대신 구간 중앙값으로 해석한다.
@@ -205,8 +211,14 @@ function parseBirthTime(birthTime?: string | null): { hour: number; minute: numb
                 hour: Math.floor(midMin / 60),
                 minute: midMin % 60,
                 isTimeUnknown: false,
+                isSijinRange: true,
             };
         }
+    }
+
+    const sijinOnly = trimmed.match(/^([자축인묘진사오미신유술해])시?$/);
+    if (sijinOnly && SIJIN_CENTER_RANGES[sijinOnly[1]!]) {
+        return parseBirthTime(SIJIN_CENTER_RANGES[sijinOnly[1]!]);
     }
 
     const singleMatch = trimmed.match(/(\d{1,2}):(\d{2})/);
@@ -214,11 +226,11 @@ function parseBirthTime(birthTime?: string | null): { hour: number; minute: numb
         const h = Number(singleMatch[1]);
         const m = Number(singleMatch[2]);
         if (!Number.isNaN(h) && !Number.isNaN(m) && h >= 0 && h <= 23 && m >= 0 && m < 60) {
-            return { hour: h, minute: m, isTimeUnknown: false };
+            return { hour: h, minute: m, isTimeUnknown: false, isSijinRange: false };
         }
     }
 
-    return { hour: 12, minute: 0, isTimeUnknown: true };
+    return { hour: 12, minute: 0, isTimeUnknown: true, isSijinRange: false };
 }
 
 export function calculateSaju(birthDate: string, birthTime: string | null, gender?: string): SajuResult {
@@ -227,7 +239,7 @@ export function calculateSaju(birthDate: string, birthTime: string | null, gende
     const month = Number(cleanDate.substring(4, 6)) || 1;
     const day = Number(cleanDate.substring(6, 8)) || 1;
 
-    const { hour, minute, isTimeUnknown } = parseBirthTime(birthTime);
+    const { hour, minute, isTimeUnknown, isSijinRange } = parseBirthTime(birthTime);
 
     const normalizedGender = (gender === 'female' || gender === '여성' || gender === 'F') ? 'female' : 'male';
     const dayBoundary: DayBoundary = 'jasi';
@@ -243,7 +255,7 @@ export function calculateSaju(birthDate: string, birthTime: string | null, gende
         trueSolarTime: {
             longitude: 127.5,
             applyEquationOfTime: true,
-            applyHistoricalDst: true
+            applyHistoricalDst: !isSijinRange
         }
     };
 
@@ -355,8 +367,8 @@ export function safeCalculateSaju(birthDate: string, birthTime: string | null, g
  * 서버 api/_utils/saju.ts 의 parseBirthInfo 와 동일 규칙 (시진 라벨 → 대표 시각, 모름 → undefined).
  */
 const SIJIN_TO_TIME: Record<string, string> = {
-    '자': '00:00', '축': '02:00', '인': '04:00', '묘': '06:00', '진': '08:00', '사': '10:00',
-    '오': '12:00', '미': '14:00', '신': '16:00', '유': '18:00', '술': '20:00', '해': '22:00',
+    '자': '23:30~01:30', '축': '01:30~03:30', '인': '03:30~05:30', '묘': '05:30~07:30', '진': '07:30~09:30', '사': '09:30~11:30',
+    '오': '11:30~13:30', '미': '13:30~15:30', '신': '15:30~17:30', '유': '17:30~19:30', '술': '19:30~21:30', '해': '21:30~23:30',
 };
 
 export function parseBirthInfo(birthInfo: string): { birthDate: string; birthTime: string | undefined } {

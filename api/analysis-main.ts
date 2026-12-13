@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { streamObject, generateObject } from 'ai';
-import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
+import { generateObject } from 'ai';
+import { getPreciseSajuData, buildRichSajuContext, SajuInputError } from './_utils/saju';
 import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
     getAIProvider,
@@ -11,6 +11,8 @@ import {
     buildSingleFactualLockBlock,
     wrapResponseWithFactualGuard,
     sanitizeFactualText,
+    startStreamObjectWithFallback,
+    streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import {
@@ -93,49 +95,6 @@ ${BASE_SYSTEM_PROMPT}
 - 이모지/이모티콘(😊, 🔥, 💡, ✨ 등) 및 마크다운 기호(**, __, #) 절대 사용 금지.
 - MBTI가 '선택 안 함'인 경우 "정보 없음"/"미입력" 같은 표현을 쓰지 말고 사주 기질 기준으로만 서술하십시오.
 `.trim();
-
-async function startStreamWithFallback<T extends z.ZodType<any>>({
-    schema,
-    system,
-    prompt,
-    onError,
-}: {
-    schema: T;
-    system: string;
-    prompt: string;
-    onError: () => Promise<void>;
-}) {
-    let lastError: any;
-    for (let attempt = 0; attempt < 4; attempt++) {
-        try {
-            const { model } = getAIProvider(attempt);
-            return await streamObject({
-                model,
-                schema,
-                system,
-                prompt,
-                temperature: 0.4,
-                maxOutputTokens: 16384,
-                maxRetries: 0,
-                onError: async ({ error }) => {
-                    console.warn('[analysis-main stream onError]:', error);
-                    await onError();
-                },
-                onFinish: async ({ object, error }) => {
-                    if (!object || error) {
-                        console.warn('[analysis-main stream onFinish invalid]:', error);
-                        await onError();
-                    }
-                },
-            });
-        } catch (error) {
-            lastError = error;
-            console.warn(`Attempt ${attempt + 1} failed in startStreamWithFallback:`, error);
-            if (!isRetryableAIError(error)) break;
-        }
-    }
-    throw lastError;
-}
 
 /**
  * 병렬로 실행되는 Core(전반부) JSON 스트림과 Fortune+Strategy(후반부) JSON 스트림을
@@ -288,10 +247,19 @@ export default async function handler(req: Request) {
         });
     }
 
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ error: '잘못된 요청 형식입니다.' }), {
+            status: 400,
+            headers: reqCorsHeaders,
+        });
+    }
+
     const url = new URL(req.url, 'http://localhost');
-    const body = await req.json();
     const part = url.searchParams.get('part') || body?.part || 'core';
-    const { mbti, birthDate, birthTime, gender, name } = body;
+    const { mbti, birthDate, birthTime, gender, name, isLunar, isLeapMonth } = body || {};
     const currentSchema = schemas[part as string];
 
     if (!currentSchema) {
@@ -313,8 +281,31 @@ export default async function handler(req: Request) {
         return authResult.errorResponse;
     }
 
+    let receiptReleased = false;
+    const safeReleaseReceipt = async () => {
+        if (receiptReleased) return;
+        receiptReleased = true;
+        await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
+    };
+
     // Always calculate precise Saju using deterministic engine
-    const finalSaju = getPreciseSajuData({ birthDate, birthTime, gender });
+    let finalSaju;
+    try {
+        finalSaju = getPreciseSajuData({
+            birthDate,
+            birthTime,
+            gender,
+            isLunar: Boolean(isLunar),
+            isLeapMonth: Boolean(isLeapMonth),
+        });
+    } catch (err: any) {
+        await safeReleaseReceipt();
+        const message = err instanceof SajuInputError ? err.message : '생년월일시를 정확히 입력해 주세요.';
+        return new Response(JSON.stringify({ error: message }), {
+            status: 400,
+            headers: reqCorsHeaders,
+        });
+    }
     const sajuContextBlock = buildRichSajuContext(finalSaju);
 
     const mbtiLabel = formatMbtiForPrompt(mbti);
@@ -331,27 +322,20 @@ ${sajuContextBlock}
 
 ${factualLockBlock}`;
 
-    let receiptReleased = false;
-    const safeReleaseReceipt = async () => {
-        if (receiptReleased) return;
-        receiptReleased = true;
-        await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
-    };
-
     try {
         if (part === 'full') {
             const [resA, resB] = await Promise.all([
-                startStreamWithFallback({
+                startStreamObjectWithFallback({
                     schema: coreAnalysisSchema,
                     system: STATIC_MAIN_SYSTEM_PROMPT,
                     prompt: userQuery,
-                    onError: safeReleaseReceipt,
+                    label: 'analysis-main:core',
                 }),
-                startStreamWithFallback({
+                startStreamObjectWithFallback({
                     schema: fortuneStrategySchema,
                     system: STATIC_FORTUNE_STRATEGY_SYSTEM_PROMPT,
                     prompt: userQuery,
-                    onError: safeReleaseReceipt,
+                    label: 'analysis-main:fortuneStrategy',
                 }),
             ]);
 
@@ -365,15 +349,20 @@ ${factualLockBlock}`;
             });
             return wrapResponseWithFactualGuard(rawResponse, { expectedSingleMbti: mbti });
         } else if (part === 'core') {
-            const result = await startStreamWithFallback({
+            const stream = await streamObjectWithFallback({
                 schema: coreAnalysisSchema,
                 system: STATIC_MAIN_SYSTEM_PROMPT,
                 prompt: userQuery,
-                onError: safeReleaseReceipt,
+                label: 'analysis-main:core',
+                onFailure: safeReleaseReceipt,
             });
-            return wrapResponseWithFactualGuard(result.toTextStreamResponse({ headers: reqCorsHeaders }), {
-                expectedSingleMbti: mbti,
-            });
+            return wrapResponseWithFactualGuard(
+                new Response(stream, {
+                    status: 200,
+                    headers: { ...reqCorsHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+                }),
+                { expectedSingleMbti: mbti }
+            );
         } else {
             // Non-streaming for fortune, strategy
             const systemForPart =
@@ -391,6 +380,7 @@ ${factualLockBlock}`;
                         prompt: userQuery,
                         temperature: 0.4,
                         maxRetries: 0,
+                        abortSignal: AbortSignal.timeout(25000),
                     });
                     const sanitizedJson = sanitizeFactualText(
                         JSON.stringify({ ...(result.object as any), saju: finalSaju }),

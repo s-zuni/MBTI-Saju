@@ -1,15 +1,13 @@
-import { streamObject } from 'ai';
-import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
-import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
+import { getPreciseSajuData, buildRichSajuContext, SajuInputError } from './_utils/saju';
+import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
-    getAIProvider,
-    isRetryableAIError,
     BASE_SYSTEM_PROMPT,
     getTemporalAnchorBlock,
     formatMbtiForPrompt,
     buildSingleFactualLockBlock,
     buildPairFactualLockBlock,
     wrapResponseWithFactualGuard,
+    streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { compatibilitySchema } from '../src/config/schemas';
@@ -105,23 +103,35 @@ export default async (req: Request) => {
             });
         }
 
-        const mySaju = getPreciseSajuData({
-            birthDate: myProfile.birthDate,
-            birthTime: myProfile.birthTime,
-            gender: myProfile.gender
-        });
-        const mySajuContext = buildRichSajuContext(mySaju);
-        
+        let mySaju;
         let partnerSaju: any = null;
-        let partnerSajuContext = '';
-        if (isPartnerMode && partnerProfile?.birthDate) {
-            partnerSaju = getPreciseSajuData({
-                birthDate: partnerProfile.birthDate,
-                birthTime: partnerProfile.birthTime,
-                gender: partnerProfile.gender
+        try {
+            mySaju = getPreciseSajuData({
+                birthDate: myProfile.birthDate,
+                birthTime: myProfile.birthTime,
+                gender: myProfile.gender,
+                isLunar: Boolean(myProfile.isLunar),
+                isLeapMonth: Boolean(myProfile.isLeapMonth),
             });
-            partnerSajuContext = buildRichSajuContext(partnerSaju);
+            if (isPartnerMode && partnerProfile?.birthDate) {
+                partnerSaju = getPreciseSajuData({
+                    birthDate: partnerProfile.birthDate,
+                    birthTime: partnerProfile.birthTime,
+                    gender: partnerProfile.gender,
+                    isLunar: Boolean(partnerProfile.isLunar),
+                    isLeapMonth: Boolean(partnerProfile.isLeapMonth),
+                });
+            }
+        } catch (err: any) {
+            await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
+            const message = err instanceof SajuInputError ? err.message : '생년월일시를 정확히 입력해 주세요.';
+            return new Response(JSON.stringify({ error: message }), {
+                status: 400,
+                headers: reqCorsHeaders,
+            });
         }
+        const mySajuContext = buildRichSajuContext(mySaju);
+        const partnerSajuContext = partnerSaju ? buildRichSajuContext(partnerSaju) : '';
 
         const relationshipKoreanMap: { [key: string]: string } = {
             lover: '연인',
@@ -184,37 +194,20 @@ ${buildSingleFactualLockBlock({
             await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
         };
 
-        try {
-            let lastError;
-            for (let attempt = 0; attempt < 4; attempt++) {
-                try {
-                    const { model } = getAIProvider(attempt);
-                    const result = await streamObject({
-                        model,
-                        schema: compatibilitySchema,
-                        system: STATIC_COMPATIBILITY_SYSTEM_PROMPT,
-                        prompt: userQuery,
-                        temperature: 0.4,
-                        maxOutputTokens: 16384,
-                        maxRetries: 0,
-                        onError: async () => { await safeReleaseReceipt(); },
-                        onFinish: async ({ object, error }) => {
-                            if (!object || error) await safeReleaseReceipt();
-                        },
-                    });
-                    return wrapResponseWithFactualGuard(
-                        result.toTextStreamResponse({ headers: reqCorsHeaders }),
-                        { expectedSingleMbti: isPartnerMode ? null : myProfile.mbti }
-                    );
-                } catch (error) {
-                    lastError = error;
-                    if (!isRetryableAIError(error)) break;
-                }
-            }
-            throw lastError;
-        } catch (err) {
-            throw err;
-        }
+        const stream = await streamObjectWithFallback({
+            schema: compatibilitySchema,
+            system: STATIC_COMPATIBILITY_SYSTEM_PROMPT,
+            prompt: userQuery,
+            label: `compatibility:${isPartnerMode ? 'partner' : 'ideal'}`,
+            onFailure: safeReleaseReceipt,
+        });
+        return wrapResponseWithFactualGuard(
+            new Response(stream, {
+                status: 200,
+                headers: { ...reqCorsHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+            }),
+            { expectedSingleMbti: isPartnerMode ? null : myProfile.mbti }
+        );
     } catch (error: any) {
         await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
         console.error('Compatibility API Error:', error);

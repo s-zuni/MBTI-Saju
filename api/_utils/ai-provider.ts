@@ -1,5 +1,7 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
+import { streamObject, streamText } from 'ai';
+import type { z } from 'zod';
 
 /**
  * AI Provider Factory & Fallback Logic
@@ -14,7 +16,7 @@ export const MODELS = {
     GPT_PRIMARY: 'gpt-4o-mini',
     GPT_FALLBACK: 'gpt-4o-mini',
     GEMINI_PRIMARY: process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
-    GEMINI_FALLBACK: 'gemini-3.1-flash-lite',
+    GEMINI_FALLBACK: process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash',
 };
 
 /**
@@ -76,24 +78,279 @@ export function isRetryableAIError(error: any): boolean {
     const lastError = error.lastError || (error.errors ? error.errors[error.errors.length - 1] : null);
     const targetError = lastError || error;
 
-    // 3. Check status codes
+    // 3. Check status codes (404 포함: 특정 모델 미지원 시 반대 프로바이더로 폴백 허용)
     const statusCode = targetError.statusCode || targetError.status;
-    if (statusCode === 503 || statusCode === 429 || statusCode === 500 || statusCode === 504) {
+    if (statusCode === 503 || statusCode === 429 || statusCode === 500 || statusCode === 502 || statusCode === 504 || statusCode === 404) {
         return true;
     }
 
     // 4. Check error message strings
     const msg = (targetError.message || String(targetError)).toLowerCase();
     return (
-        msg.includes('503') || 
-        msg.includes('unavailable') || 
-        msg.includes('429') || 
+        msg.includes('503') ||
+        msg.includes('502') ||
+        msg.includes('504') ||
+        msg.includes('404') ||
+        msg.includes('unavailable') ||
+        msg.includes('429') ||
         msg.includes('requests') ||
         msg.includes('overloaded') ||
         msg.includes('high demand') ||
         msg.includes('rate limit') ||
-        msg.includes('deadline exceeded')
+        msg.includes('deadline exceeded') ||
+        msg.includes('timeout') ||
+        msg.includes('timed out') ||
+        msg.includes('aborted') ||
+        msg.includes('fetch failed') ||
+        msg.includes('network') ||
+        msg.includes('econnreset') ||
+        msg.includes('etimedout') ||
+        msg.includes('socket') ||
+        msg.includes('empty ai stream') ||
+        msg.includes('not found') ||
+        msg.includes('does not exist')
     );
+}
+
+/**
+ * streamObject 호출 시 실제 첫 청크가 도착할 때까지 대기해
+ * 429/500/503/타임아웃/모델 오류 발생 시 다음 AI 프로바이더(OpenAI ↔ Gemini)로 실질적으로 폴백한다.
+ */
+export async function startStreamObjectWithFallback<T extends z.ZodType<any>>({
+    schema,
+    system,
+    prompt,
+    temperature = 0.4,
+    maxOutputTokens = 16384,
+    firstChunkTimeoutMs = 25000,
+    label = 'ai-stream',
+}: {
+    schema: T;
+    system: string;
+    prompt: string;
+    temperature?: number;
+    maxOutputTokens?: number;
+    firstChunkTimeoutMs?: number;
+    label?: string;
+}): Promise<{ textStream: AsyncIterable<string>; object: Promise<z.infer<T>>; providerName: string }> {
+    let lastError: any;
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const { model, name: providerName } = getAIProvider(attempt);
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            controller.abort(new Error(`[${label}] First-chunk timeout after ${firstChunkTimeoutMs}ms (${providerName})`));
+        }, firstChunkTimeoutMs);
+
+        let capturedStreamError: any = null;
+        try {
+            const result = streamObject({
+                model,
+                schema,
+                system,
+                prompt,
+                temperature,
+                maxOutputTokens,
+                maxRetries: 0,
+                abortSignal: controller.signal,
+                onError: ({ error }) => {
+                    capturedStreamError = error;
+                    console.warn(`[${label}] attempt ${attempt + 1} (${providerName}) stream error:`, error);
+                },
+            });
+
+            const iterator = result.textStream[Symbol.asyncIterator]();
+            let first: IteratorResult<string>;
+            try {
+                first = await iterator.next();
+            } catch (iterErr) {
+                throw capturedStreamError || iterErr;
+            }
+
+            if (first.done) {
+                throw capturedStreamError || new Error(`Empty AI stream from ${providerName}`);
+            }
+
+            clearTimeout(timer);
+
+            const replayableStream: AsyncIterable<string> = {
+                async *[Symbol.asyncIterator]() {
+                    yield first.value;
+                    while (true) {
+                        const next = await iterator.next();
+                        if (next.done) break;
+                        yield next.value;
+                    }
+                },
+            };
+
+            return {
+                textStream: replayableStream,
+                object: result.object as Promise<z.infer<T>>,
+                providerName,
+            };
+        } catch (error) {
+            clearTimeout(timer);
+            lastError = capturedStreamError || error;
+            console.warn(`[${label}] attempt ${attempt + 1} (${providerName}) failed before first chunk:`, lastError);
+            if (!isRetryableAIError(lastError)) break;
+        }
+    }
+
+    throw lastError || new Error(`[${label}] All AI providers failed`);
+}
+
+export async function streamObjectWithFallback<T extends z.ZodType<any>>({
+    schema,
+    system,
+    prompt,
+    temperature = 0.4,
+    maxOutputTokens = 16384,
+    firstChunkTimeoutMs = 25000,
+    label = 'ai-stream',
+    onFailure,
+    onFinishValid,
+}: {
+    schema: T;
+    system: string;
+    prompt: string;
+    temperature?: number;
+    maxOutputTokens?: number;
+    firstChunkTimeoutMs?: number;
+    label?: string;
+    onFailure?: () => Promise<void>;
+    onFinishValid?: (obj: z.infer<T>) => Promise<void>;
+}): Promise<ReadableStream<Uint8Array>> {
+    const started = await startStreamObjectWithFallback({
+        schema,
+        system,
+        prompt,
+        temperature,
+        maxOutputTokens,
+        firstChunkTimeoutMs,
+        label,
+    });
+
+    const encoder = new TextEncoder();
+    const objPromise = started.object.then(
+        (value) => ({ ok: true as const, value }),
+        (error) => ({ ok: false as const, error })
+    );
+
+    return new ReadableStream<Uint8Array>({
+        async start(streamController) {
+            try {
+                for await (const chunk of started.textStream) {
+                    if (chunk) {
+                        streamController.enqueue(encoder.encode(chunk));
+                    }
+                }
+                const objRes = await objPromise;
+                if (!objRes.ok || !objRes.value) {
+                    throw (objRes.ok ? new Error(`[${label}] Schema validation returned empty object`) : objRes.error);
+                }
+                if (onFinishValid) {
+                    await onFinishValid(objRes.value);
+                }
+                streamController.close();
+            } catch (err) {
+                console.error(`[${label}] mid-stream error (${started.providerName}):`, err);
+                if (onFailure) {
+                    await onFailure();
+                }
+                streamController.error(err);
+            }
+        },
+    });
+}
+
+export async function streamTextWithFallback({
+    system,
+    messages,
+    temperature = 0.7,
+    maxOutputTokens = 4096,
+    firstChunkTimeoutMs = 25000,
+    label = 'ai-chat',
+    onFailure,
+}: {
+    system: string;
+    messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
+    temperature?: number;
+    maxOutputTokens?: number;
+    firstChunkTimeoutMs?: number;
+    label?: string;
+    onFailure?: () => Promise<void>;
+}): Promise<ReadableStream<Uint8Array>> {
+    let lastError: any;
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const { model, name: providerName } = getAIProvider(attempt);
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            controller.abort(new Error(`[${label}] First-chunk timeout after ${firstChunkTimeoutMs}ms (${providerName})`));
+        }, firstChunkTimeoutMs);
+
+        let capturedStreamError: any = null;
+        try {
+            const result = streamText({
+                model,
+                system,
+                messages,
+                temperature,
+                maxOutputTokens,
+                maxRetries: 0,
+                abortSignal: controller.signal,
+                onError: ({ error }) => {
+                    capturedStreamError = error;
+                    console.warn(`[${label}] attempt ${attempt + 1} (${providerName}) stream error:`, error);
+                },
+            });
+
+            const iterator = result.textStream[Symbol.asyncIterator]();
+            let first: IteratorResult<string>;
+            try {
+                first = await iterator.next();
+            } catch (iterErr) {
+                throw capturedStreamError || iterErr;
+            }
+
+            if (first.done) {
+                throw capturedStreamError || new Error(`Empty AI stream from ${providerName}`);
+            }
+
+            clearTimeout(timer);
+            const encoder = new TextEncoder();
+
+            return new ReadableStream<Uint8Array>({
+                async start(streamController) {
+                    try {
+                        streamController.enqueue(encoder.encode(first.value));
+                        while (true) {
+                            const next = await iterator.next();
+                            if (next.done) break;
+                            if (next.value) {
+                                streamController.enqueue(encoder.encode(next.value));
+                            }
+                        }
+                        streamController.close();
+                    } catch (err) {
+                        console.error(`[${label}] mid-stream error (${providerName}):`, err);
+                        if (onFailure) {
+                            await onFailure();
+                        }
+                        streamController.error(err);
+                    }
+                },
+            });
+        } catch (error) {
+            clearTimeout(timer);
+            lastError = capturedStreamError || error;
+            console.warn(`[${label}] attempt ${attempt + 1} (${providerName}) failed before first chunk:`, lastError);
+            if (!isRetryableAIError(lastError)) break;
+        }
+    }
+
+    throw lastError || new Error(`[${label}] All AI providers failed`);
 }
 
 export * from './prompts';

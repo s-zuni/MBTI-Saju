@@ -1,14 +1,12 @@
-import { streamText } from 'ai';
 import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
-import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
+import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
-    getAIProvider,
-    isRetryableAIError,
     BASE_SYSTEM_PROMPT,
     getTemporalAnchorBlock,
     formatMbtiForPrompt,
     buildSingleFactualLockBlock,
     wrapResponseWithFactualGuard,
+    streamTextWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, getSupabaseAdmin, releaseServiceReceipt } from './_utils/auth';
 
@@ -155,19 +153,29 @@ ${factualLockBlock}
 ${pastContext ? `\n[이전 상담 요약]\n${pastContext}\n` : ''}`.trim();
 
         // Manual conversion to CoreMessage format to avoid 'parts' related TypeError in v6 SDK
-        const coreMessages = messages ? messages.slice(-10).map((m: any) => ({
-            role: m.role,
-            content: m.content
-        })) : [];
+        const extractTextContent = (c: any): string => {
+            if (typeof c === 'string') return c;
+            if (Array.isArray(c)) {
+                return c.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('');
+            }
+            return c ? String(c) : '';
+        };
 
-        if (coreMessages.length === 0 || (coreMessages[coreMessages.length - 1] as any).role !== 'user') {
-            (coreMessages as any).push({ 
-                role: 'user', 
-                content: `${userContextBlock}\n\n[상담 질문]\n${message || ''}` 
+        const coreMessages = Array.isArray(messages)
+            ? messages.slice(-10).map((m: any) => ({
+                role: (m.role === 'assistant' || m.role === 'system' ? m.role : 'user') as 'user' | 'assistant' | 'system',
+                content: extractTextContent(m.content ?? m.parts),
+            }))
+            : [];
+
+        if (coreMessages.length === 0 || coreMessages[coreMessages.length - 1]!.role !== 'user') {
+            coreMessages.push({
+                role: 'user',
+                content: `${userContextBlock}\n\n[상담 질문]\n${extractTextContent(message)}`
             });
         } else {
             const lastIdx = coreMessages.length - 1;
-            coreMessages[lastIdx].content = `${userContextBlock}\n\n[상담 질문]\n${coreMessages[lastIdx].content}`;
+            coreMessages[lastIdx]!.content = `${userContextBlock}\n\n[상담 질문]\n${coreMessages[lastIdx]!.content}`;
         }
 
         let receiptReleased = false;
@@ -177,32 +185,21 @@ ${pastContext ? `\n[이전 상담 요약]\n${pastContext}\n` : ''}`.trim();
             await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
         };
 
-        try {
-            let lastError;
-            for (let attempt = 0; attempt < 4; attempt++) {
-                try {
-                    const { model } = getAIProvider(attempt);
-                    const result = await streamText({
-                        model,
-                        system: STATIC_CHAT_SYSTEM_PROMPT,
-                        messages: coreMessages as any,
-                        temperature: 0.4,
-                        onError: async () => { await safeReleaseReceipt(); },
-                    });
-                    return wrapResponseWithFactualGuard(
-                        result.toTextStreamResponse({ headers: reqCorsHeaders }),
-                        { expectedSingleMbti: mbti }
-                    );
-                } catch (error) {
-                    lastError = error;
-                    console.warn(`Attempt ${attempt + 1} failed for chat:`, error);
-                    if (!isRetryableAIError(error)) break;
-                }
-            }
-            throw lastError;
-        } catch (error: any) {
-            throw error;
-        }
+        const stream = await streamTextWithFallback({
+            system: STATIC_CHAT_SYSTEM_PROMPT,
+            messages: coreMessages,
+            temperature: 0.4,
+            maxOutputTokens: 4096,
+            label: 'chat',
+            onFailure: safeReleaseReceipt,
+        });
+        return wrapResponseWithFactualGuard(
+            new Response(stream, {
+                status: 200,
+                headers: { ...reqCorsHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+            }),
+            { expectedSingleMbti: mbti }
+        );
     } catch (error: any) {
         await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
         console.error('ChatServer Error:', error);

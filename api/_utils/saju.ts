@@ -168,10 +168,23 @@ const DAY_MASTER_DESC: Record<string, string> = {
     '계수': '비, 시냇물, 지혜, 섬세함, 참모, 아이디어',
 };
 
-function parseBirthTime(birthTime?: string | null): { hour: number; minute: number; isTimeUnknown: boolean } {
+export class SajuInputError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'SajuInputError';
+    }
+}
+
+const SIJIN_CENTER_RANGES: Record<string, string> = {
+    '자': '23:30~01:30', '축': '01:30~03:30', '인': '03:30~05:30', '묘': '05:30~07:30',
+    '진': '07:30~09:30', '사': '09:30~11:30', '오': '11:30~13:30', '미': '13:30~15:30',
+    '신': '15:30~17:30', '유': '17:30~19:30', '술': '19:30~21:30', '해': '21:30~23:30',
+};
+
+function parseBirthTime(birthTime?: string | null): { hour: number; minute: number; isTimeUnknown: boolean; isSijinRange: boolean } {
     const trimmed = (birthTime || '').trim();
     if (!trimmed || trimmed === 'unknown' || trimmed.includes('모름') || trimmed.includes('미상')) {
-        return { hour: 12, minute: 0, isTimeUnknown: true };
+        return { hour: 12, minute: 0, isTimeUnknown: true, isSijinRange: false };
     }
 
     // 시진 구간("23:00-01:00", "01:00-03:00", "자시 (23:30 ~ 01:30)" 등)은 시작 경계 대신 구간 중앙값으로 해석한다.
@@ -195,8 +208,15 @@ function parseBirthTime(birthTime?: string | null): { hour: number; minute: numb
                 hour: Math.floor(midMin / 60),
                 minute: midMin % 60,
                 isTimeUnknown: false,
+                isSijinRange: true,
             };
         }
+    }
+
+    // 시진 명칭 단독 입력("자시", "축시" 등) 지원
+    const sijinOnly = trimmed.match(/^([자축인묘진사오미신유술해])시?$/);
+    if (sijinOnly && SIJIN_CENTER_RANGES[sijinOnly[1]!]) {
+        return parseBirthTime(SIJIN_CENTER_RANGES[sijinOnly[1]!]);
     }
 
     const singleMatch = trimmed.match(/(\d{1,2}):(\d{2})/);
@@ -204,11 +224,32 @@ function parseBirthTime(birthTime?: string | null): { hour: number; minute: numb
         const h = Number(singleMatch[1]);
         const m = Number(singleMatch[2]);
         if (!Number.isNaN(h) && !Number.isNaN(m) && h >= 0 && h <= 23 && m >= 0 && m < 60) {
-            return { hour: h, minute: m, isTimeUnknown: false };
+            return { hour: h, minute: m, isTimeUnknown: false, isSijinRange: false };
         }
     }
 
-    return { hour: 12, minute: 0, isTimeUnknown: true };
+    return { hour: 12, minute: 0, isTimeUnknown: true, isSijinRange: false };
+}
+
+function parseAndValidateBirthDate(birthDate?: string | null, isLunar?: boolean): { year: number; month: number; day: number } {
+    const raw = String(birthDate || '').trim();
+    const match = raw.match(/^(\d{4})[-./]?(\d{2})[-./]?(\d{2})$/);
+    if (!match) {
+        throw new SajuInputError('올바른 생년월일(YYYY-MM-DD)을 입력해 주세요.');
+    }
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (!Number.isInteger(year) || year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+        throw new SajuInputError('생년월일 범위(1900~2100년)를 다시 확인해 주세요.');
+    }
+    if (!isLunar) {
+        const probe = new Date(Date.UTC(year, month - 1, day));
+        if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+            throw new SajuInputError(`존재하지 않는 양력 날짜입니다: ${raw}`);
+        }
+    }
+    return { year, month, day };
 }
 
 /**
@@ -217,13 +258,9 @@ function parseBirthTime(birthTime?: string | null): { hour: number; minute: numb
 export function getPreciseSajuData(input: SajuInput): PreciseSajuData {
     const { birthDate, birthTime, gender, isLunar, isLeapMonth, longitude, dayBoundary } = input;
 
-    // 1. 날짜 및 시간 파싱
-    const cleanDate = String(birthDate || '1990-01-01').replace(/[-./]/g, '');
-    const year = Number(cleanDate.substring(0, 4)) || 1990;
-    const month = Number(cleanDate.substring(4, 6)) || 1;
-    const day = Number(cleanDate.substring(6, 8)) || 1;
-
-    const { hour, minute, isTimeUnknown } = parseBirthTime(birthTime);
+    // 1. 날짜 및 시간 파싱/검증
+    const { year, month, day } = parseAndValidateBirthDate(birthDate, isLunar);
+    const { hour, minute, isTimeUnknown, isSijinRange } = parseBirthTime(birthTime);
 
     // 성별 정규화 ('male' | 'female')
     const normalizedGender = (gender === 'female' || gender === '여성' || gender === 'F') ? 'female' : 'male';
@@ -235,6 +272,7 @@ export function getPreciseSajuData(input: SajuInput): PreciseSajuData {
     const selectedDayBoundary: DayBoundary = dayBoundary || 'jasi';
 
     // 2. manseryeok BirthInfo 구성 (진태양시 경도 127.5도 적용)
+    // 시진(2시간 범위) 직접 선택 시에는 명리학적 시진을 지정한 것이므로 서머타임(-60분)으로 1시진이 밀리지 않도록 제외한다.
     const birthInfo: BirthInfo = {
         year,
         month,
@@ -248,12 +286,20 @@ export function getPreciseSajuData(input: SajuInput): PreciseSajuData {
         trueSolarTime: {
             longitude: longitude || 127.5,
             applyEquationOfTime: true,
-            applyHistoricalDst: true
+            applyHistoricalDst: !isSijinRange
         }
     };
 
     // 3. 만세력 엔진 실행
-    const detail: FourPillarsDetail = calculateFourPillars(birthInfo);
+    let detail: FourPillarsDetail;
+    try {
+        detail = calculateFourPillars(birthInfo);
+    } catch (err: any) {
+        if (err instanceof RangeError) {
+            throw new SajuInputError(err.message || '생년월일 정보를 다시 확인해 주세요.');
+        }
+        throw err;
+    }
 
     const yearStemKo = detail.year.heavenlyStem;
     const yearBranchKo = detail.year.earthlyBranch;
@@ -494,8 +540,8 @@ ${hourDesc}
  * 만세력 입력값으로 변환한다. 시진 라벨은 해당 시진의 대표 시각으로 환산하고, 모름이면 birthTime 을 비운다.
  */
 const SIJIN_TO_TIME: Record<string, string> = {
-    '자': '00:00', '축': '02:00', '인': '04:00', '묘': '06:00', '진': '08:00', '사': '10:00',
-    '오': '12:00', '미': '14:00', '신': '16:00', '유': '18:00', '술': '20:00', '해': '22:00',
+    '자': '23:30~01:30', '축': '01:30~03:30', '인': '03:30~05:30', '묘': '05:30~07:30', '진': '07:30~09:30', '사': '09:30~11:30',
+    '오': '11:30~13:30', '미': '13:30~15:30', '신': '15:30~17:30', '유': '17:30~19:30', '술': '19:30~21:30', '해': '21:30~23:30',
 };
 
 export function parseBirthInfo(birthInfo: string): { birthDate: string; birthTime: string | undefined } {

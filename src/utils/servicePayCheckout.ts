@@ -138,6 +138,17 @@ export function promotePendingOrderToTicket(
   return null;
 }
 
+export function savePaidServiceTicket(ticket: PendingServiceOrder): void {
+  try {
+    const rawTickets = localStorage.getItem(PAID_TICKETS_KEY);
+    const tickets: Record<string, PendingServiceOrder> = rawTickets ? JSON.parse(rawTickets) : {};
+    tickets[ticket.serviceType] = ticket;
+    localStorage.setItem(PAID_TICKETS_KEY, JSON.stringify(tickets));
+  } catch {
+    // ignore
+  }
+}
+
 export function consumePaidServiceTicket(
   acceptedTypes: ServiceType | ServiceType[]
 ): PendingServiceOrder | null {

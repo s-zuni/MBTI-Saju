@@ -13,7 +13,7 @@ import FreeSajuPreviewCard from './saju/FreeSajuPreviewCard';
 import FullSajuReportContent from './saju/FullSajuReportContent';
 import SajuGrid from './saju/SajuGrid';
 import ReportErrorBoundary from './common/ReportErrorBoundary';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 
 interface MbtiSajuModalProps {
   isOpen: boolean;
@@ -146,6 +146,11 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
     }
   }, [initialSession]);
 
+  const submitFullRef = useRef(submitFull);
+  submitFullRef.current = submitFull;
+  const isAnalysisLoadingRef = useRef(isAnalysisLoading);
+  isAnalysisLoadingRef.current = isAnalysisLoading;
+
   useEffect(() => {
     if (!isOpen) {
       ticketCheckedRef.current = false;
@@ -154,17 +159,25 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
     if (!ticketCheckedRef.current) {
       ticketCheckedRef.current = true;
       const ticket = consumePaidServiceTicket(['MBTI_SAJU', 'REGENERATE_MBTI_SAJU']);
-      if (ticket?.payload) {
+      if (ticket) {
         receiptTokenRef.current = ticket.receiptToken || null;
-        lastPayloadRef.current = ticket.payload;
-        setGenerationError(null);
-        setAnalysis(null);
-        submitFull(ticket.payload);
-        return;
+        const payload = ticket.payload || buildAnalysisPayload();
+        if (payload) {
+          lastPayloadRef.current = payload;
+          setGenerationError(null);
+          setAnalysis(null);
+          submitFullRef.current(payload);
+          return;
+        }
+        savePaidServiceTicket(ticket);
+        setGenerationError('결제가 완료되었습니다. 생년월일을 입력한 뒤 다시 시도해 주세요.');
       }
     }
-    loadAnalysis();
-  }, [isOpen, loadAnalysis, submitFull]);
+    if (!isAnalysisLoadingRef.current && !receiptTokenRef.current) {
+      loadAnalysis();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, loadAnalysis]);
 
   // ESC 키로 닫기
   useEffect(() => {
@@ -242,6 +255,13 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
   const handlePayAndGenerate = async () => {
     const payload = buildAnalysisPayload();
     if (!payload) return;
+    if (receiptTokenRef.current) {
+      lastPayloadRef.current = payload;
+      setGenerationError(null);
+      setAnalysis(null);
+      submitFull(payload);
+      return;
+    }
     setIsPaying(true);
     setGenerationError(null);
     try {
@@ -313,24 +333,8 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
           <div className="h-[2px] w-full bg-slate-950 mt-6"></div>
         </div>
         <div className="px-8 pb-12 pt-4 overflow-y-auto grow custom-scrollbar">
-          {isAnalysisLoading && !analysis ? (
-            <div className="flex flex-col justify-center items-center py-16 px-6 text-center bg-[#FAF7F0] rounded-2xl border border-[#E6DFD1] space-y-3">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                결제가 정상 완료되었습니다
-              </div>
-              <Loader2 className="w-10 h-10 text-indigo-900 animate-spin my-2 stroke-[1.75]" />
-              <div className="space-y-2">
-                <p className="text-slate-900 font-bold text-lg tracking-tight">
-                  {currentLoadingMessage || '사주 명식을 바탕으로 전체 풀이를 작성하고 있습니다...'}
-                </p>
-                <p className="text-stone-600 text-sm">
-                  완성된 항목부터 바로 아래에 실시간으로 표시됩니다.
-                </p>
-              </div>
-            </div>
-          ) : (analysisError || generationError) && !analysis ? (
-            <div className="flex flex-col justify-center items-center py-12 px-6 text-center animate-fade-up">
+          {(analysisError || generationError) && !isAnalysisLoading && (
+            <div className="flex flex-col justify-center items-center py-10 px-6 mb-6 text-center bg-rose-50/50 rounded-2xl border border-rose-200 animate-fade-up">
               <div className="w-14 h-14 bg-red-50 rounded-full flex items-center justify-center mb-5">
                 <AlertTriangle className="w-7 h-7 text-red-500" />
               </div>
@@ -347,13 +351,36 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
                   if (lastPayloadRef.current) {
                     submitFull(lastPayloadRef.current);
                   } else {
-                    loadAnalysis();
+                    const fallbackPayload = buildAnalysisPayload();
+                    if (fallbackPayload && receiptTokenRef.current) {
+                      lastPayloadRef.current = fallbackPayload;
+                      submitFull(fallbackPayload);
+                    } else {
+                      loadAnalysis();
+                    }
                   }
                 }} 
                 className="px-8 py-4 bg-slate-950 text-white rounded-full font-bold text-sm shadow-lg active:scale-95 transition-all"
               >
                 다시 시도하기
               </button>
+            </div>
+          )}
+          {isAnalysisLoading && !analysis ? (
+            <div className="flex flex-col justify-center items-center py-16 px-6 text-center bg-[#FAF7F0] rounded-2xl border border-[#E6DFD1] space-y-3">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                결제가 정상 완료되었습니다
+              </div>
+              <Loader2 className="w-10 h-10 text-indigo-900 animate-spin my-2 stroke-[1.75]" />
+              <div className="space-y-2">
+                <p className="text-slate-900 font-bold text-lg tracking-tight">
+                  {currentLoadingMessage || '사주 명식을 바탕으로 전체 풀이를 작성하고 있습니다...'}
+                </p>
+                <p className="text-stone-600 text-sm">
+                  완성된 항목부터 바로 아래에 실시간으로 표시됩니다.
+                </p>
+              </div>
             </div>
           ) : analysis ? (
             (() => {

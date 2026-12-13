@@ -14,7 +14,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload, trackShare } from '../utils/analytics';
 
 const DOMESTIC_REGIONS = [
@@ -72,15 +72,20 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
         const ticket = consumePaidServiceTicket(['TRIP', 'COMPATIBILITY_TRIP']);
-        if (ticket?.payload) {
+        if (ticket) {
             receiptTokenRef.current = ticket.receiptToken || null;
-            lastPayloadRef.current = ticket.payload;
-            if (ticket.payload.tripType) setTripType(ticket.payload.tripType);
-            if (ticket.payload.selectedRegion) setSelectedRegion(ticket.payload.selectedRegion);
-            if (ticket.payload.duration) setDuration(ticket.payload.duration);
-            if (ticket.payload.requirements) setRequirements(ticket.payload.requirements);
-            setIsFormSubmitted(true);
-            submit(ticket.payload);
+            if (ticket.payload) {
+                lastPayloadRef.current = ticket.payload;
+                if (ticket.payload.tripType) setTripType(ticket.payload.tripType);
+                if (ticket.payload.selectedRegion) setSelectedRegion(ticket.payload.selectedRegion);
+                if (ticket.payload.duration) setDuration(ticket.payload.duration);
+                if (ticket.payload.requirements) setRequirements(ticket.payload.requirements);
+                setIsFormSubmitted(true);
+                submit(ticket.payload);
+            } else {
+                savePaidServiceTicket(ticket);
+                setError('결제가 완료되었습니다. 생년월일과 여행 조건을 확인한 뒤 버튼을 눌러 주세요.');
+            }
         }
     }, [submit]);
 
@@ -117,6 +122,27 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
             return;
         }
 
+        const payload = {
+            type: 'trip',
+            serviceType: 'trip',
+            name: profile.name || '이용자',
+            birthDate: profile.birthDate,
+            birthTime: profile.birthTime,
+            gender: profile.gender,
+            mbti: profile.mbti || '미입력',
+            sajuData,
+            tripType,
+            selectedRegion,
+            duration,
+            requirements
+        };
+        if (receiptTokenRef.current) {
+            lastPayloadRef.current = payload;
+            setError(null);
+            setIsFormSubmitted(true);
+            submit(payload);
+            return;
+        }
         setIsPaying(true);
         setError(null);
         try {
@@ -124,20 +150,7 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                 serviceType: 'TRIP',
                 serviceName: '행운의 여행지 분석',
                 returnPath: '/myluck?type=trip',
-                payload: {
-                    type: 'trip',
-                    serviceType: 'trip',
-                    name: profile.name || '이용자',
-                    birthDate: profile.birthDate,
-                    birthTime: profile.birthTime,
-                    gender: profile.gender,
-                    mbti: profile.mbti || '미입력',
-                    sajuData,
-                    tripType,
-                    selectedRegion,
-                    duration,
-                    requirements
-                },
+                payload,
                 customerName: profile.name,
             });
             if (!res.success && res.error_msg) {
@@ -296,7 +309,7 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                 <StreamingStatusBanner
                                     isStreaming={isLoading}
                                     hasData={!!result}
-                                    error={!result ? error : null}
+                                    error={error}
                                     onRetry={handleRetry}
                                     streamingTitle={currentLoadingMessage || '결제가 완료되어 맞춤 여행지를 탐색하고 있습니다'}
                                     streamingSubtitle="작성되는 일정부터 아래에 바로 표시됩니다."

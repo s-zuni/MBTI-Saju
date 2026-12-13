@@ -181,6 +181,10 @@ const ChatPage: React.FC<ChatPageProps> = ({ defaultService = 'general' }) => {
     };
 
     const handlePurchasePack = async (draftMessage?: string) => {
+        if (!profile.birthDate) {
+            alert('정확한 사주·타로 상담을 위해 먼저 생년월일을 입력해 주세요.');
+            return;
+        }
         setIsPaying(true);
         try {
             const returnPath = defaultService === 'tarot' ? '/tarot' : defaultService === 'saju' ? '/saju' : '/chat';
@@ -207,6 +211,11 @@ const ChatPage: React.FC<ChatPageProps> = ({ defaultService = 'general' }) => {
     const handleSendMessage = async (e?: React.FormEvent) => {
         e?.preventDefault();
         if (!inputText.trim() || isTyping) return;
+
+        if (!profile.birthDate) {
+            alert('정확한 사주·타로 상담을 위해 먼저 생년월일을 입력해 주세요.');
+            return;
+        }
 
         if (!isAdmin && (!receiptToken || remainingQuota <= 0)) {
             await handlePurchasePack(inputText);

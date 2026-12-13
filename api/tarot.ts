@@ -1,14 +1,12 @@
-import { streamObject } from 'ai';
 import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
-import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
+import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
-    getAIProvider,
-    isRetryableAIError,
     BASE_SYSTEM_PROMPT,
     getTemporalAnchorBlock,
     formatMbtiForPrompt,
     buildSingleFactualLockBlock,
     wrapResponseWithFactualGuard,
+    streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { tarotSchema } from '../src/config/schemas';
@@ -59,6 +57,13 @@ export default async (req: Request) => {
     try {
         const body = await req.json();
         const { question, selectedCards, spreadType, userContext } = body;
+        if (!Array.isArray(selectedCards) || selectedCards.length === 0) {
+            await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
+            return new Response(JSON.stringify({ error: '선택된 타로 카드 정보가 필요합니다.' }), {
+                status: 400,
+                headers: reqCorsHeaders,
+            });
+        }
         const safeQuestion = typeof question === 'string' && question.trim()
             ? question.trim()
             : '오늘 하루의 흐름과 조언';
@@ -148,43 +153,20 @@ export default async (req: Request) => {
             await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
         };
 
-        try {
-            let lastError;
-            for (let attempt = 0; attempt < 4; attempt++) {
-                try {
-                    const { model } = getAIProvider(attempt);
-                    const result = await streamObject({
-                        model,
-                        schema: tarotSchema,
-                        system: STATIC_TAROT_SYSTEM_PROMPT,
-                        prompt: userQuery,
-                        temperature: 0.4,
-                        maxOutputTokens: 16384,
-                        maxRetries: 0, // Faster switching
-                        onError: async () => { await safeReleaseReceipt(); },
-                        onFinish: async ({ object, error }) => {
-                            if (!object || error) await safeReleaseReceipt();
-                        },
-                    });
-                    return wrapResponseWithFactualGuard(
-                        result.toTextStreamResponse({ headers: reqCorsHeaders }),
-                        { expectedSingleMbti: userContext?.mbti }
-                    );
-                } catch (error) {
-                    lastError = error;
-                    console.warn(`Attempt ${attempt + 1} (${getAIProvider(attempt).name}) failed for tarot:`, error);
-                    if (!isRetryableAIError(error)) break;
-                }
-            }
-            throw lastError;
-        } catch (error: any) {
-            await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
-            console.error("Tarot API Error:", error);
-            return new Response(JSON.stringify({ error: '타로 해석 중 오류가 발생했습니다.' }), { 
-                status: 500, 
-                headers: reqCorsHeaders 
-            });
-        }
+        const stream = await streamObjectWithFallback({
+            schema: tarotSchema,
+            system: STATIC_TAROT_SYSTEM_PROMPT,
+            prompt: userQuery,
+            label: `tarot:${spreadType || 'default'}`,
+            onFailure: safeReleaseReceipt,
+        });
+        return wrapResponseWithFactualGuard(
+            new Response(stream, {
+                status: 200,
+                headers: { ...reqCorsHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+            }),
+            { expectedSingleMbti: userContext?.mbti }
+        );
     } catch (error: any) {
         await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
         console.error("Tarot API Error:", error);

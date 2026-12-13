@@ -10,7 +10,7 @@ import FreeSajuPreviewCard from './saju/FreeSajuPreviewCard';
 import FullSajuReportContent from './saju/FullSajuReportContent';
 import SajuGrid from './saju/SajuGrid';
 import ReportErrorBoundary from './common/ReportErrorBoundary';
-import { buildServiceRequestHeaders, consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
+import { buildServiceRequestHeaders, consumePaidServiceTicket, savePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { getRandomLoadingMessage } from '../config/loadingMessages';
 import { SERVICE_COSTS } from '../config/creditConfig';
 import {
@@ -73,6 +73,9 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
     },
   });
 
+  const submitFullRef = useRef(submitFull);
+  submitFullRef.current = submitFull;
+
   // 결제 완료 후 홈(?openService=freePreview)으로 돌아오면 별도 팝업 없이 그 자리에서 바로 이어서 전체 분석 스트리밍
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -87,22 +90,28 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
       });
       window.history.replaceState({}, document.title, '/');
 
-      if (ticket?.payload) {
+      if (ticket) {
         receiptTokenRef.current = ticket.receiptToken || null;
-        lastPayloadRef.current = ticket.payload;
-        setHasSubmittedFree(true);
-        setFullAnalysis(null);
-        setGenerationError(null);
-        setErrorMsg(null);
-        submitFull(ticket.payload);
-        return;
+        const payload = ticket.payload || buildCurrentPayload();
+        if (payload) {
+          lastPayloadRef.current = payload;
+          setHasSubmittedFree(true);
+          setFullAnalysis(null);
+          setGenerationError(null);
+          setErrorMsg(null);
+          submitFullRef.current(payload);
+          return;
+        }
+        savePaidServiceTicket(ticket);
+        setErrorMsg('결제가 완료되었습니다. 생년월일을 입력하신 뒤 [전체 분석 보기]를 눌러 주세요.');
       }
     }
 
     if (openService !== 'freePreview') {
       ticketConsumedRef.current = false;
     }
-  }, [location.search, submitFull]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   // 로딩 메시지 순환
   useEffect(() => {
@@ -193,6 +202,15 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
     const payload = buildCurrentPayload();
     if (!payload) {
       setErrorMsg('생년월일을 먼저 입력해 주세요.');
+      return;
+    }
+    if (receiptTokenRef.current) {
+      lastPayloadRef.current = payload;
+      setHasSubmittedFree(true);
+      setFullAnalysis(null);
+      setGenerationError(null);
+      setErrorMsg(null);
+      submitFull(payload);
       return;
     }
     setIsPaying(true);
@@ -392,36 +410,22 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
         {/* STEP 4: 결제 완료 후 별도 팝업 없이 그 자리에서 바로 이어지는 전체 분석 */}
         {isInlinePaidActive && (
           <div ref={reportRef} className="space-y-6">
-            {sajuResult && (
+            {(lastPayloadRef.current?.sajuData || sajuResult) && (
               <div className="space-y-2">
                 <div className="flex items-baseline justify-between px-0.5">
                   <h5 className="text-sm font-bold text-stone-900">만세력 사주 원국표 (4주 8자)</h5>
                   <span className="text-xs text-stone-500">
-                    {sajuResult.ganZhi.day}일주 · {sajuResult.dayMaster.korean}({sajuResult.dayMaster.chinese})
+                    {(lastPayloadRef.current?.sajuData || sajuResult).ganZhi.day}일주 · {(lastPayloadRef.current?.sajuData || sajuResult).dayMaster.korean}({(lastPayloadRef.current?.sajuData || sajuResult).dayMaster.chinese})
                   </span>
                 </div>
                 <div className="[&>div]:!mb-0">
-                  <SajuGrid saju={sajuResult} />
+                  <SajuGrid saju={lastPayloadRef.current?.sajuData || sajuResult} />
                 </div>
               </div>
             )}
 
-            {isAnalysisLoading && !fullAnalysis ? (
-              <div data-pdf-ignore="true" className="flex flex-col justify-center items-center py-14 px-6 text-center bg-[#FAF7F0] rounded-2xl border border-[#E6DFD1] space-y-3">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  결제가 정상 완료되었습니다
-                </div>
-                <Loader2 className="w-10 h-10 text-indigo-900 animate-spin my-2 stroke-[1.5]" />
-                <p className="text-slate-900 font-bold text-base sm:text-lg tracking-tight">
-                  {currentLoadingMessage || '사주 명식을 바탕으로 전체 풀이를 작성하고 있습니다...'}
-                </p>
-                <p className="text-stone-500 text-xs">
-                  잠시만 기다려 주시면 작성되는 대로 바로 아래에 실시간 표시됩니다.
-                </p>
-              </div>
-            ) : (analysisError || generationError) && !fullAnalysis ? (
-              <div data-pdf-ignore="true" className="flex flex-col justify-center items-center py-12 px-6 text-center bg-rose-50/40 rounded-2xl border border-rose-200">
+            {(analysisError || generationError) && !isAnalysisLoading && (
+              <div data-pdf-ignore="true" className="flex flex-col justify-center items-center py-10 px-6 text-center bg-rose-50/40 rounded-2xl border border-rose-200">
                 <div className="w-14 h-14 bg-rose-100 rounded-full flex items-center justify-center mb-4">
                   <AlertTriangle className="w-7 h-7 text-rose-600" />
                 </div>
@@ -439,11 +443,27 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
                   다시 시도하기
                 </button>
               </div>
+            )}
+
+            {isAnalysisLoading && !fullAnalysis ? (
+              <div data-pdf-ignore="true" className="flex flex-col justify-center items-center py-14 px-6 text-center bg-[#FAF7F0] rounded-2xl border border-[#E6DFD1] space-y-3">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  결제가 정상 완료되었습니다
+                </div>
+                <Loader2 className="w-10 h-10 text-indigo-900 animate-spin my-2 stroke-[1.5]" />
+                <p className="text-slate-900 font-bold text-base sm:text-lg tracking-tight">
+                  {currentLoadingMessage || '사주 명식을 바탕으로 전체 풀이를 작성하고 있습니다...'}
+                </p>
+                <p className="text-stone-500 text-xs">
+                  잠시만 기다려 주시면 작성되는 대로 바로 아래에 실시간 표시됩니다.
+                </p>
+              </div>
             ) : fullAnalysis ? (
               <ReportErrorBoundary onRetry={handleRetryGeneration}>
                 <FullSajuReportContent
                   analysis={fullAnalysis}
-                  saju={sajuResult}
+                  saju={lastPayloadRef.current?.sajuData || sajuResult}
                   isStreaming={isAnalysisLoading}
                   isDownloading={isDownloading}
                   isRegenerating={isRegenerating}

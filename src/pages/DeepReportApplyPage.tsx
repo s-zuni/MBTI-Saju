@@ -86,11 +86,28 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
   useEffect(() => {
     const guest = readGuestProfile();
     const meta = session?.user?.user_metadata;
+    const rawBirthTime = meta?.birth_time || guest.birthTime || '';
+    const slotToDeepTime: Record<string, { value: string; label: string }> = {
+      '23:00-01:00': { value: '00:00', label: '자시 (23:30 ~ 01:30)' },
+      '01:00-03:00': { value: '02:00', label: '축시 (01:30 ~ 03:30)' },
+      '03:00-05:00': { value: '04:00', label: '인시 (03:30 ~ 05:30)' },
+      '05:00-07:00': { value: '06:00', label: '묘시 (05:30 ~ 07:30)' },
+      '07:00-09:00': { value: '08:00', label: '진시 (07:30 ~ 09:30)' },
+      '09:00-11:00': { value: '10:00', label: '사시 (09:30 ~ 11:30)' },
+      '11:00-13:00': { value: '12:00', label: '오시 (11:30 ~ 13:30)' },
+      '13:00-15:00': { value: '14:00', label: '미시 (13:30 ~ 15:30)' },
+      '15:00-17:00': { value: '16:00', label: '신시 (15:30 ~ 17:30)' },
+      '17:00-19:00': { value: '18:00', label: '유시 (17:30 ~ 19:30)' },
+      '19:00-21:00': { value: '20:00', label: '술시 (19:30 ~ 21:30)' },
+      '21:00-23:00': { value: '22:00', label: '해시 (21:30 ~ 23:30)' },
+    };
+    const mapped = slotToDeepTime[rawBirthTime];
     setFormData(prev => ({
       ...prev,
       email: session?.user?.email || prev.email,
       birthDate: prev.birthDate || meta?.birth_date || guest.birthDate || '',
-      birthTime: prev.birthTime || meta?.birth_time || '',
+      birthTime: prev.birthTime || mapped?.value || rawBirthTime,
+      birthTimeLabel: prev.birthTimeLabel || mapped?.label || '',
       mbti: prev.mbti || meta?.mbti || guest.mbti || '',
       gender: prev.gender || meta?.gender || guest.gender || '',
     }));
@@ -171,6 +188,10 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
     if (!formData.gender) {
       setLoading(false);
       return alert('성별을 선택해주세요. (대운의 순행/역행 계산에 필요합니다.)');
+    }
+    if (formData.partnerInfo.includePartner && !formData.partnerInfo.birthDate.trim()) {
+      setLoading(false);
+      return alert('파트너(상대방) 궁합 추가 시 상대방 생년월일을 입력해주세요.');
     }
 
     try {
@@ -326,6 +347,7 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
                  <div className="flex flex-col gap-2">
                     <input 
                       type="date" 
+                      max="2050-12-31"
                       value={formData.birthDate} 
                       onChange={e => setFormData({...formData, birthDate: e.target.value})} 
                       className="w-full bg-white border border-slate-200 px-4 py-3 rounded-xl focus:ring-2 focus:ring-violet-500 outline-none text-sm font-medium"

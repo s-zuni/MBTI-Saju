@@ -1,14 +1,12 @@
-import { streamObject } from 'ai';
-import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
-import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
+import { getPreciseSajuData, buildRichSajuContext, SajuInputError } from './_utils/saju';
+import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
-    getAIProvider,
-    isRetryableAIError,
     BASE_SYSTEM_PROMPT,
     getTemporalAnchorBlock,
     formatMbtiForPrompt,
     buildPairFactualLockBlock,
     wrapResponseWithFactualGuard,
+    streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { loveSajuSchema } from '../src/config/schemas';
@@ -72,8 +70,8 @@ export default async (req: Request) => {
         supabaseForRelease = authResult.supabaseAdmin;
 
         const {
-            birthDate, birthTime, mbti, name, gender,
-            targetName, targetBirthDate, targetBirthTime, targetMbti, targetGender,
+            birthDate, birthTime, mbti, name, gender, isLunar, isLeapMonth,
+            targetName, targetBirthDate, targetBirthTime, targetMbti, targetGender, targetIsLunar, targetIsLeapMonth,
             separationDate, separationReason,
         } = body;
 
@@ -85,17 +83,39 @@ export default async (req: Request) => {
             });
         }
 
-        const mySaju = getPreciseSajuData({ birthDate, birthTime, gender });
-        let targetSaju = null;
-        if (targetBirthDate) {
-            targetSaju = getPreciseSajuData({ birthDate: targetBirthDate, birthTime: targetBirthTime, gender: targetGender });
-        }
-
-        if (type !== 'crush' && !targetSaju && targetBirthDate) {
+        if (type !== 'crush' && !targetBirthDate) {
             await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
             return new Response(JSON.stringify({ error: '상대방 생년월일 정보가 필요합니다.' }), { 
                 status: 400, 
                 headers: responseHeaders 
+            });
+        }
+
+        let mySaju;
+        let targetSaju = null;
+        try {
+            mySaju = getPreciseSajuData({
+                birthDate,
+                birthTime,
+                gender,
+                isLunar: Boolean(isLunar),
+                isLeapMonth: Boolean(isLeapMonth),
+            });
+            if (targetBirthDate) {
+                targetSaju = getPreciseSajuData({
+                    birthDate: targetBirthDate,
+                    birthTime: targetBirthTime,
+                    gender: targetGender,
+                    isLunar: Boolean(targetIsLunar),
+                    isLeapMonth: Boolean(targetIsLeapMonth),
+                });
+            }
+        } catch (err: any) {
+            await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
+            const message = err instanceof SajuInputError ? err.message : '생년월일시를 정확히 입력해 주세요.';
+            return new Response(JSON.stringify({ error: message }), {
+                status: 400,
+                headers: responseHeaders,
             });
         }
 
@@ -188,37 +208,20 @@ ${buildPairFactualLockBlock({
                 await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
             };
 
-            try {
-                let lastError;
-                for (let attempt = 0; attempt < 4; attempt++) {
-                    try {
-                        const { model } = getAIProvider(attempt);
-                        const result = await streamObject({
-                            model,
-                            schema: loveSajuSchema,
-                            system: STATIC_LOVE_SAJU_SYSTEM_PROMPT,
-                            prompt: userQuery,
-                            temperature: 0.4,
-                            maxOutputTokens: 16384,
-                            maxRetries: 0,
-                            onError: async () => { await safeReleaseReceipt(); },
-                            onFinish: async ({ object, error }) => {
-                                if (!object || error) await safeReleaseReceipt();
-                            },
-                        });
-                        return wrapResponseWithFactualGuard(
-                            result.toTextStreamResponse({ headers: responseHeaders }),
-                            !targetSaju && !targetMbti ? { expectedSingleMbti: mbti } : {}
-                        );
-                    } catch (error) {
-                        lastError = error;
-                        if (!isRetryableAIError(error)) break;
-                    }
-                }
-                throw lastError;
-            } catch (err) {
-                throw err;
-            }
+            const stream = await streamObjectWithFallback({
+                schema: loveSajuSchema,
+                system: STATIC_LOVE_SAJU_SYSTEM_PROMPT,
+                prompt: userQuery,
+                label: `love-saju:${type}`,
+                onFailure: safeReleaseReceipt,
+            });
+            return wrapResponseWithFactualGuard(
+                new Response(stream, {
+                    status: 200,
+                    headers: { ...responseHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+                }),
+                !targetSaju && !targetMbti ? { expectedSingleMbti: mbti } : {}
+            );
     } catch (error: any) {
         await releaseServiceReceipt(supabaseForRelease, receiptToRelease);
         console.error('Love Saju API Error:', error);

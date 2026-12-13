@@ -1,14 +1,13 @@
-import { streamObject } from 'ai';
 import { z } from 'zod';
-import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
-import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
+import { getPreciseSajuData, SajuInputError } from './_utils/saju';
+import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
-    getAIProvider,
-    isRetryableAIError,
     BASE_SYSTEM_PROMPT,
     getTemporalAnchorBlock,
     formatMbtiForPrompt,
+    buildSingleFactualLockBlock,
     wrapResponseWithFactualGuard,
+    streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 
@@ -64,30 +63,51 @@ export default async (req: Request) => {
 
         // AI Key checking is now handled centrally in ai-provider.ts
 
-        const mySaju = getPreciseSajuData({ birthDate: myProfile.birthDate, birthTime: myProfile.birthTime, gender: myProfile.gender });
-        const partnersData = partners.map((p: any) => {
-            const pSaju = getPreciseSajuData({ birthDate: p.birthDate, birthTime: p.birthTime, gender: p.gender });
-            return {
-                id: p.id,
-                name: p.name,
-                relation: p.relation,
-                mbti: formatMbtiForPrompt(p.mbti),
-                saju: {
-                    dayMaster: `${pSaju.dayMaster.korean}(${pSaju.dayMaster.chinese})`,
-                    elements: pSaju.elementRatio,
-                    elementCounts: pSaju.elements,
-                }
-            };
+        let mySaju;
+        let partnersData: any[];
+        try {
+            mySaju = getPreciseSajuData({ birthDate: myProfile.birthDate, birthTime: myProfile.birthTime, gender: myProfile.gender });
+            partnersData = partners.map((p: any) => {
+                const pSaju = getPreciseSajuData({ birthDate: p.birthDate, birthTime: p.birthTime, gender: p.gender });
+                return {
+                    id: p.id,
+                    name: p.name,
+                    relation: p.relation,
+                    mbti: formatMbtiForPrompt(p.mbti),
+                    saju: {
+                        dayMaster: `${pSaju.dayMaster.korean}(${pSaju.dayMaster.chinese})`,
+                        dayPillar: `${pSaju.ganZhi.day}(${pSaju.ganZhiHanja.day})`,
+                        elements: pSaju.elementRatio,
+                        elementCounts: pSaju.elements,
+                    }
+                };
+            });
+        } catch (err: any) {
+            await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
+            const message = err instanceof SajuInputError ? err.message : '생년월일시를 정확히 입력해 주세요.';
+            return new Response(JSON.stringify({ error: message }), {
+                status: 400,
+                headers: responseHeaders,
+            });
+        }
+
+        const kstToday = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const todaySaju = getPreciseSajuData({ birthDate: kstToday, birthTime: '12:00', gender: 'male' });
+        const myLockBlock = buildSingleFactualLockBlock({
+            saju: mySaju,
+            mbti: myProfile.mbti,
+            name: myProfile.name || '사용자(A)',
         });
 
         const userQuery = `${getTemporalAnchorBlock()}
 
-사용자(A) MBTI: ${formatMbtiForPrompt(myProfile.mbti)}, 일간: ${mySaju.dayMaster.korean}(${mySaju.dayMaster.chinese}), 오행개수: ${JSON.stringify(mySaju.elements)}
-일자: ${new Date().toLocaleDateString('ko-KR')}
+${myLockBlock}
+
+오늘 KST 일자: ${kstToday} / 오늘 일진(日柱): ${todaySaju.ganZhi.day}(${todaySaju.ganZhiHanja.day})
 파트너 리스트: ${JSON.stringify(partnersData)}
 
 [사실 데이터 고정 주의]
-- 사용자(A)와 각 파트너(B, C...)의 MBTI와 일간/오행 데이터를 절대 뒤바꾸지 말고 제공된 값 그대로 해석하십시오.`;
+- 사용자(A)와 각 파트너(B, C...)의 MBTI와 일간/일주/오행 데이터를 절대 뒤바꾸지 말고 제공된 값 그대로 해석하십시오.`;
 
         let receiptReleased = false;
         const safeReleaseReceipt = async () => {
@@ -96,49 +116,26 @@ export default async (req: Request) => {
             await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
         };
 
-        try {
-            let lastError;
-            for (let attempt = 0; attempt < 4; attempt++) {
-                try {
-                    const { model } = getAIProvider(attempt);
-                    const result = await streamObject({
-                        model,
-                        schema: z.object({
-                            results: z.array(z.object({
-                                id: z.string(),
-                                score: z.number(),
-                                msg: z.string()
-                            }))
-                        }),
-                        system: STATIC_DAILY_RELATIONSHIP_SYSTEM_PROMPT,
-                        prompt: userQuery,
-                        temperature: 0.4,
-                        maxOutputTokens: 16384,
-                        maxRetries: 0,
-                        onError: async () => { await safeReleaseReceipt(); },
-                        onFinish: async ({ object, error }) => {
-                            if (!object || error) await safeReleaseReceipt();
-                        },
-                    });
-                    return wrapResponseWithFactualGuard(
-                        result.toTextStreamResponse({ headers: responseHeaders }),
-                        {}
-                    );
-                } catch (error) {
-                    lastError = error;
-                    console.warn(`Attempt ${attempt + 1} (${getAIProvider(attempt).name}) failed for daily relationship:`, error);
-                    if (!isRetryableAIError(error)) break;
-                }
-            }
-            throw lastError;
-        } catch (error: any) {
-            await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
-            console.error('Daily Relationship API Error:', error);
-            return new Response(JSON.stringify({ error: '궁합 분석 중 오류가 발생했습니다.' }), { 
-                status: 500, 
-                headers: responseHeaders 
-            });
-        }
+        const stream = await streamObjectWithFallback({
+            schema: z.object({
+                results: z.array(z.object({
+                    id: z.string(),
+                    score: z.number(),
+                    msg: z.string()
+                }))
+            }),
+            system: STATIC_DAILY_RELATIONSHIP_SYSTEM_PROMPT,
+            prompt: userQuery,
+            label: 'daily_relationship',
+            onFailure: safeReleaseReceipt,
+        });
+        return wrapResponseWithFactualGuard(
+            new Response(stream, {
+                status: 200,
+                headers: { ...responseHeaders, 'Content-Type': 'text/plain; charset=utf-8' },
+            }),
+            {}
+        );
     } catch (error: any) {
         await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
         console.error('Daily Relationship API Error:', error);
