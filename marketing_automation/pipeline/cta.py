@@ -386,12 +386,13 @@ def retarget_threads_cta(main_post: str, cta_text: str, category: str = "", topi
 
 
 # ─────────────────────────────────────────────────────────────
-# Threads 직접 링크 정책 (2026-12-12)
-# 12/01 '링크·사진 30% 상한' 이후 CTA 없는 글이 34편 중 3편 -> 31편 중 15편으로 늘고, 사진 첨부 글의 조회 중앙값이
-# 무사진 대비 크게 낮아(프로필 유도 기준 173 vs 1,056) 유입이 줄었다. 게시 직전에
-#   - 링크 없는 간접(프로필 유도) CTA -> 주제 서비스 mbtiju.com 딥링크 CTA로 교체(카톡 상담 CTA는 유지)
-#   - CTA 없는 글 -> 절반(THREADS_NOCTA_LINK_RATIO, 기본 0.5)에 딥링크 CTA 답글 추가
-# 끄려면 THREADS_DIRECT_LINK=0.
+# Threads 직접 링크 정책 (2026-12-15 실측 기반 복원)
+# 12/12 강제 직접 링크 전환 이후 실제 발행 18건 중 16건(88.9%)에 URL 답글이 달리며
+# 조회수 중앙값이 185 -> 77뷰(-58%), 좋아요가 148 -> 0개로 급락했다.
+# 유형별 조회수 중앙값(TEXT_POST): 간접 유도(링크 없음) 596뷰 > 순수 무CTA 203뷰 > 카톡 161뷰 > 직접 링크 87뷰.
+# 따라서 기본값은 꺼두고(THREADS_DIRECT_LINK=0, THREADS_NOCTA_LINK_RATIO=0),
+# 구글 시트의 황금 비율(직접 링크 ~20% / 간접 유도 ~30% / 순수 무CTA ~50%)을 그대로 존중한다.
+# 강제 실험이 필요할 때만 THREADS_DIRECT_LINK=1 로 켠다.
 # ─────────────────────────────────────────────────────────────
 def _env_on(name: str, default: str) -> bool:
     return (os.getenv(name, default) or "").strip().lower() not in ("0", "false", "off", "no", "")
@@ -401,7 +402,7 @@ def apply_direct_link_policy(posts: List[str], has_cta: bool, category: str = ""
                              cta_kind: str = "", hint_key: str = "", source: str = "threads"
                              ) -> Tuple[List[str], bool, str]:
     """반환: (posts, has_cta, 결정 로그). posts[0]은 본문, has_cta면 마지막 글이 CTA 답글."""
-    if not posts or not _env_on("THREADS_DIRECT_LINK", "1"):
+    if not posts or not _env_on("THREADS_DIRECT_LINK", "0"):
         return posts, has_cta, "off"
     main = posts[0]
     key = classify_service(main, category, hint_key, topic_tag)
@@ -418,9 +419,9 @@ def apply_direct_link_policy(posts: List[str], has_cta: bool, category: str = ""
         out[-1] = service_threads_cta(key, seed=seed, source=source)
         return out, True, f"indirect -> direct {key}"
     try:
-        ratio = float(os.getenv("THREADS_NOCTA_LINK_RATIO", "0.5"))
+        ratio = float(os.getenv("THREADS_NOCTA_LINK_RATIO", "0.0"))
     except ValueError:
-        ratio = 0.5
+        ratio = 0.0
     if (seed % 100) < int(ratio * 100):
         out.append(service_threads_cta(key, seed=seed, source=source))
         return out, True, f"none -> direct {key}"

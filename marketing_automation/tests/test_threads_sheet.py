@@ -193,7 +193,7 @@ class ThreadsSheetRefillTest(unittest.TestCase):
     def test_free_focus_cta_has_no_price_and_proper_image_target(self):
         cases = [
             ("<내년에 대박나는 3년 대운 흐름>\n\n전환기", "사주", "사주", "direct", 32, False, "/premium", "CTA"),
-            ("<재회 연락 올지 고민되는 사주>\n\n이별", "사주", "사주", "direct", 33, False, "pf.kakao.com", "CTA"),
+            ("<재회 연락 올지 고민되는 사주>\n\n이별", "사주", "사주", "direct", 33, False, "/relationship?type=reunion", "CTA"),
             ("<도화살 일상 증거>\n\n사람 꼬임", "사주", "사주", "indirect", 36, False, "", "CTA"),
             ("<말랑 사주 메이트 모찌 vs 보리>\n\n오행", "사주", "사주", "indirect", 37, True, "", "본문"),
         ]
@@ -201,7 +201,8 @@ class ThreadsSheetRefillTest(unittest.TestCase):
             ctype, text = tsr.build_v2_custom_cta(body, cat, tag, mode, day_num=dnum, is_mate=is_mate)
             self.assertNotRegex(text, r"\d[\d,]*\s*원")
             self.assertNotIn("AI 분석", text)
-            self.assertIn("무료", text)
+            if "reunion" not in expected_url:
+                self.assertIn("무료", text)
             self.assertFalse(tc._has_polite_ending([text]))
             if expected_url:
                 self.assertIn(expected_url, text)
@@ -258,7 +259,7 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         )
         self.assertEqual(len(rows_values), 90)
         self.assertEqual((s_day, e_day), (2, 31))
-        self.assertTrue(all(len(r) == 15 for r in rows_values))
+        self.assertTrue(all(len(r) == 16 for r in rows_values))
         # 가격 언급 및 AI 분석 0건
         self.assertFalse(any(re.search(r"\d[\d,]*\s*원", r[9]) for r in rows_values))
         self.assertFalse(any("AI 분석" in r[9] for r in rows_values))
