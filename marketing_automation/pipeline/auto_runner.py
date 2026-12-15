@@ -184,18 +184,9 @@ def main():
         if args.youtube_schedule_kst == "18:30":  # 기본값이면 롱폼은 예약 없이 즉시 공개
             args.youtube_schedule_kst = "none"
 
-    # GitHub Actions 스케줄 큐 지연(새벽 지연 실행) 감지 및 방어
-    # GITHUB_EVENT_NAME == 'schedule'인 경우에만 18:00~21:00 KST 범위를 벗어난 심각한 지연을 차단합니다.
-    # (수동 실행이나 cron-job.org 등의 workflow_dispatch는 언제든 정상 실행)
-    # 새 방식: 일찍 시작해 영상을 만들고, 게시 직전에 목표 시각(18:30 KST)까지 대기. 허용 구간 밖이면 시작 단계에서 즉시 종료.
+    # 게시 시각 가드 제거(2026-12-15 사용자 요청): 실행 시각과 무관하게 생성 직후 바로 게시한다.
+    # _publish_window/_publish_gate/_notify_skip 은 필요 시 되살릴 수 있게 남겨두되 호출하지 않는다.
     publish_gate = None
-    if os.getenv("GITHUB_EVENT_NAME", "").lower() == "schedule" and not args.no_publish and not long_track:
-        state, secs = _publish_window()
-        if state == "skip":
-            _notify_skip()
-            sys.exit(0)
-        print(f"[GUARD] 게시 윈도우: {state} (게시까지 대기 약 {secs / 60:.1f}분) - 생성 후 목표 시각에 게시합니다.")
-        publish_gate = _publish_gate
 
     print("=" * 65)
     print(f"🚀 [CRON/ACTIONS] MBTI×사주 릴스 자동화 파이프라인 가동 (엔진: {args.engine})")

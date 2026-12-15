@@ -537,11 +537,7 @@ def main() -> int:
 
 
 def publish_and_record(source: Dict[str, Any], service: str, caption: str, paths: List[str], data: Dict[str, Any], force: bool) -> int:
-    if not force and not in_publish_window():
-        msg = f"[캐러셀] 게시 허용 시간대(KST {os.getenv('CAROUSEL_PUBLISH_WINDOWS_KST', '11:30-13:30,19:00-22:00')}) 밖이라 게시 건너뜀"
-        print(msg)
-        tg_notify(msg)
-        return 0
+    # 게시 시간대 가드 제거(2026-12-15 사용자 요청): 시각과 무관하게 바로 게시한다. (--force 는 호환용으로만 남김)
     res = publish(paths, caption)
     mid = res.get("id")
     if not mid:
