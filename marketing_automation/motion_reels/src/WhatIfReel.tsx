@@ -1,13 +1,14 @@
 /**
  * "만약 A 사주와 B 사주가 연애한다면?" 상황극 포맷.
- * 공통 규칙: 30초 안팎 · 컷 1~1.5초 · 씬마다 소품 1개 + #특징 칩 1개 · 상단 고정 '연애 온도계'
+ * 공통 규칙(2026-12-17 개편): 30초 안팎 · 씬당 카메라 1개(씬 안 컷 없음) · 씬 사이 크로스페이드
+ * · 소품·칩은 필요한 씬에만 · 온도계 폐지
  * · 챕터 제목 · 영상 안 판매 문구는 마지막 1초 엔드카드만 · 첫 프레임 = 커버.
  */
 import React from "react";
 import { ThreeCanvas } from "@remotion/three";
 import { AbsoluteFill, Audio, Sequence, interpolate, staticFile, useCurrentFrame } from "remotion";
 import active from "../data/active_whatif_reel.json";
-import { appear, clamp, easeOut, pop, secToF } from "./anim";
+import { appear, clamp, easeOut, pop, secToF, soft } from "./anim";
 import { FPS, H, W } from "./theme";
 import { BackdropKey, BrightVoxelStage, CamPreset, PaletteKey } from "./three/BrightVoxelScenes";
 import { VoxelAction, VoxelEffect } from "./three/VoxelCharacter";
@@ -67,20 +68,8 @@ const END_CARD: string = DATA.endCard;
 const INK = "#281e54";
 const HERO: PaletteKey = DATA.hero.palette;
 const PARTNER: PaletteKey = DATA.partner.palette;
-const START_GAUGE = DATA.startGauge ?? 36.5;
-const SHOW_GAUGE = DATA.showGauge !== false;
-
-/* ---------- 컷 분할: 씬을 cams 개수만큼 단어 경계에서 자른다 ---------- */
-const shotStarts = (s: SceneT): number[] => {
-  const n = Math.max(1, s.cams.length);
-  const out = [s.start];
-  for (let k = 1; k < n; k++) {
-    const target = s.start + ((s.end - s.start) * k) / n;
-    const w = s.words.reduce((best, cur) => (Math.abs(cur.s - target) < Math.abs(best.s - target) ? cur : best), s.words[0]);
-    if (w && w.s > out[out.length - 1] + 0.5) out.push(w.s);
-  }
-  return out;
-};
+/** 씬 사이 크로스페이드 길이(프레임). 하드컷 대신 부드럽게 이어 붙인다 (2026-12-17) */
+const XFADE = 9;
 
 /* ---------- 공통 텍스트 ---------- */
 const Outlined: React.FC<{ text: string; size: number; color: string; y: number; stroke?: number }> = ({ text, size, color, y, stroke = 18 }) => (
@@ -123,93 +112,25 @@ const TopTitle: React.FC<{ until: number; cover: boolean }> = ({ until, cover })
 
 const Chapter: React.FC<{ text: string; startF: number }> = ({ text, startF }) => {
   const f = useCurrentFrame();
-  const p = pop(f, startF);
-  const wob = Math.sin((f - startF) / 8) * 1.2;
+  const p = soft(f, startF);
   return (
-    <svg width={1080} height={200} style={{ position: "absolute", left: 0, top: 165, transform: `scale(${p}) rotate(${-2 + wob}deg)`, transformOrigin: "50% 50%" }}>
+    <svg width={1080} height={200} style={{ position: "absolute", left: 0, top: 165, opacity: Math.min(1, p * 1.2), transform: `scale(${0.9 + 0.1 * p}) rotate(-2deg)`, transformOrigin: "50% 50%" }}>
       <Outlined text={text} size={fit(text, 120, 6)} color="#8ce99a" y={140} stroke={20} />
     </svg>
-  );
-};
-
-/* ---------- 연애 온도계 (상단 고정 장치) ---------- */
-const gaugeAt = (t: number) => {
-  const i = SCENES.findIndex((s, k) => t >= s.start && (k === SCENES.length - 1 || t < SCENES[k + 1].start));
-  if (i < 0) return { v: START_GAUGE, scene: SCENES[0], local: 0 };
-  const s = SCENES[i];
-  const prev = i === 0 ? START_GAUGE : SCENES[i - 1].gauge;
-  const local = (t - s.start) * FPS;
-  const p = interpolate(local, [3, 18], [0, 1], { ...clamp, easing: easeOut });
-  return { v: prev + (s.gauge - prev) * p, scene: s, local };
-};
-
-const Gauge: React.FC<{ cover: boolean }> = ({ cover }) => {
-  const f = useCurrentFrame();
-  const { v, scene, local } = gaugeAt(cover ? 0 : f / FPS);
-  const broken = scene.gauge === 0 && v < 1;
-  const shake = broken ? Math.sin(f * 2.3) * 7 : 0;
-  const x = 160 + (Math.max(0, Math.min(100, v)) / 100) * 760;
-  const col = v < 25 ? "#74c0fc" : v > 70 ? "#ff6b6b" : "#ffe066";
-  const label = broken ? "측정 불가" : scene.gaugeLabel || DATA.gaugeTitle || "궁합 온도";
-  const glow = scene.gaugeLabel && local > 18 ? 0.55 + 0.45 * Math.sin(f / 5) : 0;
-  return (
-    <div style={{ position: "absolute", left: 0, top: 490, width: 1080, height: 170, transform: `translateX(${shake}px)` }}>
-      <svg width={1080} height={170}>
-        <defs>
-          <linearGradient id="temp" x1="0" x2="1">
-            <stop offset="0" stopColor="#4dabf7" />
-            <stop offset="0.5" stopColor="#ffe066" />
-            <stop offset="1" stopColor="#ff6b6b" />
-          </linearGradient>
-        </defs>
-        {/* 라벨 + 숫자 */}
-        <text x={540} y={52} textAnchor="middle" fontFamily="Pretendard" fontWeight={900} fontSize={40} fill="#fff" stroke={INK} strokeWidth={10} paintOrder="stroke">
-          {label}
-        </text>
-        {/* 트랙 */}
-        <rect x={150} y={92} width={780} height={46} rx={23} fill={INK} />
-        <rect x={160} y={100} width={760} height={30} rx={15} fill="url(#temp)" />
-        {glow > 0 && <rect x={150} y={92} width={780} height={46} rx={23} fill="none" stroke="#fff6a8" strokeWidth={6} opacity={glow} />}
-        {/* 양끝 라벨 */}
-        <text x={118} y={127} textAnchor="end" fontFamily="Pretendard" fontWeight={900} fontSize={36} fill="#a5d8ff" stroke={INK} strokeWidth={9} paintOrder="stroke">
-          {DATA.partner.name}
-        </text>
-        <text x={962} y={127} textAnchor="start" fontFamily="Pretendard" fontWeight={900} fontSize={36} fill="#ffa94d" stroke={INK} strokeWidth={9} paintOrder="stroke">
-          {DATA.hero.name}
-        </text>
-        {/* 마커 + 온도 숫자 */}
-        <g transform={`translate(${x},0)`}>
-          <rect x={-9} y={84} width={18} height={62} rx={6} fill="#fff" stroke={INK} strokeWidth={5} />
-        </g>
-      </svg>
-      <div style={{ position: "absolute", left: 0, right: 0, top: -64, textAlign: "center" }}>
-        <span
-          style={{
-            fontSize: 70,
-            fontWeight: 900,
-            color: broken ? "#ff6b6b" : col,
-            WebkitTextStroke: `14px ${INK}`,
-            paintOrder: "stroke fill",
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
-          {broken ? "??.?°C" : `${v.toFixed(1)}°C`}
-        </span>
-      </div>
-    </div>
   );
 };
 
 /* ---------- #특징 칩 ---------- */
 const Chip: React.FC<{ text: string; startF: number }> = ({ text, startF }) => {
   const f = useCurrentFrame();
-  const p = pop(f, startF + 3);
-  if (f < startF + 3) return null;
+  const p = soft(f, startF + 6);
+  if (f < startF + 6) return null;
   return (
     <div style={{ position: "absolute", left: 0, right: 0, top: 680, display: "flex", justifyContent: "center" }}>
       <div
         style={{
-          transform: `scale(${p}) rotate(${-3 + Math.sin((f - startF) / 9) * 1.5}deg)`,
+          transform: `scale(${0.85 + 0.15 * p}) rotate(-3deg)`,
+          opacity: Math.min(1, p * 1.2),
           background: "#ffe066",
           color: INK,
           border: `6px solid ${INK}`,
@@ -454,18 +375,18 @@ const PROP_POS: Record<PropKind, [number, number]> = {
 
 const Prop: React.FC<{ kind: PropKind; startF: number }> = ({ kind, startF }) => {
   const f = useCurrentFrame();
-  const local = f - startF - 4;
+  const local = f - startF - 8;
   if (local < 0) return null;
-  const p = pop(local, 0);
+  const p = soft(local, 0);
   const [x, y] = PROP_POS[kind];
   const size = kind === "xmark" || kind === "sunriver" ? 360 : 260;
-  const rot = Math.sin(local / 7) * 5;
+  const rot = Math.sin(local / 14) * 2;
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 200 200"
-      style={{ position: "absolute", left: x - size / 2, top: y - size / 2, transform: `scale(${p}) rotate(${rot}deg)`, overflow: "visible", filter: "drop-shadow(0 10px 0 rgba(40,30,84,0.25))" }}
+      style={{ position: "absolute", left: x - size / 2, top: y - size / 2, opacity: Math.min(1, p * 1.2), transform: `scale(${0.8 + 0.2 * p}) rotate(${rot}deg)`, overflow: "visible", filter: "drop-shadow(0 10px 0 rgba(40,30,84,0.25))" }}
     >
       <PropArt kind={kind} f={local} />
     </svg>
@@ -516,28 +437,28 @@ const ScoreBoard: React.FC<{ s: SceneT; startF: number; cover: boolean }> = ({ s
 };
 
 /* ---------- 씬 ---------- */
-const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: number; cover: boolean }> = ({ s, index, dur, startF, cover }) => {
-  const f = useCurrentFrame();
+/**
+ * 씬 하나 = 카메라 하나가 씬 길이 동안 천천히 움직인다(씬 안 컷 분할·플래시 없음, 2026-12-17).
+ * Sequence는 lead 프레임 일찍 시작해 이전 씬 위로 서서히 겹쳐 들어온다(크로스페이드).
+ * 소품·칩·모션그래픽은 전환이 끝난 뒤(= 씬 시작 시점)부터 나온다.
+ */
+const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: number; lead: number; cover: boolean }> = ({ s, index, dur, startF, lead, cover }) => {
+  const raw = useCurrentFrame();
+  const f = raw - lead; // 씬 시작 기준 프레임 (전환 중엔 음수)
+  const f3d = Math.max(0, f);
+  const fadeIn = lead > 0 ? interpolate(raw, [0, lead], [0, 1], { ...clamp, easing: easeOut }) : 1;
   const tAbs = (startF + f) / FPS;
-  const cuts = shotStarts(s).map((t) => secToF(t) - startF);
-  let k = 0;
-  cuts.forEach((c, i) => {
-    if (f >= c) k = i;
-  });
-  const camera = s.cams[k] || s.cams[0];
-  const sinceCut = f - cuts[k];
-  // 컷 순간 살짝 펀치 줌 (하드컷을 또렷하게)
-  const punch = 1; // 확대 펀치 줌 제거 (2026-12-08)
+  const camera = s.cams[0] || "front";
   const speaking = s.words.some((w) => tAbs >= w.s - 0.03 && tAbs <= w.e + 0.05);
   const solo = s.solo;
   const isHook = index === 0;
   return (
-    <AbsoluteFill style={{ overflow: "hidden", background: "#dbe4ff" }}>
-      <AbsoluteFill style={{ transform: `scale(${punch})` }}>
+    <AbsoluteFill style={{ overflow: "hidden", background: "#dbe4ff", opacity: fadeIn }}>
+      <AbsoluteFill>
         <ThreeCanvas width={W} height={H} shadows>
           <BrightVoxelStage
             backdrop={s.backdrop}
-            frame={f}
+            frame={f3d}
             dur={dur}
             mood={["reveal", "tag", "verdict", "bright", "next", "score"].includes(s.id) ? "joy" : ["clash", "crisis", "problem"].includes(s.id) ? "tired" : "happy"}
             palette={solo || HERO}
@@ -560,19 +481,19 @@ const SceneView: React.FC<{ s: SceneT; index: number; dur: number; startF: numbe
       {/* 글자 가독성용 그라디언트 (박스 아님) */}
       <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: 720, background: "linear-gradient(180deg, rgba(40,30,84,0.32), rgba(40,30,84,0))" }} />
       <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 560, background: "linear-gradient(0deg, rgba(40,30,84,0.34), rgba(40,30,84,0))" }} />
-      {/* 컷 순간 1프레임 화이트 플래시 */}
-      {!cover && k > 0 && sinceCut < 2 && <AbsoluteFill style={{ background: "#fff", opacity: 0.35 }} />}
-      {isHook && (
-        <>
-          <Plate x={280} y={cover ? 690 : 700} name={`${DATA.hero.name}${DATA.hero.gender ? " " + DATA.hero.gender : ""}`} sub={DATA.hero.sub} traits={DATA.hero.traits} color={DATA.hero.color} delay={8} cover={cover} />
-          <Plate x={800} y={cover ? 690 : 700} name={`${DATA.partner.name}${DATA.partner.gender ? " " + DATA.partner.gender : ""}`} sub={DATA.partner.sub} traits={DATA.partner.traits} color={DATA.partner.color} delay={14} cover={cover} />
-        </>
-      )}
-      {s.mg && !cover && <FocusDim f={f} />}
-      {s.mg && !cover && <MotionGraphic mg={s.mg} f={f} />}
-      {s.scores && <ScoreBoard s={s} startF={startF} cover={cover} />}
-      {s.prop && !s.mg && <Prop kind={s.prop} startF={0} />}
-      {s.chip && !s.mg && <Chip text={s.chip} startF={0} />}
+      <Sequence from={lead} layout="none">
+        {isHook && (
+          <>
+            <Plate x={280} y={cover ? 690 : 700} name={`${DATA.hero.name}${DATA.hero.gender ? " " + DATA.hero.gender : ""}`} sub={DATA.hero.sub} traits={DATA.hero.traits} color={DATA.hero.color} delay={8} cover={cover} />
+            <Plate x={800} y={cover ? 690 : 700} name={`${DATA.partner.name}${DATA.partner.gender ? " " + DATA.partner.gender : ""}`} sub={DATA.partner.sub} traits={DATA.partner.traits} color={DATA.partner.color} delay={14} cover={cover} />
+          </>
+        )}
+        {s.mg && !cover && <FocusDim f={f3d} />}
+        {s.mg && !cover && <MotionGraphic mg={s.mg} f={f3d} />}
+        {s.scores && <ScoreBoard s={s} startF={startF} cover={cover} />}
+        {s.prop && !s.mg && <Prop kind={s.prop} startF={0} />}
+        {s.chip && !s.mg && <Chip text={s.chip} startF={0} />}
+      </Sequence>
     </AbsoluteFill>
   );
 };
@@ -675,9 +596,11 @@ export const WhatIfReel: React.FC<{ cover?: boolean }> = ({ cover = false }) => 
         const from = secToF(s.start);
         const to = i + 1 < SCENES.length ? secToF(SCENES[i + 1].start) : total;
         if (cover && i > 0) return null;
+        // 첫 씬 외에는 XFADE 프레임 일찍 시작해 이전 씬 위로 겹쳐 들어온다 (이전 씬은 from까지 그대로 유지)
+        const lead = i === 0 || cover ? 0 : Math.min(XFADE, Math.max(0, from - secToF(SCENES[i - 1].start) - 1));
         return (
-          <Sequence key={s.id} from={from} durationInFrames={Math.max(1, to - from)}>
-            <SceneView s={s} index={i} dur={to - from} startF={from} cover={cover} />
+          <Sequence key={s.id} from={from - lead} durationInFrames={Math.max(1, to - from + lead)}>
+            <SceneView s={s} index={i} dur={to - from} startF={from} lead={lead} cover={cover} />
           </Sequence>
         );
       })}
@@ -693,7 +616,6 @@ export const WhatIfReel: React.FC<{ cover?: boolean }> = ({ cover = false }) => 
             </Sequence>
           );
         })}
-      {SHOW_GAUGE && !cover && <Gauge cover={cover} />}
       {!cover && <Subtitles />}
       {!cover && <EndCard fromF={total - 40} />}
       <div style={{ position: "absolute", right: 40, top: cover ? 1560 : 70, fontSize: 34, fontWeight: 900, color: "#fff", WebkitTextStroke: `8px ${INK}`, paintOrder: "stroke fill" }}>MBTIJU</div>

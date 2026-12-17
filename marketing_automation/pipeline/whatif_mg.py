@@ -5,7 +5,7 @@ WhatIfReel 모션그래픽(`mg`) 자동 배정. LLM이 아니라 코드가 대�
 - 따옴표 대사가 있는 씬 → chat (말풍선)
 - 밑밥(쉼표로 끝난 씬) 다음 펀치 씬에 숫자가 있으면 → bignum (숫자 키네틱 타이포)
 - 커플 위기 씬의 "D+n" → dday,  시리즈 2의 비율(fact) → stat,  인구 전환(shift) → counter
-한 편에 너무 많으면 산만하므로 chat/bignum은 각 최대 3개, 연속 두 씬에는 켜지 않는다.
+한 편에 너무 많으면 산만하므로 chat/bignum은 각 최대 2개, 연속 두 씬에는 켜지 않는다.
 """
 import re
 from typing import Any, Dict, List, Optional
@@ -47,11 +47,11 @@ def assign_mg(scenes: List[Dict[str, Any]], speaker_them: str, extra: Optional[D
         text = sc.get("text", "")
         if mg is None and not prev_on:
             q = _quote(text)
-            if q and used["chat"] < 3:
+            if q and used["chat"] < 2:
                 who = _speaker(text, names or [], speaker_them)
                 mg = {"type": "chat", "who": who, "text": q, "side": "right" if names and who == names[0] else "left"}
                 used["chat"] += 1
-            elif i > 0 and scenes[i - 1].get("text", "").endswith(",") and used["bignum"] < 3:
+            elif i > 0 and scenes[i - 1].get("text", "").endswith(",") and used["bignum"] < 2:
                 m = _NUM.search(text)
                 if m:
                     mg = {"type": "bignum", "text": re.sub(r"\s+", " ", m.group(0)).strip()}
