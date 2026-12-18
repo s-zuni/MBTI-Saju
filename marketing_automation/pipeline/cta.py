@@ -634,17 +634,33 @@ def pick_threads_cta(url: str, topic: str = "", category: str = "", kakao_url: O
     return random.choice(THREADS_FREE_CTAS["natal"]).format(url=service_url("saju", base=base))
 
 
-def adapt_caption_for_youtube(caption: str, kakao_url: Optional[str] = None) -> str:
-    """인스타그램용 캡션의 '프로필 링크' 및 댓글 키워드 유도를 유튜브 설명란에 맞게 실제 URL로 변환합니다."""
+def adapt_caption_for_youtube(
+    caption: str,
+    kakao_url: Optional[str] = None,
+    service_key: str = "",
+    episode_id: str = "",
+) -> str:
+    """인스타그램용 캡션의 '프로필 링크' 유도를 유튜브 설명란에 맞게 서비스 딥링크(+UTM)로 변환합니다."""
     if not caption:
         return caption
     k_url = kakao_url or KAKAO_CHAT_URL
-    site_url = "https://mbtiju.com"
-    site_premium = "https://mbtiju.com/premium"
+    yt_base = "https://mbtiju.com"
+
+    def _yt_url(key: str) -> str:
+        u = service_url(key, source="yt_shorts", base=yt_base)
+        if key != "consult" and episode_id:
+            ep = re.sub(r"[^a-zA-Z0-9_-]", "", episode_id.strip().lower())
+            if ep:
+                u = f"{u}&utm_content={ep}"
+        return u
+
+    resolved_key = classify_service(caption, hint_key=service_key)
+    site_url = _yt_url(resolved_key) if resolved_key != "consult" else _yt_url("saju")
+    site_premium = _yt_url("premium")
 
     text = caption
     # 1. 카톡 1:1 상담 안내 변환
-    if "카톡" in text or "상담" in text:
+    if resolved_key == "consult" or "카톡" in text or "상담" in text:
         text = re.sub(r"프로필\s*링크에서\s*카톡\s*1:1\s*상담", f"카톡 1:1 상담 링크({k_url})", text)
         text = re.sub(r"프로필\s*링크에서\s*카톡\s*일대일\s*상담", f"카톡 1:1 상담 링크({k_url})", text)
         text = re.sub(r"프로필\s*링크의\s*카톡", f"카톡 상담({k_url})", text)
@@ -654,11 +670,65 @@ def adapt_caption_for_youtube(caption: str, kakao_url: Optional[str] = None) -> 
         text = re.sub(r"프로필\s*링크(?:의|에서)?\s*(내\s*앞으로\s*3년\s*흐름|삼\s*년\s*심층|3년\s*심층|올해\s*남은)",
                       rf"3년 심층 사주 리포트({site_premium}) \1", text)
 
-    # 3. 그 외 남은 '프로필 링크'를 공식 사이트 주소로 대체
+    # 3. 그 외 남은 '프로필 링크'를 주제 맞춤 서비스 딥링크(+UTM)로 대체
     text = re.sub(r"프로필\s*링크에서", f"공식 사이트({site_url})에서", text)
     text = re.sub(r"프로필\s*링크", f"공식 사이트 링크({site_url})", text)
 
     return text
+
+
+_REEL_ENDCARDS: Dict[str, str] = {
+    "crush": "내 짝사랑·상대 속마음은? 프로필 링크",
+    "couple": "우리 둘 사주·MBTI 궁합? 프로필 링크",
+    "marriage": "우리 결혼 궁합·타이밍은? 프로필 링크",
+    "married": "우리 부부 사주 궁합은? 프로필 링크",
+    "reunion": "재회 타이밍·상대 속마음은? 프로필 링크",
+    "mate": "나랑 닮은 말랑 메이트 찾기 · 프로필 링크",
+    "premium": "내 2027·3년 대운 무료 점수표 · 프로필 링크",
+    "wealth": "내 재물운·무료 만세력 원국 · 프로필 링크",
+    "business": "내 사업·재물 사주 무료 확인 · 프로필 링크",
+    "job": "내 적성·취업운 무료 만세력 · 프로필 링크",
+    "jobchange": "내 이직 타이밍 무료 확인 · 프로필 링크",
+    "jamidusu": "내 자미두수 수호별 찾기 · 프로필 링크",
+    "tarot": "오늘 내 타로 카드 뽑기 · 프로필 링크",
+    "today": "오늘 내 무료 운세 확인 · 프로필 링크",
+    "trip": "내 사주 행운 여행지 · 프로필 링크",
+    "consult": "내 고민 카톡 1:1 상담 · 프로필 링크",
+    "saju": "내 사주·오행 무료 만세력 · 프로필 링크",
+}
+
+_REEL_BRIDGE_HINTS: Dict[str, str] = {
+    "crush": "같은 유형이라도 사주 기운에 따라 짝사랑 성공률이 갈린다는 호기심을 남기며, 짝사랑 중인 친구 소환이나 가능/불가능 댓글을 유도",
+    "couple": "MBTI가 같아도 사주 궁합에 따라 연애 온도가 정반대라는 호기심을 남기며, 연인·친구 태그나 댓글을 유도",
+    "marriage": "결혼 후엔 MBTI보다 타고난 사주 기운 차이가 더 크게 드러난다는 여운을 남기며, 댓글 투표나 친구 소환을 유도",
+    "married": "부부 사이는 사주 오행 조합을 알면 싸움이 줄어든다는 여운을 남기며, 공감 댓글이나 공유를 유도",
+    "reunion": "재회 타이밍은 사주 흐름에 따라 갈린다는 여운을 남기며, 공감 댓글을 유도",
+    "mate": "나랑 똑 닮은 말랑 메이트와 찰떡 궁합이 궁금해지게 만들며, 단짝 친구 태그를 유도",
+    "premium": "2027년 정미년 내 대운 흐름이 궁금해지게 만들며, 기대감이나 본인 생년·성향 댓글을 유도",
+    "saju": "내 사주에 어떤 오행·기운이 깔려 있는지 궁금해지게 만들며, 딱 떠오르는 친구를 댓글로 소환 유도",
+}
+
+
+def reel_endcard_for_service(service_key: str = "", kind: str = "", is_world: bool = False) -> str:
+    """서비스 key에 맞춘 릴스/숏츠 엔드카드 1줄(URL·가격 없음)."""
+    key = (service_key or "").strip().lower()
+    if key in _REEL_ENDCARDS:
+        return _REEL_ENDCARDS[key]
+    if is_world:
+        return "내 일간·MBTI 무료 확인 · 프로필 링크"
+    if kind == "gan":
+        return "내 사주 궁합 무료 확인 · 프로필 링크"
+    return "내 MBTI·사주 무료 확인 · 프로필 링크"
+
+
+def reel_bridge_hint(service_key: str = "", kind: str = "") -> str:
+    """whatif 마지막 tag 씬에서 서비스 유입 호기심 + 댓글 참여를 동시에 만드는 프롬프트 힌트."""
+    key = (service_key or "").strip().lower()
+    if key in _REEL_BRIDGE_HINTS:
+        return _REEL_BRIDGE_HINTS[key]
+    if kind == "gan":
+        return _REEL_BRIDGE_HINTS["saju"]
+    return _REEL_BRIDGE_HINTS["couple"]
 
 
 def _share_ratio() -> float:

@@ -925,7 +925,11 @@ def run_voxel_3d_pipeline(
                 youtube_result = upload_shorts_to_youtube(
                     video_path=video_path,
                     title=title,
-                    description=adapt_caption_for_youtube(ig_caption),
+                    description=adapt_caption_for_youtube(
+                        ig_caption,
+                        service_key=(sheet_row.service_key if sheet_row is not None else ""),
+                        episode_id=episode_id,
+                    ),
                     scheduled_time_kst=youtube_schedule_kst,
                 )
             except Exception as e:

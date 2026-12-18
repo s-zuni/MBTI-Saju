@@ -1,9 +1,8 @@
 name: Daily MBTI x Saju Reel & Shorts Automation
 
 on:
-  schedule:
-    # 매일 18:20 KST (09:20 UTC). 3D 복셀 렌더링(약 3~6분) 후 18:30 KST 게시 목표
-    - cron: '20 9 * * *'
+  # GitHub schedule cron('20 9 * * *')은 6~10시간 지연돼 새벽(01~05시 KST) 오발행을 유발해 제거함.
+  # 매일 18:28 KST 외부 정시 workflow_dispatch 로만 정기 실행한다 (19:00~19:15 KST 게시).
   workflow_dispatch:
     inputs:
       topic:

@@ -28,7 +28,12 @@ from pipeline.voxel_3d_runner import (  # 같은 TTS·QA·정제 규칙을 그�
     _synthesize_tts_and_timeline,
 )
 from pipeline import media_host
-from pipeline.cta import adapt_caption_for_youtube
+from pipeline.cta import (
+    adapt_caption_for_youtube,
+    classify_service,
+    reel_bridge_hint,
+    reel_endcard_for_service,
+)
 from pipeline.insights import fetch_account_media, record_post
 from pipeline.insta_publisher import publish_reel_to_instagram
 from pipeline.text_utils import sanitize_title
@@ -296,18 +301,44 @@ def fix_short_names(c: Dict[str, Any], text: str) -> str:
     return text
 
 
-# ---------------------------------------------------------------- 자유 주제 문법 (시트 '주제(엔진 입력)')
-# 주어 S = MBTI 4글자(INFP) | 'MBTI P'(한 글자) | 일간 사주('신금 사주')
-#   쌍:  "S1와/과 S2가/이 <상황>"   예: "INFP와 ENTP가 연애한다면?", "신금 사주와 임수 사주가 부부라면?"
-#   단독: "S가/이 <상황>"            예: "INFP가 짝사랑하면?", "갑목 사주가 창업한다면?"
-#   세상: "INFP만 있는 세상" / "온 세상 사람이 ENFP라면?" (기존 world 후보)
+# 자유 주제 문법 확장 (시트 '주제(엔진 입력)'):
+#   쌍:       "S1와/과 S2가/이 <상황>"      예: "INFP와 ENTP가 연애한다면?", "신금 사주와 임수 사주가 부부라면?"
+#   단독:     "S가/이 <상황>"               예: "INFP가 짝사랑하면?", "갑목 사주가 창업한다면?"
+#   성별특징: "S 여자친구/남자친구/여자/남자 특징" 예: "ESFP 여자친구 특징", "임수 여자친구 특징"
+#   오행특징: "사주에 목/화/토/금/수 많은 여자/남자 특징" 예: "사주에 금 많은 남자 특징"
+#   신년운세: "2027년 95~00년생 <운세>"     예: "2027년 95~00년생 연애운이 터지면?"
+#   세상:     "INFP만 있는 세상" / "온 세상 사람이 ENFP라면?" (기존 world 후보)
 _SUBJ = (r"(?:(?P<{n}t>[IE][NS][TF][JP])(?![A-Za-z])|{pre}(?P<{n}l>[EINSTFJP])(?![A-Za-z])"
          r"|(?P<{n}g>[갑을병정무기경신임계][목화토금수])\s*사주)")
+_SUBJ_LOOSE = (r"(?:(?P<{n}t>[IE][NS][TF][JP])(?![A-Za-z])|{pre}(?P<{n}l>[EINSTFJP])(?![A-Za-z])"
+               r"|(?P<{n}g>[갑을병정무기경신임계][목화토금수])(?:\s*사주)?)")
 _PAIR_RE = re.compile(r"^\s*" + _SUBJ.format(n="a", pre=r"MBTI\s*") + r"\s*(?:와|과|랑|이랑)\s*" + _SUBJ.format(n="b", pre=r"(?:MBTI\s*)?")
                       + r"\s*(?:가|이)\s*(?P<sit>.+?)\s*$", re.I)
 _SOLO_RE = re.compile(r"^\s*" + _SUBJ.format(n="a", pre=r"MBTI\s*") + r"\s*(?:가|이)\s*(?P<sit>.+?)\s*$", re.I)
+_TRAIT_RE = re.compile(
+    r"^\s*" + _SUBJ_LOOSE.format(n="a", pre=r"MBTI\s*")
+    + r"\s*(?P<role>여자친구|남자친구|여친|남친|여자|남자)\s*(?P<tail>특징|연애\s*특징|연애\s*스타일|속마음|성격)\s*\??\s*$",
+    re.I,
+)
+_OHENG_RE = re.compile(
+    r"^\s*(?:사주에\s*)?(?P<elem>[목화토금수])\s*(?:기운이\s*)?(?:많은|강한|넘치는)\s*"
+    r"(?P<role>여자친구|남자친구|여친|남친|여자|남자|사람)\s*(?P<tail>특징|연애\s*특징|연애\s*스타일|속마음)?\s*\??\s*$",
+    re.I,
+)
+_YEAR_RE = re.compile(
+    r"^\s*(?P<year>202[6-9])년\s*(?P<cohort>\d{2}(?:\s*[~·,]\s*\d{2})*년생(?:\s*(?:여자|남자))?)\s*(?P<tail>.+?)\s*$",
+    re.I,
+)
 _ONLY_WORLD_RE = re.compile(r"([A-Za-z]{4}|[갑을병정무기경신임계][목화토금수])\s*(?:사주)?\s*만\s*있는\s*세상", re.I)
 _CONTRAST = {"wood": "metal", "fire": "water", "earth": "wood", "metal": "fire", "water": "earth"}
+
+OHENG_TRAITS: Dict[str, str] = {
+    "목": "목(나무 기운)이 많으면 추진력·성장 욕구·솔직함이 강하고, 마음에 들면 직진하지만 답답하거나 통제당하면 바로 거리를 둔다.",
+    "화": "화(불 기운)가 많으면 표현력·열정·분위기 주도력이 뛰어나고 금방 뜨거워지지만, 식거나 서운함이 쌓이면 감정이 확 식는다.",
+    "토": "토(흙 기운)가 많으면 묵직한 신뢰감·포용력·인내심이 강해 오래 버티지만, 한 번 선을 넘으면 돌이키기 어렵다.",
+    "금": "금(쇠·보석 기운)이 많으면 기준·결단력·자존심이 뚜렷하고 겉으론 차분·단호하지만, 내 사람에겐 의리와 책임감이 깊다.",
+    "수": "수(물 기운)가 많으면 눈치·직감·유연한 적응력이 뛰어나 상대 속마음을 빨리 읽지만, 생각이 많아 혼자 속으로 삭이는 편이다.",
+}
 
 # 상황 키워드 → (게이지 이름, 이야기 이정표, 단독 편의 상대 역할). 위에서부터 먼저 맞는 것 사용.
 SITUATION_PROFILES = [
@@ -432,6 +463,66 @@ def _parse_free_topic(topic: str) -> Optional[Dict[str, Any]]:
                 "facts": f"{x['facts']} (상대 '{role}'는 이 성향 때문에 휘둘리거나 놀라는 조연이다.)",
                 "milestones": prof["milestones"], "lens": "사주로 보면" if x["type"] == "gan" else "MBTI로 보면",
                 "heroSub": x["sub"], "partnerSub": "조연", "sit": verb}
+    mt = _TRAIT_RE.match(topic)
+    if mt:
+        x = _subject(mt, "a")
+        role_raw = mt.group("role")
+        tail = (mt.group("tail") or "특징").strip()
+        is_female = role_raw.startswith("여")
+        partner_role = "남자친구" if is_female else "여자친구"
+        hero_name = f"{x['name']} {role_raw}"
+        return {
+            "kind": "solo", "a": x["key"], "b": "F" if is_female else "M",
+            "lines": [hero_name, tail],
+            "gaugeTitle": "연애 온도", "revealKeys": [], "heroName": hero_name, "partnerName": partner_role,
+            "heroGender": "♀" if is_female else "♂", "partnerGender": "♂" if is_female else "♀",
+            "pairLabel": hero_name, "heroPalette": x["palette"], "partnerPalette": _CONTRAST[x["palette"]],
+            "facts": f"{x['facts']} (상대 '{partner_role}'가 연애 일상에서 직접 겪는 구체적 행동 패턴으로 보여준다.)",
+            "milestones": "사귄 초반 → 데이트 날 → 연락·서운한 순간 → 위기(사귄 지 n일) → 의외의 심쿵 반전",
+            "lens": "사주로 보면" if x["type"] == "gan" else "MBTI로 보면",
+            "heroSub": x["sub"], "partnerSub": partner_role, "sit": tail,
+        }
+    mo = _OHENG_RE.match(topic)
+    if mo:
+        elem = mo.group("elem")
+        role_raw = mo.group("role")
+        tail = (mo.group("tail") or "특징").strip()
+        is_female = role_raw.startswith("여")
+        is_male = role_raw.startswith("남")
+        partner_role = "남자친구" if is_female else ("여자친구" if is_male else "상대")
+        hero_name = f"{elem} 많은 {role_raw}"
+        pal = ELEM_PALETTE[elem]
+        return {
+            "kind": "solo", "a": elem, "b": "F" if is_female else ("M" if is_male else ""),
+            "lines": [f"사주에 {elem} 많은", f"{role_raw} {tail}".strip()],
+            "gaugeTitle": "오행 온도", "revealKeys": [], "heroName": hero_name, "partnerName": partner_role,
+            "heroGender": "♀" if is_female else ("♂" if is_male else ""),
+            "partnerGender": "♂" if is_female else ("♀" if is_male else ""),
+            "pairLabel": f"사주 {elem} {role_raw}", "heroPalette": pal, "partnerPalette": _CONTRAST[pal],
+            "facts": f"{OHENG_TRAITS[elem]} (상대 '{partner_role}'와의 일상·연애 장면으로 체감되게 보여준다.)",
+            "milestones": "첫인상 → 가까워질 때 → 감정 흔들리는 순간 → 위기(D+숫자) → 의외의 반전 매력",
+            "lens": "사주로 보면", "heroSub": f"{elem} 기운", "partnerSub": partner_role, "sit": tail,
+        }
+    my = _YEAR_RE.match(topic)
+    if my:
+        yr = my.group("year")
+        cohort = re.sub(r"\s+", " ", my.group("cohort")).strip()
+        tail = my.group("tail").strip()
+        is_female = "여자" in cohort
+        is_male = "남자" in cohort
+        hero_name = cohort
+        return {
+            "kind": "solo", "a": yr, "b": cohort,
+            "lines": [f"{yr}년 {cohort}", tail],
+            "gaugeTitle": f"{yr} 대운 온도", "revealKeys": [], "heroName": hero_name, "partnerName": "주변 사람",
+            "heroGender": "♀" if is_female else ("♂" if is_male else ""),
+            "partnerGender": "♂" if is_female else ("♀" if is_male else ""),
+            "pairLabel": f"{yr} {cohort}", "heroPalette": "fire", "partnerPalette": "water",
+            "facts": (f"{yr}년은 불(화) 기운이 강하게 도는 해(2027 정미년: 촛불 정화 + 뜨거운 땅 미토). "
+                      f"새로운 인연·자리 이동·표현력이 커지지만 조급함이나 감정 과열을 다스리는 쪽이 대운을 잡는다."),
+            "milestones": f"{yr}년 초 시작 → 예상치 못한 제안·인연 → 흔들리는 시기(상반기) → 위기(D+숫자) → 하반기 반전",
+            "lens": f"{yr}년 사주 흐름으로 보면", "heroSub": f"{yr} 주인공", "partnerSub": "주변 반응", "sit": tail,
+        }
     return None
 
 
@@ -525,7 +616,7 @@ def _prompt(c: Dict[str, Any]) -> str:
    '키워주고 챙겨주는', '다잡고 제어하는', 글자 뜻 풀이 등)을 그대로 살려 밝히고, 앞 장면(위기·서툰 행동)과 연결해 납득시킨다.
    '천간합', '극한다', '생한다', '수/화' 같은 용어는 쓰지 말 것. 사실에 없는 내용 금지.
 7. role="verdict" 1개: "판정," 으로 시작하는 이 커플 한 줄 판정(음슴체, 이 커플만의 비유로. 예 형식만: "판정, ~하면 ~하는 사이. ~함.").
-8. role="tag" 1개: {who}을(를) 아는 친구를 댓글로 부르게 하는 한 줄(자기 말로).
+8. role="tag" 1개: {reel_bridge_hint(c.get('service_key', ''), c.get('kind', ''))} ({who} 기준, 자기 말로 자연스럽게 1문장. URL·가격·'프로필 링크' 언급 금지).
 
 [필드 규칙]
 1. text: 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지. 씬당 3~28자.
@@ -921,6 +1012,9 @@ def run_whatif_pipeline(
     youtube_schedule_kst: Optional[str] = "18:30",
     publish_gate=None,
     length: str = "short",
+    sheet_row: Optional[Any] = None,
+    service_key: str = "",
+    episode_id: str = "",
 ) -> Dict[str, Any]:
     ffmpeg_bin = get_ffmpeg_path() or "ffmpeg"
     c = pick_topic(topic)
@@ -929,8 +1023,11 @@ def run_whatif_pipeline(
         print("  ⚠️ '온 세상/X만 있는 세상' 포맷은 구조상 60초급입니다. 쇼트 자동 트랙에서는 롱폼 탭으로 옮기세요. (이번엔 long 프로필로 진행)")
         c["length"] = "long"
     hook = " ".join(c["lines"])
+    svc_key = (service_key or (getattr(sheet_row, "service_key", "") if sheet_row is not None else "") or classify_service(hook)).strip()
+    ep_id = (episode_id or (getattr(sheet_row, "episode_id", "") if sheet_row is not None else "")).strip()
+    c["service_key"] = svc_key
     print("\n" + "=" * 65)
-    print(f"🎭 [WHATIF] 상황극 릴스 엔진 시작: {hook}")
+    print(f"🎭 [WHATIF] 상황극 릴스 엔진 시작: {hook} (서비스 연결: {svc_key})")
     print("=" * 65)
 
     world = c["kind"] == "world"
@@ -958,14 +1055,16 @@ def run_whatif_pipeline(
         merged["backdrop"] = src.get("backdrop") or ts.get("backdrop")
         scenes.append(merged)
 
-    # 회차마다 성별 배치를 번갈아 (같은 이름끼리 편도 ♂/♀로 구분)
+    # 회차마다 성별 배치를 번갈아 (단, 주제에 여자친구/남자친구 등 성별이 명시된 경우 고정)
     flip = datetime.date.today().toordinal() % 2 == 1
-    g_hero, g_partner = ("♀", "♂") if flip else ("♂", "♀")
+    default_hero_g, default_partner_g = ("♀", "♂") if flip else ("♂", "♀")
+    g_hero = c.get("heroGender") or default_hero_g
+    g_partner = c.get("partnerGender") or default_partner_g
     active = {
         "id": f"whatif_{c['kind']}_{c['a']}{c['b']}",
         "title": hook,
         "titleLines": c["lines"],
-        "endCard": ("내 일간·MBTI 확인은 프로필 링크" if world else "내 사주 궁합은? 프로필 링크" if c["kind"] == "gan" else "내 MBTI·사주 확인은 프로필 링크"),
+        "endCard": reel_endcard_for_service(svc_key, kind=c["kind"], is_world=world),
         **(world_cast(c, plan) if world else {
             "hero": _cast(c, plan, "hero", g_hero),
             "partner": _cast(c, plan, "partner", g_partner),
@@ -1057,7 +1156,7 @@ def run_whatif_pipeline(
             try:
                 youtube_result = upload_shorts_to_youtube(
                     video_path=video_path, title=f"{hook} #Shorts",
-                    description=adapt_caption_for_youtube(caption),
+                    description=adapt_caption_for_youtube(caption, service_key=svc_key, episode_id=ep_id),
                     tags=["Shorts", "사주", "궁합", "MBTI"],
                     scheduled_time_kst=youtube_schedule_kst,
                 )

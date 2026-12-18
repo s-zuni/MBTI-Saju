@@ -280,6 +280,41 @@ class YoutubeAdaptationTest(unittest.TestCase):
         adapted = cta.adapt_caption_for_youtube(cap)
         self.assertNotIn("프로필 링크", adapted)
         self.assertIn("https://mbtiju.com", adapted)
+        self.assertIn("utm_source=yt_shorts", adapted)
+
+    def test_service_key_and_episode_deeplink_for_youtube(self):
+        cap = "INFP가 짝사랑하면?\n\n내 사주와 MBTI 타이밍은 프로필 링크에서 바로 확인해 보세요."
+        adapted = cta.adapt_caption_for_youtube(cap, service_key="crush", episode_id="EP62")
+        self.assertIn("https://mbtiju.com/relationship?type=crush", adapted)
+        self.assertIn("utm_source=yt_shorts", adapted)
+        self.assertIn("utm_content=ep62", adapted)
+
+        mate_adapted = cta.adapt_caption_for_youtube(cap, service_key="mate", episode_id="EP56")
+        self.assertIn("https://mbtiju.com/mate?", mate_adapted)
+        self.assertIn("utm_content=ep56", mate_adapted)
+
+    def test_reel_endcard_and_whatif_new_parsers(self):
+        from pipeline import whatif_runner as wr
+
+        self.assertIn("말랑 메이트", cta.reel_endcard_for_service("mate"))
+        self.assertIn("짝사랑", cta.reel_endcard_for_service("crush"))
+        self.assertNotIn("http", cta.reel_endcard_for_service("mate"))
+
+        cases = [
+            ("ESFP 여자친구 특징", "♀", "♂"),
+            ("INFP 남자친구 특징", "♂", "♀"),
+            ("임수 여자친구 특징", "♀", "♂"),
+            ("사주에 목 많은 여자 특징", "♀", "♂"),
+            ("사주에 금 많은 남자 특징", "♂", "♀"),
+            ("2027년 98~02년생 연애운이 터지면?", "", ""),
+            ("2027년 00년생 운세가 뒤집히면?", "", ""),
+        ]
+        for topic, hg, pg in cases:
+            self.assertTrue(wr.is_whatif_topic(topic), f"is_whatif_topic failed: {topic}")
+            c = wr._parse_free_topic(topic)
+            self.assertIsNotNone(c, f"_parse_free_topic None: {topic}")
+            self.assertEqual(c.get("heroGender", ""), hg, f"heroGender mismatch: {topic}")
+            self.assertEqual(c.get("partnerGender", ""), pg, f"partnerGender mismatch: {topic}")
 
 
 class DetectCtaKindTest(unittest.TestCase):

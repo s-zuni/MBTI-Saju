@@ -586,18 +586,48 @@ export const trackFileDownload = (params: {
     });
 };
 
+const ATTRIBUTION_FUNNEL_EVENTS = new Set<FunnelEvent>([
+    'landing_view',
+    'saju_mate_landing_view',
+    'free_preview_calculate',
+    'checkout_start',
+    'checkout_success',
+    'saju_mate_payment_click',
+    'saju_mate_payment_success',
+    'ny_event_report_paid',
+]);
+
 export const track = (event: FunnelEvent, props: Record<string, string | number | boolean | null> = {}) => {
     try {
         pushToDataLayer(event, props);
 
         if (isAdminPath()) return;
 
+        const mergedProps: Record<string, any> = { ...sanitizeParams(props) };
+        if (ATTRIBUTION_FUNNEL_EVENTS.has(event)) {
+            const attr = getSessionAttribution();
+            if (attr) {
+                if (attr.utm_source && attr.utm_source !== '(direct)' && !mergedProps.utm_source) {
+                    mergedProps.utm_source = attr.utm_source;
+                }
+                if (attr.utm_medium && attr.utm_medium !== '(none)' && !mergedProps.utm_medium) {
+                    mergedProps.utm_medium = attr.utm_medium;
+                }
+                if (attr.utm_campaign && attr.utm_campaign !== '(not set)' && !mergedProps.utm_campaign) {
+                    mergedProps.utm_campaign = attr.utm_campaign;
+                }
+                if (attr.utm_content && !mergedProps.utm_content) {
+                    mergedProps.utm_content = attr.utm_content;
+                }
+            }
+        }
+
         void Promise.resolve(
             supabase.from('funnel_events').insert({
                 event,
                 anon_id: getAnonId(),
                 path: window.location.pathname,
-                props: sanitizeParams(props),
+                props: mergedProps,
             })
         ).catch(() => {});
     } catch {

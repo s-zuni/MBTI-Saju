@@ -184,8 +184,18 @@ def main():
         if args.youtube_schedule_kst == "18:30":  # 기본값이면 롱폼은 예약 없이 즉시 공개
             args.youtube_schedule_kst = "none"
 
-    # 게시 시각 가드 제거(2026-12-15 사용자 요청): 실행 시각과 무관하게 생성 직후 바로 게시한다.
-    # _publish_window/_publish_gate/_notify_skip 은 필요 시 되살릴 수 있게 남겨두되 호출하지 않는다.
+    # 낮/저녁 실행은 생성 직후 바로 게시하되, GitHub Actions가 새벽(00:00~07:59 KST)에
+    # 지연 실행된 경우에만 인스타/유튜브 새벽 오발행을 막기 위해 중단한다.
+    if os.getenv("GITHUB_ACTIONS") == "true" and not args.no_publish and not long_track:
+        now_kst, _ = _now_and_target()
+        if 0 <= now_kst.hour < 8:
+            msg = (
+                f"⚠️ <b>[새벽 실행 차단]</b> 현재 {now_kst.strftime('%H:%M:%S KST')} — "
+                f"새벽 시간대(00:00~08:00 KST) 자동 게시는 건너뜁니다."
+            )
+            print(f"[GUARD] {msg}")
+            tg_notify(msg)
+            sys.exit(0)
     publish_gate = None
 
     print("=" * 65)
@@ -324,6 +334,9 @@ def main():
                 youtube_schedule_kst=args.youtube_schedule_kst,
                 publish_gate=publish_gate,
                 length=args.length,
+                sheet_row=sheet_row,
+                service_key=(sheet_row.service_key if sheet_row is not None else ""),
+                episode_id=(sheet_row.episode_id if sheet_row is not None else ""),
             )
         elif args.engine == "voxel_3d":
             from pipeline.voxel_3d_runner import run_voxel_3d_pipeline
