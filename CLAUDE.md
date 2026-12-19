@@ -23,7 +23,7 @@
 - Frontend: React 18 + TypeScript + Tailwind, CRA(craco) 빌드, `react-router-dom`
 - Backend: Vercel Serverless Functions (`api/*.ts`, Node/Edge 혼재, `maxDuration` 60초 — `vercel.json`)
 - DB/Auth: Supabase (PostgreSQL + RLS + Auth) — 일반 서비스는 비로그인 기본 + 선택적 소셜 로그인(`/mypage`, `/reviews` 후기 작성 로그인 유지), `/admin` 관리자·어드민 전용 생성 API·결제 조회/취소 API Auth 필수
-- AI: `ai` SDK 통한 OpenAI GPT(1차, 기본 `gpt-4o-mini`, 심층 리포트는 `REPORT_OPENAI_MODEL`) → Google Gemini(폴백)
+- AI: `ai` SDK 통한 OpenAI GPT(1차, 일반 서비스 `OPENAI_MODEL` 기본 `gpt-6-luna` — 추론형이라 temperature 미전송·24h 프롬프트 캐시, 심층 리포트는 `REPORT_OPENAI_MODEL` 기본 `gpt-4o-mini`) → Google Gemini(폴백)
 - 결제: TossPayments 웹 SDK v2 (`src/payment/web/webPaymentHandler.ts`, `src/utils/servicePayCheckout.ts` + `api/payment.ts` 서버 승인/취소/조회)
 - 사주 계산: `manseryeok` (한국천문연구원 기준 만세력, 진태양시 보정)
 - PDF/DOCX: `@react-pdf/renderer`, `docx`

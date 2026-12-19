@@ -4,6 +4,7 @@ import { getPreciseSajuData, buildRichSajuContext, SajuInputError } from './_uti
 import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
     getAIProvider,
+    getModelCallOptions,
     isRetryableAIError,
     BASE_SYSTEM_PROMPT,
     getTemporalAnchorBlock,
@@ -15,6 +16,7 @@ import {
     streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
+import { getRequestLocale } from './_utils/locale';
 import {
     analysisSchema as coreAnalysisSchema,
     yearlyFortuneSchema as fortuneAnalysisSchema,
@@ -326,12 +328,14 @@ ${factualLockBlock}`;
         if (part === 'full') {
             const [resA, resB] = await Promise.all([
                 startStreamObjectWithFallback({
+                    locale: getRequestLocale(req, body),
                     schema: coreAnalysisSchema,
                     system: STATIC_MAIN_SYSTEM_PROMPT,
                     prompt: userQuery,
                     label: 'analysis-main:core',
                 }),
                 startStreamObjectWithFallback({
+                    locale: getRequestLocale(req, body),
                     schema: fortuneStrategySchema,
                     system: STATIC_FORTUNE_STRATEGY_SYSTEM_PROMPT,
                     prompt: userQuery,
@@ -350,6 +354,7 @@ ${factualLockBlock}`;
             return wrapResponseWithFactualGuard(rawResponse, { expectedSingleMbti: mbti });
         } else if (part === 'core') {
             const stream = await streamObjectWithFallback({
+                locale: getRequestLocale(req, body),
                 schema: coreAnalysisSchema,
                 system: STATIC_MAIN_SYSTEM_PROMPT,
                 prompt: userQuery,
@@ -372,15 +377,15 @@ ${factualLockBlock}`;
             let lastError;
             for (let attempt = 0; attempt < 4; attempt++) {
                 try {
-                    const { model } = getAIProvider(attempt);
+                    const providerInfo = getAIProvider(attempt);
                     const result = await generateObject({
-                        model,
+                        model: providerInfo.model,
                         schema: currentSchema,
                         system: systemForPart,
                         prompt: userQuery,
-                        temperature: 0.4,
+                        ...getModelCallOptions(providerInfo, 0.4, `analysis-main:${part}`),
                         maxRetries: 0,
-                        abortSignal: AbortSignal.timeout(25000),
+                        abortSignal: AbortSignal.timeout(25000), // Edge 는 25초 안에 응답을 시작해야 함(현재 프런트 미사용 경로)
                     });
                     const sanitizedJson = sanitizeFactualText(
                         JSON.stringify({ ...(result.object as any), saju: finalSaju }),

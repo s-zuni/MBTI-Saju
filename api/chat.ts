@@ -9,6 +9,7 @@ import {
     streamTextWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, getSupabaseAdmin, releaseServiceReceipt } from './_utils/auth';
+import { getRequestLocale } from './_utils/locale';
 
 export const config = {
     runtime: 'edge',
@@ -186,6 +187,7 @@ ${pastContext ? `\n[이전 상담 요약]\n${pastContext}\n` : ''}`.trim();
         };
 
         const stream = await streamTextWithFallback({
+            locale: getRequestLocale(req, body),
             system: STATIC_CHAT_SYSTEM_PROMPT,
             messages: coreMessages,
             temperature: 0.4,

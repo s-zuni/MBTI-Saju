@@ -11,6 +11,7 @@ import {
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { compatibilitySchema } from '../src/config/schemas';
+import { getRequestLocale } from './_utils/locale';
 
 export const config = {
     runtime: 'edge',
@@ -195,6 +196,7 @@ ${buildSingleFactualLockBlock({
         };
 
         const stream = await streamObjectWithFallback({
+            locale: getRequestLocale(req, body),
             schema: compatibilitySchema,
             system: STATIC_COMPATIBILITY_SYSTEM_PROMPT,
             prompt: userQuery,

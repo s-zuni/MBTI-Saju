@@ -1,4 +1,5 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { applyLocaleToPrompts, applyLocaleToMessages, type OutputLocale } from './locale';
 import { createOpenAI } from '@ai-sdk/openai';
 import { streamObject, streamText } from 'ai';
 import type { z } from 'zod';
@@ -12,19 +13,52 @@ import type { z } from 'zod';
  */
 
 // Model Constants
+// 일반 서비스 모델은 환경변수로 교체 가능(문제 시 Vercel 에서 즉시 롤백). 심층 리포트는 REPORT_OPENAI_MODEL 로 별도 관리.
+const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
 export const MODELS = {
-    GPT_PRIMARY: 'gpt-4o-mini',
-    GPT_FALLBACK: 'gpt-4o-mini',
+    GPT_PRIMARY: OPENAI_MODEL,
+    GPT_FALLBACK: process.env.OPENAI_FALLBACK_MODEL || OPENAI_MODEL,
     GEMINI_PRIMARY: process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
     GEMINI_FALLBACK: process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash',
 };
+
+/** 추론형 OpenAI 모델(gpt-5·6 계열, o-시리즈)은 temperature 를 받지 않는다(보내면 400). */
+export function isOpenAIReasoningModel(modelId: string): boolean {
+    return /^(gpt-[5-9]|o\d)/.test(modelId);
+}
+
+/**
+ * 모델별 호출 옵션.
+ * - 추론형 모델: temperature 제외
+ * - OpenAI: 프롬프트 캐시(같은 기능의 공통 시스템 프롬프트를 24시간 캐시 → 입력 토큰 비용 절감)
+ * - OPENAI_REASONING_EFFORT 지정 시 추론 강도 조정(미지정 시 모델 기본값)
+ */
+export function getModelCallOptions(
+    provider: { provider: 'openai' | 'google'; modelId: string },
+    temperature: number | undefined,
+    label: string
+): { temperature?: number; providerOptions?: { openai: Record<string, string> } } {
+    if (provider.provider !== 'openai') {
+        return temperature === undefined ? {} : { temperature };
+    }
+    const openaiOptions: Record<string, string> = {
+        promptCacheKey: `mbtiju:${label}`,
+        promptCacheRetention: '24h',
+    };
+    const effort = process.env.OPENAI_REASONING_EFFORT;
+    if (effort && isOpenAIReasoningModel(provider.modelId)) openaiOptions.reasoningEffort = effort;
+    return {
+        ...(temperature !== undefined && !isOpenAIReasoningModel(provider.modelId) ? { temperature } : {}),
+        providerOptions: { openai: openaiOptions },
+    };
+}
 
 /**
  * Gets the best available AI provider and model based on failure history.
  * @param attempt - The attempt number (0-indexed)
  * @returns { model: any, providerName: string }
  */
-export function getAIProvider(attempt: number = 0) {
+export function getAIProvider(attempt: number = 0): { model: any; name: string; provider: 'openai' | 'google'; modelId: string } {
     // 1. Fetch Keys (Server-side ONLY)
     const GEMINI_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     const OPENAI_KEY = process.env.OPENAI_API_KEY;
@@ -32,29 +66,29 @@ export function getAIProvider(attempt: number = 0) {
     const google = createGoogleGenerativeAI({ apiKey: GEMINI_KEY || '' });
     const openai = createOpenAI({ apiKey: OPENAI_KEY || '' });
 
-    // Fallback Sequence (Prioritize OpenAI GPT-4o-mini, fall back to Gemini 3.1 Flash Lite)
+    // Fallback Sequence: OpenAI(OPENAI_MODEL) → Gemini → OpenAI → Gemini
     switch (attempt) {
         case 0:
             if (OPENAI_KEY) {
-                return { model: openai(MODELS.GPT_PRIMARY), name: 'GPT-4o-mini Primary' };
+                return { model: openai(MODELS.GPT_PRIMARY), name: `${MODELS.GPT_PRIMARY} Primary`, provider: 'openai', modelId: MODELS.GPT_PRIMARY };
             }
             if (GEMINI_KEY) {
-                return { model: google(MODELS.GEMINI_PRIMARY), name: 'Gemini Primary' };
+                return { model: google(MODELS.GEMINI_PRIMARY), name: 'Gemini Primary', provider: 'google', modelId: MODELS.GEMINI_PRIMARY };
             }
-            return { model: openai(MODELS.GPT_PRIMARY), name: 'GPT-4o-mini Primary' };
+            return { model: openai(MODELS.GPT_PRIMARY), name: `${MODELS.GPT_PRIMARY} Primary`, provider: 'openai', modelId: MODELS.GPT_PRIMARY };
         case 1:
             if (GEMINI_KEY) {
-                return { model: google(MODELS.GEMINI_PRIMARY), name: 'Gemini Fallback' };
+                return { model: google(MODELS.GEMINI_PRIMARY), name: 'Gemini Fallback', provider: 'google', modelId: MODELS.GEMINI_PRIMARY };
             }
-            return { model: openai(MODELS.GPT_PRIMARY), name: 'GPT-4o-mini Primary' };
+            return { model: openai(MODELS.GPT_PRIMARY), name: `${MODELS.GPT_PRIMARY} Primary`, provider: 'openai', modelId: MODELS.GPT_PRIMARY };
         case 2:
-            return { model: openai(MODELS.GPT_FALLBACK), name: 'GPT-4o-mini Fallback' };
+            return { model: openai(MODELS.GPT_FALLBACK), name: `${MODELS.GPT_FALLBACK} Fallback`, provider: 'openai', modelId: MODELS.GPT_FALLBACK };
         case 3:
         default:
             if (GEMINI_KEY) {
-                return { model: google(MODELS.GEMINI_FALLBACK), name: 'Gemini Final Fallback' };
+                return { model: google(MODELS.GEMINI_FALLBACK), name: 'Gemini Final Fallback', provider: 'google', modelId: MODELS.GEMINI_FALLBACK };
             }
-            return { model: openai(MODELS.GPT_FALLBACK), name: 'GPT-4o-mini Final Fallback' };
+            return { model: openai(MODELS.GPT_FALLBACK), name: `${MODELS.GPT_FALLBACK} Final Fallback`, provider: 'openai', modelId: MODELS.GPT_FALLBACK };
     }
 }
 
@@ -108,7 +142,10 @@ export function isRetryableAIError(error: any): boolean {
         msg.includes('socket') ||
         msg.includes('empty ai stream') ||
         msg.includes('not found') ||
-        msg.includes('does not exist')
+        msg.includes('does not exist') ||
+        // 모델 교체 후 파라미터 비호환(400 Unsupported parameter) 시에도 결제 고객이 실패하지 않도록 반대 프로바이더로 폴백
+        msg.includes('unsupported parameter') ||
+        msg.includes('is not supported with this model')
     );
 }
 
@@ -118,12 +155,13 @@ export function isRetryableAIError(error: any): boolean {
  */
 export async function startStreamObjectWithFallback<T extends z.ZodType<any>>({
     schema,
-    system,
-    prompt,
+    system: rawSystem,
+    prompt: rawPrompt,
     temperature = 0.4,
     maxOutputTokens = 16384,
     firstChunkTimeoutMs = 25000,
     label = 'ai-stream',
+    locale,
 }: {
     schema: T;
     system: string;
@@ -132,11 +170,15 @@ export async function startStreamObjectWithFallback<T extends z.ZodType<any>>({
     maxOutputTokens?: number;
     firstChunkTimeoutMs?: number;
     label?: string;
+    /** 'zh-CN' | 'zh-TW' 이면 결과 텍스트를 중국어로 생성 (기본: 한국어) */
+    locale?: OutputLocale;
 }): Promise<{ textStream: AsyncIterable<string>; object: Promise<z.infer<T>>; providerName: string }> {
+    const { system, prompt } = applyLocaleToPrompts(rawSystem, rawPrompt, locale);
     let lastError: any;
 
     for (let attempt = 0; attempt < 4; attempt++) {
-        const { model, name: providerName } = getAIProvider(attempt);
+        const providerInfo = getAIProvider(attempt);
+        const { model, name: providerName } = providerInfo;
         const controller = new AbortController();
         const timer = setTimeout(() => {
             controller.abort(new Error(`[${label}] First-chunk timeout after ${firstChunkTimeoutMs}ms (${providerName})`));
@@ -149,7 +191,7 @@ export async function startStreamObjectWithFallback<T extends z.ZodType<any>>({
                 schema,
                 system,
                 prompt,
-                temperature,
+                ...getModelCallOptions(providerInfo, temperature, label),
                 maxOutputTokens,
                 maxRetries: 0,
                 abortSignal: controller.signal,
@@ -210,6 +252,7 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
     label = 'ai-stream',
     onFailure,
     onFinishValid,
+    locale,
 }: {
     schema: T;
     system: string;
@@ -218,6 +261,7 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
     maxOutputTokens?: number;
     firstChunkTimeoutMs?: number;
     label?: string;
+    locale?: OutputLocale;
     onFailure?: () => Promise<void>;
     onFinishValid?: (obj: z.infer<T>) => Promise<void>;
 }): Promise<ReadableStream<Uint8Array>> {
@@ -229,6 +273,7 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
         maxOutputTokens,
         firstChunkTimeoutMs,
         label,
+        ...(locale ? { locale } : {}),
     });
 
     const encoder = new TextEncoder();
@@ -285,26 +330,30 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
 }
 
 export async function streamTextWithFallback({
-    system,
-    messages,
+    system: rawSystem,
+    messages: rawMessages,
     temperature = 0.7,
     maxOutputTokens = 4096,
     firstChunkTimeoutMs = 25000,
     label = 'ai-chat',
     onFailure,
+    locale,
 }: {
     system: string;
     messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
+    locale?: OutputLocale;
     temperature?: number;
     maxOutputTokens?: number;
     firstChunkTimeoutMs?: number;
     label?: string;
     onFailure?: () => Promise<void>;
 }): Promise<ReadableStream<Uint8Array>> {
+    const { system, messages } = applyLocaleToMessages(rawSystem, rawMessages, locale);
     let lastError: any;
 
     for (let attempt = 0; attempt < 4; attempt++) {
-        const { model, name: providerName } = getAIProvider(attempt);
+        const providerInfo = getAIProvider(attempt);
+        const { model, name: providerName } = providerInfo;
         const controller = new AbortController();
         const timer = setTimeout(() => {
             controller.abort(new Error(`[${label}] First-chunk timeout after ${firstChunkTimeoutMs}ms (${providerName})`));
@@ -316,7 +365,7 @@ export async function streamTextWithFallback({
                 model,
                 system,
                 messages,
-                temperature,
+                ...getModelCallOptions(providerInfo, temperature, label),
                 maxOutputTokens,
                 maxRetries: 0,
                 abortSignal: controller.signal,
@@ -393,4 +442,5 @@ export async function streamTextWithFallback({
 
 export * from './prompts';
 export * from './factual-guard';
+export * from './locale';
 

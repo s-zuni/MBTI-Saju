@@ -10,6 +10,7 @@ import {
     streamObjectWithFallback,
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
+import { getRequestLocale } from './_utils/locale';
 
 export const config = {
     runtime: 'edge',
@@ -117,6 +118,7 @@ ${myLockBlock}
         };
 
         const stream = await streamObjectWithFallback({
+            locale: getRequestLocale(req, body),
             schema: z.object({
                 results: z.array(z.object({
                     id: z.string(),

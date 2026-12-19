@@ -19,6 +19,7 @@ import {
     sajuMateSchema,
 } from '../src/config/schemas';
 import { calculateSajuMateMatch, ELEMENT_LABELS, normalizeMbtiInput } from '../src/config/sajuMateConfig';
+import { getRequestLocale, isZhLocale, normalizeLocale } from './_utils/locale';
 
 // 정적 시스템 프롬프트 (OpenAI Prompt Caching 최적화: 1,024+ 토큰 정적 접두사 유지)
 const STATIC_SPECIAL_SYSTEM_PROMPT = `
@@ -81,16 +82,19 @@ function getDateString(offsetDays: number = 0): string {
 // 같은 입력에는 같은 결과를 돌려주기 위한 캐시 키. 캐시 대상이 아니면 null.
 function buildCacheKey(targetType: string, body: any): string | null {
     const clean = (v: unknown) => String(v ?? '').trim().slice(0, 40);
+    // 언어별로 결과가 다르므로 한국어 외 locale 은 키에 접미사를 붙인다 (한국어 키는 기존과 동일).
+    const loc = normalizeLocale(body?.locale);
+    const sfx = loc === 'ko' ? '' : `:${loc}`;
     if (targetType === 'fortune_today' || targetType === 'fortune_tomorrow') {
         // 대상 날짜 기준 키: 어제 결제한 '내일의 운세'가 오늘의 운세와 같은 결과가 되도록 한다.
         const targetDate = getDateString(targetType === 'fortune_tomorrow' ? 1 : 0);
-        return `fortune:${targetDate}:${clean(body?.birthDate)}:${clean(body?.mbti)}`;
+        return `fortune:${targetDate}:${clean(body?.birthDate)}:${clean(body?.mbti)}${sfx}`;
     }
     if (targetType === 'jamidusu') {
         const date = clean(body?.targetBirthDate ?? body?.birthDate);
         const time = clean(body?.targetBirthTime ?? body?.birthTime) || '-';
         const gender = clean(body?.targetGender ?? body?.gender);
-        return `jamidusu:${gender}:${date}:${time}`;
+        return `jamidusu:${gender}:${date}:${time}${sfx}`;
     }
     return null;
 }
@@ -430,6 +434,13 @@ MBTI: ${safeMbtiPromptValue}
 8. realLifeAdvice(600~800자, 3~4문단 \\n\\n): 연애·썸, 친구·지인, 직장·협업 영역별로 나누어 현실 대인관계 적용법을 제시하고, 올해(2026년 병오년) 하반기~내년(2027년 정미년) 흐름 속에서 바로 실천할 관계 선택 기준을 따뜻하고 명확하게 마무리하세요.
 9. luckyItem: item(120~180자, 소품 종류와 배치·휴대법), color(100~160자, 색감 톤과 코디 적용법), ritual(130~200자, 감정 소모된 날 5분 안에 기운을 되돌리는 실행 루틴)을 각각 구체적으로 채우세요.
 10. 절대 **, __, # 같은 마크다운 기호나 이모지를 사용하지 마세요.`;
+        if (isZhLocale(getRequestLocale(req, body))) {
+            // 중국어 화면의 캐릭터 카드 이름과 본문 속 이름을 일치시킨다.
+            userQuery += `
+
+[Character names in Chinese — always use these exact names instead of the Korean names]
+모찌=麻糬, 보리=大麥, 토끼링=兔兔鈴, 유자=柚子, 도리=多力, 호랑=虎虎, 소리=小鈴, 마루=瑪魯, 포니=波妮`;
+        }
     } else if (targetType === 'fortune_today' || targetType === 'fortune_tomorrow' || targetType === 'fortune') {
         const zodiac = BRANCH_INFO[saju.pillars.year.zhi]?.animal || '용';
         const dateTag = scope === 'tomorrow' || targetType === 'fortune_tomorrow' ? '내일' : '오늘';
@@ -448,6 +459,7 @@ MBTI: ${safeMbtiPromptValue}
 
     try {
         const stream = await streamObjectWithFallback({
+            locale: getRequestLocale(req, body),
             schema: currentSchema,
             system: STATIC_SPECIAL_SYSTEM_PROMPT,
             prompt: finalUserQuery,

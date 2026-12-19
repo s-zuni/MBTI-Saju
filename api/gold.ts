@@ -10,6 +10,7 @@ import {
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { goldSchema } from '../src/config/schemas';
+import { getRequestLocale } from './_utils/locale';
 
 
 export const config = {
@@ -224,6 +225,7 @@ ${richSajuContext}
             };
 
             const stream = await streamObjectWithFallback({
+                locale: getRequestLocale(req, body),
                 schema: goldSchema,
                 system: STATIC_GOLD_SYSTEM_PROMPT,
                 prompt: userQuery,

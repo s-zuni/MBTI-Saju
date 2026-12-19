@@ -10,6 +10,7 @@ import {
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { loveSajuSchema } from '../src/config/schemas';
+import { getRequestLocale } from './_utils/locale';
 
 export const config = {
     runtime: 'edge',
@@ -209,6 +210,7 @@ ${buildPairFactualLockBlock({
             };
 
             const stream = await streamObjectWithFallback({
+                locale: getRequestLocale(req, body),
                 schema: loveSajuSchema,
                 system: STATIC_LOVE_SAJU_SYSTEM_PROMPT,
                 prompt: userQuery,

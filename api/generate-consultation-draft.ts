@@ -1,7 +1,7 @@
 import { generateText } from 'ai';
 import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
 import { authenticateUser } from './_utils/auth';
-import { getAIProvider, isRetryableAIError, BASE_SYSTEM_PROMPT } from './_utils/ai-provider';
+import { getAIProvider, getModelCallOptions, isRetryableAIError, BASE_SYSTEM_PROMPT } from './_utils/ai-provider';
 import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
 
 export const config = {
@@ -175,13 +175,15 @@ ${question.question_text}
 
         for (let attempt = 0; attempt < 4; attempt++) {
             try {
-                const { model } = getAIProvider(attempt);
+                const providerInfo = getAIProvider(attempt);
                 const result = await generateText({
-                    model,
+                    model: providerInfo.model,
                     system: systemPrompt,
                     prompt: userPrompt,
+                    ...getModelCallOptions(providerInfo, undefined, 'consultation-draft'),
                     maxRetries: 0,
-                    maxOutputTokens: 2048,
+                    // 추론형 모델은 내부 추론 토큰도 출력 한도에 포함되므로 여유를 둔다
+                    maxOutputTokens: 3072,
                 });
                 draftText = result.text;
                 break;

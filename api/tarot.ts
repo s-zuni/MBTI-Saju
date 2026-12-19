@@ -10,6 +10,7 @@ import {
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { tarotSchema } from '../src/config/schemas';
+import { getRequestLocale } from './_utils/locale';
 
 export const config = {
     runtime: 'edge',
@@ -154,6 +155,7 @@ export default async (req: Request) => {
         };
 
         const stream = await streamObjectWithFallback({
+            locale: getRequestLocale(req, body),
             schema: tarotSchema,
             system: STATIC_TAROT_SYSTEM_PROMPT,
             prompt: userQuery,
