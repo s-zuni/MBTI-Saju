@@ -525,12 +525,32 @@ export const trackPaymentFail = (params: {
     serviceType?: string | null;
     amount?: number | null;
 }): void => {
+    const errorCode = params.errorCode || 'UNKNOWN_ERROR';
     pushToDataLayer('payment_fail', {
         order_id: params.orderId || null,
-        error_code: params.errorCode || 'UNKNOWN_ERROR',
+        error_code: errorCode,
+        // 사용자가 결제창을 닫은 경우(PAY_PROCESS_CANCELED 등)와 실제 오류를 구분해 집계한다.
+        fail_type: /CANCEL/i.test(errorCode) ? 'user_cancel' : 'error',
+        // 인스타·Threads·카톡 등 인앱 브라우저에서 결제가 더 자주 끊기는지 확인하기 위한 비식별 값.
+        in_app_browser: detectInAppBrowser(),
         service_type: params.serviceType || null,
         amount: typeof params.amount === 'number' ? params.amount : null,
     });
+};
+
+const detectInAppBrowser = (): string => {
+    try {
+        const ua = navigator.userAgent || '';
+        if (/Instagram/i.test(ua)) return 'instagram';
+        if (/KAKAOTALK/i.test(ua)) return 'kakaotalk';
+        if (/NAVER\(inapp/i.test(ua)) return 'naver';
+        if (/FBAN|FBAV/i.test(ua)) return 'facebook';
+        if (/Threads/i.test(ua)) return 'threads';
+        if (/; wv\)/i.test(ua)) return 'android_webview';
+        return 'none';
+    } catch {
+        return 'unknown';
+    }
 };
 
 export const trackGenerateLead = (params: {
