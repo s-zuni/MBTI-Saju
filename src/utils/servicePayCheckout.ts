@@ -244,6 +244,11 @@ export async function startServicePayment<T = any>(params: {
   returnPath: string;
   payload: T;
   customerName?: string;
+  /** 결제창 상품명 (기본: `${serviceName} (1회 이용권)`) — 중국어 화면 등에서 사용 */
+  orderName?: string;
+  /** 결제 완료/실패 복귀 경로 (기본: /payment/success, /payment/fail) */
+  successPath?: string;
+  failPath?: string;
 }): Promise<PaymentResponse> {
   const {
     serviceType,
@@ -252,6 +257,9 @@ export async function startServicePayment<T = any>(params: {
     returnPath,
     payload,
     customerName = '비회원',
+    orderName,
+    successPath = '/payment/success',
+    failPath = '/payment/fail',
   } = params;
   const safeCustomerName = (customerName || '').trim() || '비회원';
 
@@ -282,13 +290,13 @@ export async function startServicePayment<T = any>(params: {
   });
 
   return requestPayment({
-    name: `${serviceName} (1회 이용권)`,
+    name: orderName || `${serviceName} (1회 이용권)`,
     amount: price,
     orderId,
     customerKey,
     customerName: safeCustomerName,
-    successUrl: `${window.location.origin}/payment/success?serviceOrder=1`,
-    failUrl: `${window.location.origin}/payment/fail`,
+    successUrl: `${window.location.origin}${successPath}?serviceOrder=1`,
+    failUrl: `${window.location.origin}${failPath}`,
     metadata: {
       productId: 'single_service',
       serviceType,

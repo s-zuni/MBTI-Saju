@@ -3,9 +3,10 @@ import { ArrowRight, Sparkles, CreditCard, Lock } from 'lucide-react';
 import {
   DEEP_REPORT_DISCOUNT_RATE,
 } from '../config/deepReportConfig';
-import ZhNavbar from '../components/ZhNavbar';
-import ZhFooter from '../components/ZhFooter';
+import ZhLayout from '../zh/components/ZhLayout';
 import ZhDeepReportModal from '../components/ZhDeepReportModal';
+import { hanjaOnly } from '../zh/script';
+import { useZhTitle } from '../zh/ZhShell';
 
 interface PreviewRow {
   year: number;
@@ -25,29 +26,29 @@ const MBTI_LIST = [
 const CHAPTERS = [
   { no: '01', title: '序章 · 人生骨架與日主原象', desc: '八字原局、日元強弱本質與五行喜忌平衡' },
   { no: '02', title: '歲月印記 · 過往3年複盤', desc: '以流年復盤過去3年，驗證命運軌跡與性格鍛造' },
-  { no: '03', title: '當下困惑 · 大師一對一解盤', desc: '針對您目前的職場、理財或感情難題給予破局時機' },
+  { no: '03', title: '當下困惑 · 針對您的提問解盤', desc: '針對您目前的職場、理財或感情難題給予破局時機' },
   { no: '04–06', title: '內在地圖 · 職場財富 · 姻緣貴人', desc: 'MBTI心理盲點、天賦適合行業、漏財防範與正緣時序' },
   { no: '07', title: '今年剩餘時段佈局', desc: '今年剩餘月份流月吉凶要點與新年關鍵佈局' },
   { no: '08', title: '未來3年宏觀流年地圖', desc: '36個月運勢地圖、轉折點與各年度戰略任務' },
-  { no: '09', title: '終章 · 大師人生實踐手冊', desc: '從今天開始落實的 3 項開運實踐檢核清單' },
+  { no: '09', title: '終章 · 人生實踐手冊', desc: '從今天開始落實的 3 項開運實踐檢核清單' },
 ];
 
 const FAQS = [
   {
-    q: '台灣、香港或海外用戶該如何結帳？',
-    a: '本站支援全球發行之 Visa、Mastercard、JCB 及銀聯信用卡。結帳時透過韓國國家級金融閘道 TossPayments 進行 3D 認證安全交易，款項依即時匯率換算（29,000 韓元約折合新台幣 NT$ 720 / 港幣 HK$ 175 / 美金 $22），無須額外手續費。',
+    q: '如何付款？可以用哪些卡？',
+    a: '透過韓國付款閘道 TossPayments 以信用卡（韓元 KRW）單次付款。在韓國留學、生活並持有韓國銀行卡的用戶可直接使用；海外發行之卡片能否付款，取決於發卡銀行與付款閘道之支援情況。實際扣款金額依發卡銀行匯率換算（29,000 韓元約人民幣 ¥150 / 新台幣 NT$ 720 / 港幣 HK$ 175），發卡銀行可能另收海外交易手續費。',
   },
   {
     q: '這份報告與一般的免費算命或星座運勢有何不同？',
-    a: '坊間運勢大多是千篇一律的籠統解說。MBTIJU 依據您精確的生辰八字（經度 120.0° 真太陽時校準），客觀推導日元強弱、十神配置與流年大運，並獨家交織 MBTI 16 型人格之心理防禦機制，為您產出長達 A4 20頁左右的超個人化專屬報告，絕無空泛套話。',
+    a: '八字（韓國稱「사주」）是韓國人世代相傳、至今仍在新年、升學、求職、結婚前習慣查看的傳統運勢。MBTIJU 以韓國天文研究院基準之萬歲曆，依您的生辰八字推算日元強弱、十神配置與流年大運，再結合 MBTI 16 型人格，產出約 A4 20 頁的個人化報告。',
   },
   {
     q: '我不知道自己的具體出生時間（時辰），也能算嗎？',
-    a: '可以的！八字中的年月日本命三柱已經包含了日主、五行強弱、大運以及近 80% 的人生性格與運勢結構。在申請時勾選「不知道出生時間」，大師與排盤演算法將以年月日本命盤為您精確推算。',
+    a: '可以的！八字中的年月日本命三柱已經包含了日主、五行強弱、大運以及近 80% 的人生性格與運勢結構。在申請時勾選「不知道出生時間」，系統將以年月日三柱為您推算。',
   },
   {
     q: '付費後何時會收到報告？以何種形式交付？',
-    a: '您在預約申請時可自主選擇期望交付的日期（通常為訂購後 1~2 天內）。經由後台演算法生成並由專家複核後，將在約定時間以高解析度 A4 PDF 檔案完整發送至您填寫的電子信箱 (Email)，您可以隨時在手機、平板下載閱讀或列印珍藏。',
+    a: '您在預約申請時可自主選擇期望交付的日期（通常為訂購後 1~2 天內）。報告由萬歲曆計算與 AI 解讀生成，經人工檢查後，於約定日期前以 A4 PDF 檔案寄送至您填寫的電子信箱 (Email)。',
   },
   {
     q: '八字 × MBTI 融合版 與 正統純八字版 有何差別？',
@@ -56,6 +57,7 @@ const FAQS = [
 ];
 
 const ZhDeepReportLandingPage: React.FC = () => {
+  useZhTitle('3年深度八字報告 · 韓國人世代喜愛的傳統運勢 | MBTIJU');
   const [modalOpen, setModalOpen] = useState(false);
   const [reportType, setReportType] = useState<'mbti_saju' | 'saju'>('mbti_saju');
 
@@ -109,17 +111,15 @@ const ZhDeepReportLandingPage: React.FC = () => {
   };
 
   return (
-    <div className="bg-white text-slate-900 min-h-screen font-sans selection:bg-violet-100 selection:text-violet-900">
-      {/* Dedicated Chinese Navbar */}
-      <ZhNavbar onOpenApply={() => openApplyModal('mbti_saju')} />
+    <ZhLayout>
 
       {/* Hero Section */}
-      <section className="pt-28 sm:pt-36 pb-16 sm:pb-24 px-4 sm:px-6 border-b border-slate-100 bg-gradient-to-b from-slate-50/60 to-white">
+      <section className="pt-12 sm:pt-20 pb-16 sm:pb-24 px-4 sm:px-6 border-b border-slate-100 bg-gradient-to-b from-slate-50/60 to-white">
         <div className="max-w-5xl mx-auto grid md:grid-cols-[1.15fr_0.85fr] gap-10 md:gap-14 items-center">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-violet-100/80 text-violet-800 rounded-full text-xs font-black tracking-wider uppercase mb-5">
               <Sparkles className="w-3.5 h-3.5 text-violet-600" />
-              <span>3-Year Deep Life Blueprint · 繁體中文限定</span>
+              <span>3-Year Deep Life Blueprint · 中文版</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.2] text-slate-950">
@@ -129,10 +129,10 @@ const ZhDeepReportLandingPage: React.FC = () => {
             </h1>
 
             <p className="mt-5 text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
-              韓國首爾弘大、清潭洞備受推崇的「八字 × MBTI」深度命理演算法。
-              不講廉價的心靈雞湯，也不以凶煞恐嚇造謠。
-              由大師透過真太陽時排盤，涵蓋事業、財富、姻緣與 36 個月流月吉凶，
-              為您交付專屬之 <span className="text-slate-950 font-bold">A4 20頁超個人化 PDF 完整報告</span>。
+              八字（사주）是韓國人世代相傳、傳統上最喜愛的運勢——新年、考試、求職、結婚前都會看一看。
+              MBTIJU 以韓國萬歲曆排盤，結合 MBTI 性格，不講空泛雞湯，也不以凶煞恐嚇，
+              涵蓋事業、財富、姻緣與 36 個月流月吉凶，
+              為您交付專屬之 <span className="text-slate-950 font-bold">A4 約 20 頁個人化 PDF 報告</span>。
             </p>
 
             {/* Price Box */}
@@ -143,7 +143,7 @@ const ZhDeepReportLandingPage: React.FC = () => {
                 限時 {DEEP_REPORT_DISCOUNT_RATE}% OFF
               </span>
               <span className="text-xs text-slate-300 font-medium ml-auto">
-                約 NT$ 720 / HK$ 175
+                約 ¥150 / NT$ 720 / HK$ 175
               </span>
             </div>
 
@@ -167,7 +167,7 @@ const ZhDeepReportLandingPage: React.FC = () => {
 
             <div className="mt-4 flex items-center gap-4 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1">
-                <CreditCard className="w-3.5 h-3.5 text-violet-600" /> 支援台灣/香港/海外信用卡
+                <CreditCard className="w-3.5 h-3.5 text-violet-600" /> 信用卡付款（韓元）
               </span>
               <span className="inline-flex items-center gap-1">
                 <Lock className="w-3.5 h-3.5 text-emerald-600" /> 免登入直接結帳
@@ -188,6 +188,7 @@ const ZhDeepReportLandingPage: React.FC = () => {
               <div className="text-[10px] font-bold text-amber-300 uppercase tracking-widest">A4 PDF Report</div>
               <div className="text-base font-black">高達 20 頁深度詳解</div>
             </div>
+            <p className="mt-5 text-[11px] text-slate-400 text-center">※ 圖為韓文版報告封面範例（虛構人物），中文版報告內文以中文撰寫。</p>
           </div>
         </div>
       </section>
@@ -199,7 +200,7 @@ const ZhDeepReportLandingPage: React.FC = () => {
             ['A4 約 20 頁', '超個人化專屬排盤 PDF'],
             ['今年 ＋ 未來 3 年', '涵蓋當前剩餘時段至 3 年後'],
             ['36 個月流月地圖', '節氣月基準之吉凶起伏指南'],
-            ['1~2 天約定交付', '後台排盤複核後發送至信箱'],
+            ['1~4 天約定交付', '人工檢查後寄送至信箱'],
           ].map(([main, sub]) => (
             <div key={main} className="px-5 py-6 text-center">
               <div className="text-base sm:text-lg font-black text-slate-900 tracking-tight">{main}</div>
@@ -220,7 +221,7 @@ const ZhDeepReportLandingPage: React.FC = () => {
               免費搶先看：您的未來 3 年運勢評分表
             </h2>
             <p className="mt-2 text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-              輸入您的陽曆出生日期與性別，系統即刻透過真太陽時演算法，為您演算未來三年的綜合命理分數。
+              輸入您的陽曆出生日期與性別，系統即刻以萬歲曆計算未來三年各領域分數（每項 5 分、合計 20 分）。
             </p>
           </div>
 
@@ -312,19 +313,19 @@ const ZhDeepReportLandingPage: React.FC = () => {
                   {pvResult.map((row) => (
                     <div key={row.year} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-center">
                       <div className="text-xs font-bold text-slate-800">
-                        {row.year}年 ({row.ganji})
+                        {row.year}年 ({hanjaOnly(row.ganji)})
                       </div>
                       <div className="text-[11px] text-slate-400 mt-0.5">
                         {row.partial ? '今年剩餘' : '年度綜合'}
                       </div>
                       <div className="text-2xl font-black text-violet-600 my-2">
-                        {row.total}分
+                        {row.total}<span className="text-xs text-slate-400 font-bold">/20</span>
                       </div>
                       <div className="grid grid-cols-2 gap-1 text-[11px] text-slate-600 pt-2 border-t border-slate-200">
-                        <span>財運 {row.scores.wealth}</span>
-                        <span>事業 {row.scores.career}</span>
-                        <span>感情 {row.scores.love}</span>
-                        <span>健康 {row.scores.health}</span>
+                        <span>財運 {row.scores.wealth}/5</span>
+                        <span>事業 {row.scores.career}/5</span>
+                        <span>感情 {row.scores.love}/5</span>
+                        <span>健康 {row.scores.health}/5</span>
                       </div>
                     </div>
                   ))}
@@ -343,7 +344,7 @@ const ZhDeepReportLandingPage: React.FC = () => {
                       onClick={() => openApplyModal('mbti_saju')}
                       className="mt-4 px-6 py-3 bg-slate-950 hover:bg-slate-800 text-white rounded-xl text-xs font-black shadow-md transition-all inline-flex items-center gap-1.5"
                     >
-                      <span>解鎖完整 20 頁深度命盤分析 (約 NT$720)</span>
+                      <span>解鎖完整 20 頁深度命盤分析 (29,000 韓元)</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -409,7 +410,7 @@ const ZhDeepReportLandingPage: React.FC = () => {
       <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3 sm:hidden flex items-center justify-between shadow-xl">
         <div>
           <div className="text-[11px] text-slate-400 line-through">49,000 韓元</div>
-          <div className="text-base font-black text-slate-900">29,000 韓元 <span className="text-[11px] font-bold text-violet-600">(約 NT$720)</span></div>
+          <div className="text-base font-black text-slate-900">29,000 韓元 <span className="text-[11px] font-bold text-violet-600">(約 ¥150)</span></div>
         </div>
         <button
           onClick={() => openApplyModal('mbti_saju')}
@@ -426,9 +427,7 @@ const ZhDeepReportLandingPage: React.FC = () => {
         initialReportType={reportType}
       />
 
-      {/* Chinese Footer */}
-      <ZhFooter />
-    </div>
+    </ZhLayout>
   );
 };
 

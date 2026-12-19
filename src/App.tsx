@@ -54,7 +54,7 @@ const OnboardingModal = lazy(() => import('./components/OnboardingModal'));
 const ReviewsSection = lazy(() => import('./components/ReviewsSection'));
 const PopupModal = lazy(() => import('./components/PopupModal'));
 const CompatibilitySharePage = lazy(() => import('./pages/CompatibilitySharePage'));
-const ZhDeepReportLandingPage = lazy(() => import('./pages/ZhDeepReportLandingPage'));
+const ZhApp = lazy(() => import('./zh/ZhApp'));
 
 // Consolidated fortune page
 const MyLuckPage = lazy(() => import('./pages/MyLuckPage'));
@@ -203,19 +203,15 @@ function AppContent({
 
   if (isChinese) {
     return (
-      <div className="selection:bg-violet-100 selection:text-violet-900 overflow-x-hidden min-h-screen">
-        <Routes>
-          <Route path="/payment/success" element={<PaymentSuccess />} />
-          <Route path="/payment/fail" element={<PaymentFail />} />
-          <Route path="/zh/payment/success" element={<PaymentSuccess />} />
-          <Route path="/zh/payment/fail" element={<PaymentFail />} />
-          <Route path="/terms" element={<TermsPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="/zh" element={<ZhDeepReportLandingPage />} />
-          <Route path="/zh/premium" element={<ZhDeepReportLandingPage />} />
-          <Route path="*" element={<ZhDeepReportLandingPage />} />
-        </Routes>
-      </div>
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-white">
+            <Loader2 className="w-8 h-8 text-violet-600 animate-spin" />
+          </div>
+        }
+      >
+        <ZhApp />
+      </Suspense>
     );
   }
 

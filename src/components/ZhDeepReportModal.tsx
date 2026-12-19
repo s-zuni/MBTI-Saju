@@ -7,6 +7,9 @@ import {
   DEEP_REPORT_DISCOUNT_RATE,
 } from '../config/deepReportConfig';
 import { trackBeginCheckout } from '../utils/analytics';
+import { hanjaOnly, zt } from '../zh/script';
+import { ZhConsent } from '../zh/components/ZhForms';
+import { useZhScript } from '../zh/ZhShell';
 
 interface ZhDeepReportModalProps {
   isOpen: boolean;
@@ -48,6 +51,8 @@ const SIJIN_OPTIONS = [
 
 const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, initialReportType = 'mbti_saju' }) => {
   const [loading, setLoading] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const { script } = useZhScript();
   const [preview, setPreview] = useState<PreviewRow[] | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState('');
@@ -145,19 +150,23 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
 
     if (!formData.email.trim() || !formData.email.includes('@')) {
       setLoading(false);
-      return alert('請填寫有效的接收報告電子郵箱 (Email)。');
+      return alert(zt('請填寫有效的接收報告電子郵箱 (Email)。'));
     }
     if (!formData.birthDate.trim()) {
       setLoading(false);
-      return alert('請填寫出生年月日 (國曆)。');
+      return alert(zt('請填寫出生年月日 (國曆)。'));
     }
     if (!formData.gender) {
       setLoading(false);
-      return alert('請選擇性別（八字大運順逆排盤必須項）。');
+      return alert(zt('請選擇性別（八字大運順逆排盤必須項）。'));
     }
     if (!formData.reservationDate) {
       setLoading(false);
-      return alert('請選擇報告交付約定日期。');
+      return alert(zt('請選擇報告交付約定日期。'));
+    }
+    if (!agreed) {
+      setLoading(false);
+      return alert(zt('請先勾選同意服務條款與撤回限制說明。'));
     }
 
     try {
@@ -169,7 +178,7 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
       const specialReqCombined = [
         formData.specialRequest ? `[客戶提問] ${formData.specialRequest}` : '',
         formData.contactId ? `[通訊聯絡] ${formData.contactId}` : '',
-        `[地區與語言] 繁體中文版 (台灣/香港/海外) · 經度 120.0° 真太陽時`,
+        `[地區與語言] 繁體中文版 (中文服務 /zh · 介面${script === 'cn' ? '简体' : '繁體'}) · 經度 120.0° 真太陽時`,
       ].filter(Boolean).join('\n');
 
       // 1. 登記申請記錄至 Supabase DB
@@ -196,10 +205,10 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
 
       if (insertError) {
         console.error('Insert error:', insertError);
-        throw new Error(`訂單建立失敗: ${insertError.message || '資料庫連線錯誤'}`);
+        throw new Error('ORDER_CREATE_FAILED');
       }
 
-      // 2. 喚起 TossPayments 海外刷卡結帳
+      // 2. TossPayments 信用卡結帳 (韓元)
       const customerKey = `GUEST_ZH_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
       const orderTitle = isMbti
         ? '韓國 MBTIJU 3年深度命理分析報告 (八字×MBTI繁中版)'
@@ -222,7 +231,9 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
         orderId: orderId,
         customerKey: customerKey,
         customerEmail: formData.email,
-        customerName: formData.name || '海外尊榮客戶',
+        customerName: formData.name || 'Guest',
+        successUrl: `${window.location.origin}/zh/payment/success`,
+        failUrl: `${window.location.origin}/zh/payment/fail`,
         metadata: {
           productId: 'deep_report',
           locale: 'zh-TW',
@@ -230,11 +241,11 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
       });
 
       if (!response.success) {
-        throw new Error(response.error_msg || '結帳流程啟動失敗，請稍後重試。');
+        throw new Error('CHECKOUT_FAILED');
       }
     } catch (err: any) {
       console.error('Payment Error:', err);
-      alert(err.message || '結帳處理發生錯誤，請稍後重試。');
+      alert(zt(err?.message === 'ORDER_CREATE_FAILED' ? '訂單建立失敗，請稍後再試。' : '無法開啟付款視窗，請稍後再試。'));
       setLoading(false);
     }
   };
@@ -262,7 +273,7 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
             預約您的專屬人生運勢地圖
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            結合真太陽時八字命盤與 MBTI 性格模型，由專家進行排盤剖析，生成專屬於您的 <span className="text-amber-300 font-bold underline underline-offset-2">A4 20頁超個人化 PDF 完整報告</span>，並依約定日期交付至您的信箱。
+            以韓國萬歲曆排出八字命盤，結合 MBTI 性格模型與 AI 解讀並經人工檢查，生成專屬於您的 <span className="text-amber-300 font-bold underline underline-offset-2">A4 20頁超個人化 PDF 完整報告</span>，並依約定日期交付至您的信箱。
           </p>
         </div>
 
@@ -284,15 +295,15 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
                   29,000 韓元
                 </span>
                 <span className="text-xs font-bold text-violet-600">
-                  (約折合 NT$ 720 / HK$ 175 / $22 USD)
+                  (約 ¥150 / NT$ 720 / HK$ 175)
                 </span>
               </div>
             </div>
             <div className="text-[11px] text-slate-500 sm:text-right">
               <span className="inline-flex items-center gap-1 text-slate-700 font-semibold">
-                <CreditCard className="w-3.5 h-3.5 text-violet-600" /> 支援海外信用卡
+                <CreditCard className="w-3.5 h-3.5 text-violet-600" /> 信用卡付款（韓元）
               </span>
-              <p>台灣/香港/全球 Visa, Master 刷卡</p>
+              <p>韓國銀行卡可直接使用；海外卡依發卡銀行而定</p>
             </div>
           </div>
 
@@ -452,7 +463,7 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
                     onChange={(e) => setFormData(prev => ({ ...prev, mbti: e.target.value }))}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm"
                   >
-                    <option value="">不知道 / 請大師依八字推導建議</option>
+                    <option value="">不知道 / 略過</option>
                     {MBTI_LIST.map(m => (
                       <option key={m} value={m}>{m}</option>
                     ))}
@@ -484,19 +495,19 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
               {preview && (
                 <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
                   <div className="text-[11px] font-bold text-slate-500">
-                    根據您的八字真太陽時（經度 120.0°）計算之各年運勢分數：
+                    依八字計算之各年運勢分數（每項 5 分、合計 20 分）：
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {preview.map((row) => (
                       <div key={row.year} className="p-2.5 bg-white rounded-xl border border-slate-100 text-center">
-                        <div className="text-xs font-bold text-slate-900">{row.year}年 ({row.ganji})</div>
+                        <div className="text-xs font-bold text-slate-900">{row.year}年 ({hanjaOnly(row.ganji)})</div>
                         <div className="text-xs text-slate-400">{row.partial ? '今年剩餘' : '年度綜合'}</div>
-                        <div className="text-lg font-black text-violet-600 mt-1">{row.total}分</div>
+                        <div className="text-lg font-black text-violet-600 mt-1">{row.total}<span className="text-[10px] text-slate-400">/20</span></div>
                         <div className="grid grid-cols-2 gap-1 text-[10px] text-slate-500 mt-1 pt-1 border-t border-slate-100">
-                          <span>財 {row.scores.wealth}</span>
-                          <span>事 {row.scores.career}</span>
-                          <span>愛 {row.scores.love}</span>
-                          <span>健 {row.scores.health}</span>
+                          <span>財 {row.scores.wealth}/5</span>
+                          <span>事 {row.scores.career}/5</span>
+                          <span>愛 {row.scores.love}/5</span>
+                          <span>健 {row.scores.health}/5</span>
                         </div>
                       </div>
                     ))}
@@ -527,7 +538,7 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
                 ))}
               </div>
               <p className="text-[11px] text-slate-400 mt-1.5">
-                ※ 報告將經由排盤計算與專家複核後，於該約定日期前發送至您的信箱。
+                ※ 報告經萬歲曆計算、AI 解讀與人工檢查後，於約定日期前寄送至您的信箱。
               </p>
             </div>
 
@@ -561,7 +572,13 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
           </div>
 
           {/* Checkout CTA Button */}
-          <div className="pt-4 border-t border-slate-100">
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            {script === 'cn' && (
+              <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-2.5">
+                ※ 由於 PDF 排版字型的限制，深度報告目前以「繁體中文」撰寫。
+              </p>
+            )}
+            <ZhConsent checked={agreed} onChange={setAgreed} />
             <button
               onClick={handlePayment}
               disabled={loading}
@@ -570,17 +587,17 @@ const ZhDeepReportModal: React.FC<ZhDeepReportModalProps> = ({ isOpen, onClose, 
               {loading ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>正在啟動海外安全結帳...</span>
+                  <span>正在開啟付款視窗...</span>
                 </>
               ) : (
                 <>
                   <Lock className="w-4 h-4 text-emerald-400" />
-                  <span>前往海外信用卡安全結帳 (29,000 韓元 / 約 NT$720)</span>
+                  <span>信用卡付款 29,000 韓元（約 ¥150）</span>
                 </>
               )}
             </button>
             <p className="text-[11px] text-slate-400 text-center mt-2.5">
-              由 TossPayments 國際安全加密閘道受理 · 支援 Visa / Mastercard / JCB / 銀聯
+              由韓國 TossPayments 處理（付款視窗為韓文介面）· 實際金額依發卡銀行匯率，海外卡可能另收手續費
             </p>
           </div>
         </div>
