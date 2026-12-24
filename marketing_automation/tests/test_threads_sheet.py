@@ -224,17 +224,25 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         existing = ts.parse_scheduled_posts(SAMPLE_VALUES)
 
         def fake_llm(system_prompt, user_prompt, schema, temperature=0.9, model_name=None):
+            uniq_a = ["가을", "겨울", "봄밤", "새벽", "점심", "퇴근", "주말", "월초", "연말", "비오는"]
+            uniq_b = ["회의실", "지하철", "단톡방", "소개팅", "기념일", "이사날", "월급날", "야근길", "동창회", "휴가철"]
             items = []
+            idx_counter = 0
             for m in re.finditer(r"- Day (\d+) \([^)]+\) \| slot=(morning|afternoon|evening) \| 카테고리=([^|]+) \| 태그=([^|]+)", user_prompt):
                 d = int(m.group(1))
                 sl = m.group(2)
                 tag = m.group(4).strip()
+                k = d * 3 + {"morning": 0, "afternoon": 1, "evening": 2}[sl]
+                a = uniq_a[k % len(uniq_a)]
+                b = uniq_b[(k // len(uniq_a)) % len(uniq_b)]
+                uniq_label = f"{a}{k} {b}{idx_counter}"
+                idx_counter += 1
                 if tag == "타로":
                     items.append(
                         tsr.GeneratedSlotItem(
                             day_num=d,
                             slot=sl,
-                            main_post=f"<Day {d} {sl} 타로 3택 테스트>\n\n첫 번째 상황 설명임.\n두 번째 상황 설명임.\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n\n1번 / 2번 / 3번 중 하나 골라봐",
+                            main_post=f"<{uniq_label} 타로 3택>\n\n첫 번째 상황 설명임.\n두 번째 상황 설명임.\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n\n1번 / 2번 / 3번 중 하나 골라봐",
                             reply1="1번 고른 사람\n\n좋은 소식 올 흐름임",
                             reply2="2번 고른 사람\n\n조금 기다려라\n\n3번 고른 사람\n\n먼저 연락해봐",
                         )
@@ -244,7 +252,7 @@ class ThreadsSheetRefillTest(unittest.TestCase):
                         tsr.GeneratedSlotItem(
                             day_num=d,
                             slot=sl,
-                            main_post=f"<Day {d} {sl} {tag} 사찰 팩폭>\n\n일상 특징 3가지임\n1. 첫째 특징\n2. 둘째 특징\n3. 셋째 특징\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n너도 해당됨?",
+                            main_post=f"<{uniq_label} {tag} 팩폭>\n\n일상 특징 3가지임\n1. 첫째 특징\n2. 둘째 특징\n3. 셋째 특징\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n너도 해당됨?",
                             reply1="",
                             reply2="",
                         )
@@ -272,6 +280,66 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         self.assertEqual(sum(1 for r in rows_values if r[14] == ""), 63)
         reparsed = ts.parse_scheduled_posts([SAMPLE_VALUES[0]] + rows_values)
         self.assertEqual(len(reparsed), 90)
+
+    def test_tone_issue_rejects_explain_label_bait_and_accepts_winning_post(self):
+        winning = (
+            "<MBTI 16유형이 진짜 좋아할 때만 무의식적으로 나오는 1초 습관>\n\n"
+            "말로는 숨기려 해도 호감 있는 사람 앞에선 딱 이 행동 1초 만에 티 남\n\n"
+            "1. INTJ·ISTJ·ISTP·INTP — 사소한 지나가는 말 기억했다가 며칠 뒤 챙겨서 건넴\n"
+            "2. ENFP·ENFJ·ESFP·ESFJ — 단체 자리에서도 시선 3초마다 그 사람 반응부터 확인함\n"
+            "3. INFJ·INFP·ISFJ·ISFP — 평소 먼저 말 안 거는데 괜히 근처 맴돌거나 답장 길이 2배 됨\n"
+            "4. ENTJ·ESTJ·ENTP·ESTP — 자꾸 시비 걸듯 장난 치면서 자기 존재감 각인시킴\n\n"
+            "너는 좋아하는 사람 앞에서 이 중 딱 뭐부터 튀어나옴?"
+        )
+        self.assertEqual(tsr._tone_issue(winning), "")
+        self.assertEqual(tsr._body_quality_issue(winning), "")
+
+        explain = (
+            "<썸 탈 때 연락 늦는 이유>\n\n"
+            "좋아하는 사람한테 연락이 늦으면 진짜 신경 쓰이지.\n"
+            "사실 상대는 바쁜 게 아니라 생각을 정리하는 거야.\n"
+            "너무 조급하게 재촉하지 않는 게 좋아.\n\n"
+            "너는 어떻게 생각해?"
+        )
+        self.assertIn("설명체", tsr._tone_issue(explain))
+        self.assertIn("라벨형", tsr._tone_issue("<MBTI, 짝사랑 심리 해부하기>\n\n첫 줄임\n둘째 줄임"))
+        self.assertIn("라벨형", tsr._tone_issue("<질투 상황 MBTI 비교>\n\n첫 줄임\n둘째 줄임"))
+        self.assertIn("라벨형", tsr._tone_issue("<말랑 캐릭터 사주 매칭>\n\n첫 줄임\n둘째 줄임"))
+        self.assertIn("낚시성", tsr._tone_issue("<연애 심리>\n\n첫 줄임\n해석은 아래에!"))
+
+    def test_near_duplicate_title_detection(self):
+        existing = ["착해서 다 받아주는 게 아니라 사실 남한테 관심이 없는 사주 특징"]
+        self.assertTrue(
+            tsr._is_near_duplicate_title(
+                "착해서 다 참는 게 아니라 사실 남한테 관심 없는 사주",
+                existing,
+            )
+        )
+        self.assertFalse(
+            tsr._is_near_duplicate_title(
+                "겨울생이 크리스마스 밤에 전 애인한테 연락 흔들리는 징조",
+                existing,
+            )
+        )
+
+    def test_christmas_special_blueprint_and_cap(self):
+        bp = tsr.build_30day_blueprint(
+            start_day=62,
+            start_date=datetime.date(2026, 12, 25),
+            days=30,
+            christmas_special=True,
+        )
+        self.assertEqual(len(bp), 90)
+        xmas = {x.slot: x for x in bp if x.scheduled_date == "2026-12-25"}
+        self.assertEqual(set(xmas.keys()), {"morning", "afternoon", "evening"})
+        for slot, item in xmas.items():
+            self.assertIn("크리스마스", item.format_hint)
+            self.assertFalse(item.attach_image, f"{slot} should not attach image")
+        self.assertEqual(xmas["morning"].cta_mode, "none")
+        self.assertEqual(xmas["afternoon"].cta_mode, "indirect")
+        self.assertEqual(xmas["evening"].cta_mode, "direct")
+        link_or_img = sum(1 for x in bp if x.cta_mode == "direct" or x.attach_image)
+        self.assertLessEqual(link_or_img, 27)
 
 
 class ThreadsRunnerNoFallbackTest(unittest.TestCase):

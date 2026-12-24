@@ -117,9 +117,9 @@ def _load_sheets_credentials():
         from google.auth.transport.requests import Request
         creds = None
         if token_json:
-            creds = UserCredentials.from_authorized_user_info(json.loads(token_json), scopes=SHEETS_SCOPES)
+            creds = UserCredentials.from_authorized_user_info(json.loads(token_json))
         elif os.path.isfile(token_path):
-            creds = UserCredentials.from_authorized_user_file(token_path, scopes=SHEETS_SCOPES)
+            creds = UserCredentials.from_authorized_user_file(token_path)
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         return creds

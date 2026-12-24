@@ -21,8 +21,9 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from pydantic import BaseModel, Field
 
-from pipeline.script_gen import generate_json
+from pipeline.script_gen import _generate_json_gemini, _generate_json_openai, generate_json
 from pipeline.threads_content import (
+    DEFAULT_THREADS_MODEL,
     STYLE_GUIDE,
     _clean_post,
     _ensure_bracket_title,
@@ -44,6 +45,7 @@ from pipeline.threads_sheet import (
 
 DEFAULT_REFILL_DAYS = 30
 BATCH_DAYS = 5  # 5일(15개) x 6배치 = 30일(90개)
+DEFAULT_THREADS_OPENAI_FALLBACK = "gpt-5.5"
 
 BASE_SITE = "https://www.mbtiju.com"
 
@@ -182,9 +184,103 @@ def _active_theme(theme: Optional[str] = None) -> str:
     return t if t in _THEME_CONTEXT else ""
 
 
+# 기본 테마 6회차(30일=90슬롯) 비중복 주제 앵글 매트릭스 (기존 Day 1~60 제목과 최대한 겹치지 않게 설계)
+# 각 회차 = 5일 x 3슬롯(morning, afternoon, evening)의 format_hint 덮어쓰기
+_MBTI4_RULE = "검증된 MBTI 4그룹(16유형 모두 포함, 2~4유형씩 4줄, ' — ' 뒤 구체 행동+숫자/장면 하나) 음슴체 팩폭 단독 글. 상황: "
+_DEFAULT_CYCLE_ANGLES: List[List[Tuple[str, str, str]]] = [
+    # Cycle 0 (Day +0~4)
+    [
+        ("직장/학교에서 말 안 해도 결국 실세 되는 사주 특징 (편관·정관·칠살 일상 증거, 음슴체 3줄)", _MBTI4_RULE + "단톡방 읽씹 당했을 때 1초 만에 나오는 본성", "오래 사귄 연인과 권태기 올 때 먼저 무너지는 사주 패턴 + 절대 하면 안 되는 말 2가지"),
+        ("월급은 비슷한데 이상하게 목돈 안 새는 인간들 돈 습관 3가지 (정재·편재·식신 일상 증거)", "타로 3택 선택형: 연말~새해 사이 나한테 먼저 손 내밀 사람 유형 (본문 1~3번 선택지, reply1에 1번 풀이, reply2에 2·3번 풀이)", "이사·이직·분위기 전환 직전에 나타나는 기묘한 생활 징조 3가지 (역마·천마 흐름)"),
+        ("을목(봄풀·덩굴) 기질 일상 증거 3가지 — 겉으론 부드러운데 절대 안 꺾이는 순간 팩폭", _MBTI4_RULE + "소개팅 첫 만남에서 10분 만에 집 가고 싶어지는 상대 행동", "봄생 vs 가을생 연애 온도 차 — 밀당할 때와 화해할 때 결정적 장면 비교"),
+        ("말랑 사주 메이트 3종(보리·토끼링·유자)으로 보는 돈 모으는 스타일과 충동소비 패턴", "자미두수 부처궁 일상 풀이: 유독 나쁜 사람만 꼬이거나 연애가 길어지는 사람들의 공통점", "새해 첫 달 인간관계 피로도 낮추는 사주별 거리두기 루틴 3가지"),
+        ("무재(재물 글자 약함) 사주인데 의외로 큰돈 만지는 인간들 역발상 특징 3가지", _MBTI4_RULE + "친한 친구가 갑자기 약속 당일 취소했을 때 진짜 속마음", "회사 계속 다닐까 내 일 시작할까 — 사주로 보는 독립 타이밍 신호 3가지"),
+    ],
+    # Cycle 1 (Day +5~9)
+    [
+        ("회의·단체 프로젝트에서 무임승차 빌런 제일 칼같이 거르는 사주 특징 (경금·신금·상관 일상 증거)", _MBTI4_RULE + "상대방이 '우리 나중에 밥 한번 먹자' 빈말 던졌을 때", "썸 타다 연락 텀 2배로 늘어났을 때 사주 기질별로 진짜 식은 건지 바쁜 건지 가르는 기준"),
+        ("충동구매 대신 이상한 곳에 큰돈 쓰다 결국 보상받는 사주 소비 패턴 (편인·식상 일상 증거)", "타로 3택 선택형: 지금 붙잡고 있는 고민, 밀고 갈까 놓아줄까 (본문 1~3번 선택지, reply1에 1번 풀이, reply2에 2·3번 풀이)", "인생 반등 직전에 유독 망가지는 생활 리듬 3가지 (수면·식욕·인맥 정리)"),
+        ("병화(한낮 태양) 기질 일상 증거 3가지 — 분위기 다 띄워놓고 집에 와서 현타 오는 순간", _MBTI4_RULE + "연인이 핸드폰 화면을 계속 뒤집어 놓기 시작했을 때", "여름생 vs 겨울생 싸우고 난 뒤 사과하는 방식과 먼저 연락하는 타이밍 차이"),
+        ("말랑 사주 메이트 3종(호랑·소리·마루)으로 보는 화났을 때 폭발 속도 비교", "자미두수 재백궁 일상 풀이: 벌긴 잘 버는데 통장 잔고 안 남는 사람 습관 폭로", "요즘 유독 악몽 꾸거나 잠 설친다면 체크할 연말연시 컨디션·기운 정리법"),
+        ("겁재 강한 사주라 친구 때문에 손해 본다고? 사실 사람 덕으로 대박 나는 조건 3가지", _MBTI4_RULE + "내가 큰맘 먹고 해준 선물에 상대 반응이 미지근했을 때", "연락 끊긴 짝사랑/지인한테 먼저 안부 보내기 전 체크할 사주 타이밍 3가지"),
+    ],
+    # Cycle 2 (Day +10~14)
+    [
+        ("남 눈치 안 보고 은근히 자기 의견 다 관철시키는 직장 내 숨은 강자 사주 (무토·기토·인성)", _MBTI4_RULE + "여행 계획 세울 때 딱 30분 만에 갈등 터지는 순간", "결혼 전 꼭 체크할 싸움 패턴 — 말로 이기려는 사주 vs 침묵으로 말리는 사주"),
+        ("친구한테 밥·선물은 잘 사는데 정작 본인한텐 짠 인간들 재물 사주 특징 3가지", "타로 3택 선택형: 앞으로 한 달 안에 들어올 제일 반가운 소식 방향 (본문 1~3번 선택지, reply1에 1번 풀이, reply2에 2·3번 풀이)", "올해 안 풀리던 일이 내년 입춘 지나면서 풀리는 사주별 첫 번째 신호 3가지"),
+        ("정화(촛불·달빛) 기질 일상 증거 3가지 — 평소 조용하다가 한 사람한테만 집착 켜지는 순간", _MBTI4_RULE + "단체 술자리에서 내 옆자리에 마음에 드는 사람 앉았을 때", "토(흙) 기운 강한 사람과 목(나무) 기운 강한 사람이 오래 사귀는 리얼 일상 장면"),
+        ("말랑 사주 메이트 3종(포니·도리·모찌)으로 보는 번아웃 왔을 때 숨는 동굴 유형", "자미두수 천이궁 일상 풀이: 고향 떠나 타지·해외 나가야 오히려 팔자 피는 사람 특징", "유독 남 일까지 떠안아 지치는 사람들을 위한 이번 달 에너지 누수 차단법"),
+        ("인성 과다 사주라 실행력 느리다고? 생각 끝난 순간 남들 3배 속도로 뒤집는 이유", _MBTI4_RULE + "카톡 보냈는데 숫자는 사라지고 2시간째 답장 없을 때", "이직 면접·새 프로젝트 시작 전에 꼭 피해야 할 사주별 자폭 습관 2가지"),
+    ],
+    # Cycle 3 (Day +15~19)
+    [
+        ("상사·선배한테 아부 안 해도 희한하게 기회 몰리는 사람 사주 특징 (천을귀인·정인·식신)", _MBTI4_RULE + "오랜만에 만난 친구가 나한테 은근히 자랑만 늘어놓을 때", "초반엔 미친 듯이 끌리는데 6개월 지나면 제일 크게 싸우는 사주 상극 장면"),
+        ("소액 절약하다가 결정적 순간에 크게 써서 인생 바뀌는 투자·커리어 사주 패턴 3가지", "타로 3택 선택형: 지금 연락할까 기다릴까 헷갈리는 그 사람의 현재 온도 (본문 1~3번 선택지, reply1에 1번 풀이, reply2에 2·3번 풀이)", "직장·전공·연애 중 한 번에 다 뒤집히기 직전 사주에 뜨는 겹침 징조 3가지"),
+        ("임수(큰 강·바다) 기질 일상 증거 3가지 — 겉으론 쿨하게 다 넘기는데 속은 제일 깊은 타입", _MBTI4_RULE + "애인이나 썸 상대가 다른 이성 칭찬을 무심코 했을 때", "금(쇠) 기운 강한 사람과 화(불) 기운 강한 사람이 서로 100% 반하는 포인트"),
+        ("말랑 사주 메이트 3종(보리·호랑·포니)으로 보는 연애 초반 직진 vs 밀당 본능", "자미두수 관록궁 일상 풀이: 남 밑에선 답답한데 리더 자리 앉으면 폭발하는 타입", "주변 정리·옷장 정리·카톡 차단 중 지금 내 운이 막혀있을 때 먼저 할 1가지"),
+        ("상관 강해서 말 많고 싸가지 없다고? 사실 눈치 100단이라 바보인 척 못 하는 사주 특징", _MBTI4_RULE + "회사·모임에서 나 빼고 다른 사람들끼리만 친해진 걸 알았을 때", "결혼할 사람인지 그냥 스쳐갈 인연인지 3번만 만나보면 보이는 사주 신호"),
+    ],
+    # Cycle 4 (Day +20~24)
+    [
+        ("조용히 자기 할 일만 하는데 소문나게 팀 에이스 되는 사주 패턴 (정관·신금·계수)", _MBTI4_RULE + "월급 들어온 지 일주일 만에 통장 볼 때 나오는 반응", "재회하고 나서 또 똑같은 이유로 깨지는 커플들의 사주 공통점 3가지"),
+        ("돈 모일 만하면 꼭 집안일이나 경조사로 목돈 빠져나가는 사주 현실 특징과 대처법", "타로 3택 선택형: 올 상반기 내 재물·커리어 흐름을 바꿀 열쇠 하나 (본문 1~3번 선택지, reply1에 1번 풀이, reply2에 2·3번 풀이)", "오래 붙어있던 운의 바닥이 끝나갈 때 나타나는 사소한 일상 변화 3가지"),
+        ("계수(이슬·빗물) 기질 일상 증거 3가지 — 촉이 무서울 정도로 정확해서 먼저 눈치채는 순간", _MBTI4_RULE + "마음에 안 드는 사람이 계속 선 넘는 부탁할 때 거절 방식", "수(물) 기운 넘치는 사람 vs 화(불) 기운 넘치는 사람의 주말 데이트 온도 차"),
+        ("말랑 사주 메이트 3종(토끼링·소리·도리)으로 보는 썸 탈 때 답장 속도·이유 폭로", "자미두수 복덕궁 일상 풀이: 남들이 보기엔 다 가졌는데 혼자 밤마다 허전한 이유", "새벽에 괜히 불안하고 생각이 꼬리를 무는 날, 사주 오행별로 끊어내는 현실 루틴"),
+        ("역마살 있어서 정착 못 한다고? 한곳에 묶여 있으면 오히려 운 썩는 팔자 특징 3가지", _MBTI4_RULE + "칭찬 들었을 때 입은 웃는데 속으로 드는 진짜 생각", "퇴사 타이밍 놓쳐서 번아웃 오기 전 사주가 먼저 보내는 경고 3가지"),
+    ],
+    # Cycle 5 (Day +25~29)
+    [
+        ("후배·동료들 고민 상담 다 들어주다 정작 자기 커리어 놓치는 사주 특징과 선 긋는 법", _MBTI4_RULE + "친구가 내 전 애인 새 연애 소식을 눈치 없이 전했을 때", "나이 먹을수록 오히려 인연복 터지는 대기만성형 사주 특징 3가지"),
+        ("동업하면 꼭 깨지는데 혼자 하면 2배 이상 버는 사주 돈 패턴 (비견·겁재 일상 증거)", "타로 3택 선택형: 지금 내 곁에 남을 진짜 내 편 힌트 (본문 1~3번 선택지, reply1에 1번 풀이, reply2에 2·3번 풀이)", "30대·인생 전환기 앞두고 유독 예전 취향과 인간관계가 낯설어지는 이유"),
+        ("기토(논밭·정원) 기질 일상 증거 3가지 — 다 품어주는 척하지만 끝내 자기 실속 다 챙기는 순간", _MBTI4_RULE + "싸우고 나서 24시간 안에 먼저 연락하는지 버티는지", "사주에 토(흙)가 부족한 사람과 넘치는 사람의 현실 갈등 장면 비교"),
+        ("말랑 사주 메이트 3종(유자·마루·모찌)으로 보는 직장 내 포지션과 야근 생존법", "자미두수 명궁 일상 풀이: 첫인상은 차가워 보이는데 친해지면 제일 의리 있는 타입", "인연운·재물운이 막힐 때 오히려 하지 말아야 할 섣부른 다짐 3가지"),
+        ("도화살 많으면 바람기 있다고? 사실 자기 일·콘텐츠로 판 키우는 치트키 기질 3가지", _MBTI4_RULE + "약속 시간 10분 전 상대가 늦는다고 연락 왔을 때", "연애도 일도 '올해 안엔 결론 내야지' 조급한 사람한테 던지는 현실 팩폭"),
+    ],
+]
+
+# 크리스마스 이브/당일 특집 슬롯 (christmas_special=True 일 때만 적용)
+_CHRISTMAS_SLOT_OVERRIDES: Dict[Tuple[str, str], Tuple[str, str, str, str, bool]] = {
+    ("2026-12-24", "evening"): (
+        "MBTI",
+        "MBTI",
+        "크리스마스 이브 특집 — 검증된 MBTI 16유형 4그룹(1. INTJ·ISTJ·ISTP·INTP — ... 4줄, 16유형 모두 포함) 음슴체 팩폭: 크리스마스 이브 밤, 호감 있는 사람이나 썸 상대한테 카톡 보낼 때/연락 왔을 때 1초 만에 티 나는 무의식 행동. 기존 '좋아할 때 1초 습관'과 행동 절대 겹치지 않게 이브 밤 약속·카톡·선물·안부 장면으로 구체 묘사",
+        "indirect",
+        False,
+    ),
+    ("2026-12-25", "morning"): (
+        "사주",
+        "사주",
+        "크리스마스 당일 특집 — 크리스마스·연말에 억지 모임 안 나가고 혼자 쉬어야 오히려 새해 직전 운이 확 트이는 사주 특징 3가지 (화개·편인·수/금 기운 일상 증거, 음슴체 단문)",
+        "none",
+        False,
+    ),
+    ("2026-12-25", "afternoon"): (
+        "MBTI",
+        "MBTI",
+        "크리스마스 당일 특집 — 검증된 MBTI 16유형 4그룹(1. ~ 4. 4줄, 16유형 모두 포함) 음슴체 팩폭: 크리스마스 데이트·선물·약속 자리에서 상대한테 '아 이 사람 진짜 괜찮다' 확 반하거나 반대로 1초 만에 정 떨어지는 결정적 행동",
+        "indirect",
+        False,
+    ),
+    ("2026-12-25", "evening"): (
+        "사주",
+        "사주",
+        "크리스마스 밤 특집 — 크리스마스 밤에 괜히 전 애인 생각나서 '잘 지내?' 보낼까 말까 폰 붙잡고 흔들리는 사주·연애 패턴 팩폭 + 지금 절대 하면 안 되는 행동 2가지 + 양자택일 반말 질문",
+        "direct",
+        False,
+    ),
+}
+
+
 def _pattern_for(theme: str, cycle: int) -> List[List[Tuple[str, str, str, str, str, bool]]]:
     if theme != "jeongmi":
-        return _FIVE_DAY_PATTERN
+        angles = _DEFAULT_CYCLE_ANGLES[cycle % len(_DEFAULT_CYCLE_ANGLES)]
+        out = []
+        for d, day in enumerate(_FIVE_DAY_PATTERN):
+            new_day = []
+            for s_idx, (slot, cat, tag, _hint, mode, mate) in enumerate(day):
+                new_day.append((slot, cat, tag, angles[d][s_idx], mode, mate))
+            out.append(new_day)
+        return out
     situations = _JEONGMI_MBTI_SITUATIONS[cycle % len(_JEONGMI_MBTI_SITUATIONS)]
     out = []
     for d, day in enumerate(_JEONGMI_FIVE_DAY_PATTERN):
@@ -343,30 +439,82 @@ def build_30day_blueprint(
     start_date: datetime.date,
     days: int = DEFAULT_REFILL_DAYS,
     theme: Optional[str] = None,
+    christmas_special: bool = False,
 ) -> List[SlotBlueprint]:
     """지정한 일수(기본 30일 = 90행)의 슬롯·카테고리·CTA 모드 청사진을 생성합니다 (링크·사진 ≤ 30% 강제)."""
     active = _active_theme(theme)
     plan: List[SlotBlueprint] = []
+    pinned_cta: Dict[int, str] = {}
+    no_image_indices: set = set()
     for d_idx in range(days):
         day_num = start_day + d_idx
         date_str = (start_date + datetime.timedelta(days=d_idx)).isoformat()
         pattern = _pattern_for(active, d_idx // 5)
         pattern_day = pattern[d_idx % len(pattern)]
         for slot, category, topic_tag, fmt_hint, cta_mode, is_mate in pattern_day:
-            plan.append(
-                SlotBlueprint(
-                    day_num=day_num,
-                    scheduled_date=date_str,
-                    slot=slot,
-                    category=category,
-                    topic_tag=topic_tag,
-                    format_hint=fmt_hint,
-                    cta_mode=cta_mode,
-                    is_mate=is_mate,
-                    attach_image=False,
+            if christmas_special and (date_str, slot) in _CHRISTMAS_SLOT_OVERRIDES:
+                ov_cat, ov_tag, ov_hint, ov_mode, ov_mate = _CHRISTMAS_SLOT_OVERRIDES[(date_str, slot)]
+                idx = len(plan)
+                pinned_cta[idx] = ov_mode
+                no_image_indices.add(idx)
+                plan.append(
+                    SlotBlueprint(
+                        day_num=day_num,
+                        scheduled_date=date_str,
+                        slot=slot,
+                        category=ov_cat,
+                        topic_tag=ov_tag,
+                        format_hint=ov_hint,
+                        cta_mode=ov_mode,
+                        is_mate=ov_mate,
+                        attach_image=False,
+                    )
                 )
+            else:
+                plan.append(
+                    SlotBlueprint(
+                        day_num=day_num,
+                        scheduled_date=date_str,
+                        slot=slot,
+                        category=category,
+                        topic_tag=topic_tag,
+                        format_hint=fmt_hint,
+                        cta_mode=cta_mode,
+                        is_mate=is_mate,
+                        attach_image=False,
+                    )
+                )
+    capped = _apply_media_link_cap(plan)
+    if not christmas_special or not pinned_cta:
+        return capped
+
+    # 크리스마스 특집 슬롯은 지정된 CTA 모드를 유지하고 이미지는 첨부하지 않으며 전체 링크·사진 <= 30%를 엄수
+    budget = int(len(capped) * MAX_LINK_OR_IMAGE_RATIO)
+    adjusted = list(capped)
+    for idx, ov_mode in pinned_cta.items():
+        bp = adjusted[idx]
+        adjusted[idx] = SlotBlueprint(
+            day_num=bp.day_num, scheduled_date=bp.scheduled_date, slot=bp.slot,
+            category=bp.category, topic_tag=bp.topic_tag, format_hint=bp.format_hint,
+            cta_mode=ov_mode, is_mate=bp.is_mate, attach_image=False,
+        )
+    # 예산 초과 시 특집이 아닌 direct 행을 뒤에서부터 none으로 내려 30% 이하 유지
+    def _count_link_or_img(items: List[SlotBlueprint]) -> int:
+        return sum(1 for x in items if x.cta_mode == "direct" or x.attach_image)
+
+    for idx in range(len(adjusted) - 1, -1, -1):
+        if _count_link_or_img(adjusted) <= budget:
+            break
+        if idx in pinned_cta:
+            continue
+        bp = adjusted[idx]
+        if bp.cta_mode == "direct" or (bp.attach_image and not bp.is_mate):
+            adjusted[idx] = SlotBlueprint(
+                day_num=bp.day_num, scheduled_date=bp.scheduled_date, slot=bp.slot,
+                category=bp.category, topic_tag=bp.topic_tag, format_hint=bp.format_hint,
+                cta_mode="none", is_mate=False, attach_image=False,
             )
-    return _apply_media_link_cap(plan)
+    return adjusted
 
 
 def pick_service_images_for_row(
@@ -545,8 +693,39 @@ def _sanitize_generated_body(text: str) -> str:
     return format_threads_readability(_clean_post(cleaned), is_main=True)
 
 
+# 설명체(해체) 종결: '~해.' '~야.' '~거야.' '~있어.' '~돼.' 등 마침표로 끝나는 친절한 해설 말투.
+# (조회 5만~52만 글은 '~함/~임' 음슴체 + 마침표 거의 없음, 12월 중순 저조 글은 전부 이 설명체였음)
+_EXPLAIN_TONE_LINE_RE = re.compile(r"(?:[해야어아워줘봐돼]|거야|있어|없어|이야|할까|같아|거지|되지)\s*[.]+\s*$")
+_EXPLAIN_TONE_ASK_RE = re.compile(r"(?:생각해|어때|있어|어떻게 .{0,12}(?:할까|필요할까|생각해))\s*\?\s*$")
+_LABEL_TITLE_RE = re.compile(r"(?:하기|고르기|비교|매칭|처방하기|알아보기|살펴보기)\s*>?\s*$")
+_BAIT_PHRASES = ("to be continued", "해석은 아래", "아래에!", "다음 글에서")
+
+
+def _tone_issue(body: str) -> str:
+    """조회수 상위 글의 음슴체 단문 톤에서 벗어난 글을 가려냅니다(문제 없으면 빈 문자열)."""
+    lines = [l.strip() for l in (body or "").strip().splitlines() if l.strip()]
+    if not lines:
+        return ""
+    title = lines[0]
+    if _LABEL_TITLE_RE.search(title.strip("<>").strip() + ">"):
+        return "주제 라벨형 제목(~하기/~비교)"
+    low = (body or "").lower()
+    if any(p in low for p in _BAIT_PHRASES):
+        return "낚시성 예고 문구"
+    rest = lines[1:]
+    explain = sum(1 for l in rest if _EXPLAIN_TONE_LINE_RE.search(l))
+    if explain >= 2:
+        return f"설명체 문체(~해./~야./~거야. {explain}줄)"
+    if rest and _EXPLAIN_TONE_ASK_RE.search(rest[-1]):
+        return "의견 묻기형 마무리(~생각해?/~어때?)"
+    return ""
+
+
 def _body_quality_issue(body: str) -> str:
     """발행 불가 사유를 반환(문제 없으면 빈 문자열)."""
+    tone = _tone_issue(body)
+    if tone:
+        return tone
     lines = (body or "").strip().splitlines()
     rest = "\n".join(lines[1:]).strip()
     if len(rest) < MIN_BODY_CHARS:
@@ -563,8 +742,80 @@ def _body_quality_issue(body: str) -> str:
     return ""
 
 
+_TOPIC_STOPWORDS = {
+    "사주", "특징", "이유", "사람", "사람들", "유형", "mbti", "진짜", "제일", "가장",
+    "공통점", "방법", "방식", "순간", "때", "있는", "없는", "하는", "되는", "보는",
+}
+
+
+def _extract_content_tokens(title: str) -> set:
+    words = re.findall(r"[가-힣a-zA-Z0-9]{2,}", (title or "").lower())
+    return {w for w in words if w not in _TOPIC_STOPWORDS}
+
+
+def _char_bigrams(norm: str) -> set:
+    if len(norm) < 2:
+        return {norm} if norm else set()
+    return {norm[i : i + 2] for i in range(len(norm) - 1)}
+
+
+def _is_near_duplicate_title(title: str, existing_titles: Sequence[str]) -> bool:
+    """정규화 완전 일치, 문자 2-gram Jaccard >= 0.45, 핵심 토큰 2개+ 중복률 >= 0.60이면 유사 중복으로 판단."""
+    norm = _normalize_for_dedup(title)
+    if len(norm) < 4:
+        return True
+    bigrams = _char_bigrams(norm)
+    tokens = _extract_content_tokens(title)
+    for ex in existing_titles:
+        ex_norm = _normalize_for_dedup(ex)
+        if not ex_norm:
+            continue
+        if norm == ex_norm:
+            return True
+        ex_bigrams = _char_bigrams(ex_norm)
+        if bigrams and ex_bigrams:
+            union = len(bigrams | ex_bigrams)
+            if union and (len(bigrams & ex_bigrams) / union) >= 0.45:
+                return True
+        ex_tokens = _extract_content_tokens(ex)
+        if tokens and ex_tokens:
+            shared = len(tokens & ex_tokens)
+            if shared >= 2 and (shared / min(len(tokens), len(ex_tokens))) >= 0.60:
+                return True
+    return False
+
+
 def _has_banned_phrase(text: str) -> bool:
     return any(bw in (text or "") for bw in _BANNED_PHRASES)
+
+
+def _call_threads_llm_strict(
+    system_prompt: str,
+    user_prompt: str,
+    model_name: str,
+    temperature: float = 0.9,
+) -> GeneratedBatchPlan:
+    """gemini-4-helium(또는 지정 모델) 우선 호출, 실패 시 gpt-5.5 명시 폴백 (gpt-4o-mini 저하 방지)."""
+    gemini_err: Optional[Exception] = None
+    try:
+        res = _generate_json_gemini(system_prompt, user_prompt, GeneratedBatchPlan, temperature, model_name)
+        if isinstance(res, dict):
+            res = GeneratedBatchPlan.model_validate(res)
+        print(f"[SHEET-REFILL][LLM] gemini/{model_name} 성공 ({len(res.items)}건)")
+        return res
+    except Exception as e:
+        gemini_err = e
+        print(f"[SHEET-REFILL][WARN] gemini/{model_name} 실패 → OpenAI 상위 모델 폴백 시도: {str(e)[:200]}")
+
+    oa_model = os.getenv("THREADS_OPENAI_MODEL") or DEFAULT_THREADS_OPENAI_FALLBACK
+    try:
+        res = _generate_json_openai(system_prompt, user_prompt, GeneratedBatchPlan, temperature, oa_model)
+        if isinstance(res, dict):
+            res = GeneratedBatchPlan.model_validate(res)
+        print(f"[SHEET-REFILL][LLM] openai/{oa_model} 폴백 성공 ({len(res.items)}건)")
+        return res
+    except Exception as oa_err:
+        raise RuntimeError(f"Gemini({model_name}) 및 OpenAI({oa_model}) 모두 실패: {gemini_err} | {oa_err}")
 
 
 def _generate_batch_with_llm(
@@ -574,7 +825,6 @@ def _generate_batch_with_llm(
     theme: Optional[str] = None,
 ) -> Dict[Tuple[int, str], GeneratedSlotItem]:
     """5일치(15개 슬롯) 배치를 LLM Structured JSON으로 생성합니다."""
-    caller = llm_caller or generate_json
     slot_spec_lines = []
     for bp in batch:
         tarot_note = " [타로 3택: 본문 1~3번 선택지 + reply1(1번 풀이) + reply2(2·3번 풀이)]" if bp.topic_tag == "타로" else " [단독 완결: reply1='', reply2='']"
@@ -582,7 +832,7 @@ def _generate_batch_with_llm(
             f"- Day {bp.day_num} ({bp.scheduled_date}) | slot={bp.slot} | 카테고리={bp.category} | 태그={bp.topic_tag} | 가이드={bp.format_hint}{tarot_note}"
         )
 
-    avoid_sample = list(avoid_titles)[-120:]
+    avoid_sample = list(avoid_titles)[-250:]
     avoid_block = "\n".join(f"- {t}" for t in avoid_sample) if avoid_sample else "(없음)"
 
     system_prompt = (
@@ -590,6 +840,7 @@ def _generate_batch_with_llm(
         "[배치 생성 추가 규칙 — 51만뷰 바이럴 검증 공식]\n"
         "- 본문 첫 줄 <제목>에 어려운 사주/자미두수 전문용어(임수, 갑목, 정화, 기토, 경금, 계수, 재백궁, 천이궁, 복덕궁, 공망, 관인상생, 식신생재, 무관, 양인살 등)를 넣지 마라. 일반인 누구나 0.1초 만에 멈추는 일상·연애·카톡·직장 상황 훅으로 제목을 뽑고, 사주/자미두수 원인은 본문 중반부에 반전 해부로 넣어라.\n"
         "- 본문(main_post)과 답글(reply1, reply2)에 서비스 홍보, URL, 가격(원), '프로필 링크', 'AI 분석' 언급 절대 금지 (CTA는 시스템이 별도 컬럼에 자동 매핑함).\n"
+        "- 아래 기존 제목 목록에 있는 문장을 말만 바꿔 재탕(리프레이징)하지 마라. 주제·상황·핵심 키워드 자체가 완전히 새로워야 한다.\n"
         "- 모든 글은 서로 주제·일간·신살·MBTI 조합·질문 결이 겹치지 않게 다양하게 작성할 것.\n"
         "- 타로 3택 슬롯이 아닌 일반 슬롯은 reply1과 reply2를 반드시 빈 문자열('')로 둘 것."
     )
@@ -603,21 +854,31 @@ def _generate_batch_with_llm(
         "main_post에는 <제목> 한 줄 + 빈 줄 + 본문(7~12줄, 공백 포함 220~350자)을 모두 넣어라. 제목만 쓰면 실패로 처리된다.\n\n"
         "[생성할 슬롯 목록]\n"
         + "\n".join(slot_spec_lines)
-        + "\n\n[기존에 이미 작성·발행된 제목 목록 — 절대 주제나 제목이 겹치지 않게 작성]\n"
+        + "\n\n[기존에 이미 작성·발행된 제목 목록 — 절대 주제나 제목이 겹치거나 말만 바꿔 재탕하지 말 것]\n"
         + avoid_block
     )
 
-    model_name = os.getenv("THREADS_REFILL_MODEL") or os.getenv("GEMINI_TEXT_MODEL") or None
+    # 릴스용 기본값(GEMINI_TEXT_MODEL=flash)이 아니라 Threads 전용 상위 모델(gemini-4-helium)을 쓴다.
+    # flash/gpt-4o-mini는 '~해./~야.' 설명체로 흘러 조회수가 5~100대로 급락했음(2026-12 실측).
+    model_name = os.getenv("THREADS_REFILL_MODEL") or DEFAULT_THREADS_MODEL
     last_err: Optional[Exception] = None
     for attempt in range(3):
         try:
-            result = caller(
-                system_prompt,
-                user_prompt,
-                GeneratedBatchPlan,
-                temperature=0.9,
-                model_name=model_name,
-            )
+            if llm_caller is not None:
+                result = llm_caller(
+                    system_prompt,
+                    user_prompt,
+                    GeneratedBatchPlan,
+                    temperature=0.9,
+                    model_name=model_name,
+                )
+            else:
+                result = _call_threads_llm_strict(
+                    system_prompt,
+                    user_prompt,
+                    model_name=model_name,
+                    temperature=0.9,
+                )
             if isinstance(result, dict):
                 result = GeneratedBatchPlan.model_validate(result)
             mapped: Dict[Tuple[int, str], GeneratedSlotItem] = {}
@@ -637,6 +898,112 @@ def _generate_batch_with_llm(
     raise RuntimeError(f"30일 시트 배치 생성 실패: {last_err}")
 
 
+def _build_validated_row(bp: SlotBlueprint, item: GeneratedSlotItem) -> List[str]:
+    """검증된 GeneratedSlotItem 하나를 시트 16컬럼(A:P) 행으로 변환합니다."""
+    main_clean = _sanitize_generated_body(item.main_post)
+    r1_clean = format_threads_readability(_clean_post(item.reply1), is_main=False) if (bp.topic_tag == "타로" and (item.reply1 or "").strip()) else ""
+    r2_clean = format_threads_readability(_clean_post(item.reply2), is_main=False) if (bp.topic_tag == "타로" and (item.reply2 or "").strip()) else ""
+
+    cta_type, cta_text = build_v2_custom_cta(
+        main_post=main_clean,
+        category=bp.category,
+        topic_tag=bp.topic_tag,
+        cta_mode=bp.cta_mode,
+        day_num=bp.day_num,
+        slot=bp.slot,
+        is_mate=bp.is_mate,
+    )
+    cta_clean = _clean_post(cta_text) if cta_text else ""
+    img_urls_str, img_target = pick_service_images_for_row(
+        cta_type=cta_type,
+        cta_text=cta_clean,
+        is_mate=bp.is_mate,
+        day_num=bp.day_num,
+        slot=bp.slot,
+        attach_image=bp.attach_image,
+    )
+
+    for check_txt in (main_clean, r1_clean, r2_clean, cta_clean):
+        if check_txt and _has_banned_phrase(check_txt):
+            raise RuntimeError(f"금지어 감지됨 (Day {bp.day_num} {bp.slot})")
+    if cta_clean and _has_polite_ending([cta_clean]):
+        raise RuntimeError(f"CTA 존댓말 감지됨 (Day {bp.day_num} {bp.slot})")
+
+    return [
+        f"Day {bp.day_num}",
+        bp.scheduled_date,
+        bp.slot,
+        bp.category,
+        _sanitize_tag(bp.topic_tag) or bp.category,
+        "대기",
+        main_clean,
+        r1_clean,
+        r2_clean,
+        cta_clean,
+        cta_type,
+        "",
+        "",
+        img_urls_str,
+        img_target,
+        _classify_row_service(main_clean, bp.category, bp.topic_tag, bp.is_mate),
+    ]
+
+
+def generate_single_slot_row(
+    day_num: int,
+    scheduled_date: str,
+    slot: str,
+    category: str,
+    topic_tag: str,
+    format_hint: str,
+    cta_mode: str = "indirect",
+    is_mate: bool = False,
+    attach_image: bool = False,
+    existing_titles: Optional[Sequence[str]] = None,
+    llm_caller: Optional[Callable] = None,
+    theme: Optional[str] = None,
+) -> List[str]:
+    """단일 특집 슬롯(예: 크리스마스 이브 evening) 1행을 품질/중복 검증 후 생성합니다."""
+    bp = SlotBlueprint(
+        day_num=day_num,
+        scheduled_date=scheduled_date,
+        slot=slot,
+        category=category,
+        topic_tag=topic_tag,
+        format_hint=format_hint,
+        cta_mode=cta_mode,
+        is_mate=is_mate,
+        attach_image=attach_image,
+    )
+    used_titles = list(existing_titles or [])
+    last_reason = ""
+    for attempt in range(4):
+        try:
+            gen_map = _generate_batch_with_llm([bp], used_titles, llm_caller=llm_caller, theme=theme)
+        except Exception as e:
+            last_reason = str(e)
+            continue
+        item = gen_map.get((bp.day_num, bp.slot))
+        if item is None:
+            last_reason = "응답 항목 누락"
+            continue
+        body = _sanitize_generated_body(item.main_post)
+        title = extract_bracket_title(body)
+        q_issue = _body_quality_issue(body)
+        if not body:
+            last_reason = "빈 본문"
+        elif _has_banned_phrase(body):
+            last_reason = "금지어 포함"
+        elif q_issue:
+            last_reason = q_issue
+        elif _is_near_duplicate_title(title, used_titles):
+            last_reason = f"유사 중복 제목: {title}"
+        else:
+            return _build_validated_row(bp, item)
+        print(f"[SHEET-REFILL][WARN] 단일 슬롯 재시도 ({attempt + 1}/4): {last_reason}")
+    raise RuntimeError(f"Day {bp.day_num} {bp.slot} 단일 슬롯 생성 실패: {last_reason}")
+
+
 def generate_30day_sheet_rows(
     existing_rows: Sequence[ScheduledSheetPost],
     days: int = DEFAULT_REFILL_DAYS,
@@ -645,6 +1012,9 @@ def generate_30day_sheet_rows(
     batch_days: int = BATCH_DAYS,
     llm_caller: Optional[Callable] = None,
     theme: Optional[str] = None,
+    christmas_special: bool = False,
+    override_start_date: Optional[datetime.date] = None,
+    extra_avoid_titles: Optional[Sequence[str]] = None,
 ) -> Tuple[List[List[str]], int, int]:
     """
     기존 시트와 겹치지 않는 새 N일치(기본 30일 = 90행) 시트 행(16컬럼 A:P)을 생성합니다.
@@ -655,16 +1025,25 @@ def generate_30day_sheet_rows(
         today_kst=today_kst,
         min_start_date=min_start_date,
     )
-    blueprint = build_30day_blueprint(start_day=start_day, start_date=start_date, days=days, theme=theme)
+    if override_start_date is not None:
+        start_date = override_start_date
+    blueprint = build_30day_blueprint(
+        start_day=start_day,
+        start_date=start_date,
+        days=days,
+        theme=theme,
+        christmas_special=christmas_special,
+    )
 
     used_titles: List[str] = []
-    used_norms = set()
     for row in existing_rows:
         if row.posts:
             t = extract_bracket_title(row.posts[0])
             if t:
                 used_titles.append(t)
-                used_norms.add(_normalize_for_dedup(t))
+    for t in (extra_avoid_titles or []):
+        if t and t.strip():
+            used_titles.append(t.strip())
 
     batch_size = max(1, batch_days) * 3
     rows_values: List[List[str]] = []
@@ -682,13 +1061,11 @@ def generate_30day_sheet_rows(
                 continue
             body = _sanitize_generated_body(item.main_post)
             title = extract_bracket_title(body)
-            norm = _normalize_for_dedup(title)
-            if not body or len(norm) < 4 or norm in used_norms or _has_banned_phrase(body) or _body_quality_issue(body):
+            if not body or _has_banned_phrase(body) or _body_quality_issue(body) or _is_near_duplicate_title(title, used_titles):
                 missing.append(bp)
                 continue
             accepted[(bp.day_num, bp.slot)] = item
             used_titles.append(title)
-            used_norms.add(norm)
 
         for _retry in range(3):
             if not missing:
@@ -705,67 +1082,18 @@ def generate_30day_sheet_rows(
                 item = retry_map.get((bp.day_num, bp.slot))
                 body = _sanitize_generated_body(item.main_post) if item else ""
                 title = extract_bracket_title(body)
-                norm = _normalize_for_dedup(title)
-                if not body or _has_banned_phrase(body) or _body_quality_issue(body) or norm in used_norms:
+                if not body or _has_banned_phrase(body) or _body_quality_issue(body) or _is_near_duplicate_title(title, used_titles):
                     still.append(bp)
                     continue
                 accepted[(bp.day_num, bp.slot)] = item
                 used_titles.append(title)
-                used_norms.add(norm)
             missing = still
         if missing:
             bp = missing[0]
             raise RuntimeError(f"Day {bp.day_num} {bp.slot} 슬롯 품질 검증 실패 (재시도 3회)")
 
         for bp in batch:
-            item = accepted[(bp.day_num, bp.slot)]
-            main_clean = _sanitize_generated_body(item.main_post)
-            r1_clean = format_threads_readability(_clean_post(item.reply1), is_main=False) if (bp.topic_tag == "타로" and (item.reply1 or "").strip()) else ""
-            r2_clean = format_threads_readability(_clean_post(item.reply2), is_main=False) if (bp.topic_tag == "타로" and (item.reply2 or "").strip()) else ""
-
-            cta_type, cta_text = build_v2_custom_cta(
-                main_post=main_clean,
-                category=bp.category,
-                topic_tag=bp.topic_tag,
-                cta_mode=bp.cta_mode,
-                day_num=bp.day_num,
-                slot=bp.slot,
-                is_mate=bp.is_mate,
-            )
-            cta_clean = _clean_post(cta_text) if cta_text else ""
-            img_urls_str, img_target = pick_service_images_for_row(
-                cta_type=cta_type,
-                cta_text=cta_clean,
-                is_mate=bp.is_mate,
-                day_num=bp.day_num,
-                slot=bp.slot,
-                attach_image=bp.attach_image,
-            )
-
-            for check_txt in (main_clean, r1_clean, r2_clean, cta_clean):
-                if check_txt and _has_banned_phrase(check_txt):
-                    raise RuntimeError(f"금지어 감지됨 (Day {bp.day_num} {bp.slot})")
-            if cta_clean and _has_polite_ending([cta_clean]):
-                raise RuntimeError(f"CTA 존댓말 감지됨 (Day {bp.day_num} {bp.slot})")
-
-            rows_values.append([
-                f"Day {bp.day_num}",
-                bp.scheduled_date,
-                bp.slot,
-                bp.category,
-                _sanitize_tag(bp.topic_tag) or bp.category,
-                "대기",
-                main_clean,
-                r1_clean,
-                r2_clean,
-                cta_clean,
-                cta_type,
-                "",
-                "",
-                img_urls_str,
-                img_target,
-                _classify_row_service(main_clean, bp.category, bp.topic_tag, bp.is_mate),
-            ])
+            rows_values.append(_build_validated_row(bp, accepted[(bp.day_num, bp.slot)]))
 
     end_day = start_day + days - 1
     return rows_values, start_day, end_day
