@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
-import { Loader2, Search, Sparkles, ChevronDown, ChevronUp, Copy, X, Download, Mail, MessageCircle, RefreshCw, FileText } from 'lucide-react';
+import { Loader2, Search, Sparkles, ChevronDown, ChevronUp, Copy, X, Download, Mail, MessageCircle, RefreshCw, FileText, Plus } from 'lucide-react';
+import { DEEP_REPORT_TYPE_LABEL } from '../../config/deepReportConfig';
 import { generateReactPDF } from '../../utils/pdfGenerator';
 import { DeepReportReactPDF } from '../../components/pdf/DeepReportReactPDF';
 import { generateDocx } from '../../utils/docxGenerator';
@@ -32,7 +33,17 @@ interface DeepReportRequest {
   profiles?: {
     name: string;
   } | null;
+  source_channel?: string | null;
 }
+
+const CHANNEL_BADGE: Record<string, { label: string; cls: string }> = {
+  web: { label: '웹', cls: 'bg-slate-100 text-slate-600' },
+  kmong: { label: '크몽', cls: 'bg-amber-100 text-amber-800' },
+  idus: { label: '아이디어스', cls: 'bg-orange-100 text-orange-800' },
+  smartstore: { label: '스마트스토어', cls: 'bg-emerald-100 text-emerald-800' },
+  soomgo: { label: '숨고', cls: 'bg-sky-100 text-sky-800' },
+  direct: { label: '직접접수', cls: 'bg-violet-100 text-violet-800' },
+};
 
 
 const AdminDeepReports: React.FC = () => {
@@ -49,6 +60,93 @@ const AdminDeepReports: React.FC = () => {
     currentReq?: DeepReportRequest,
     sajuData?: any
   }>({isOpen: false, content: '', title: ''});
+  const [isExternalModalOpen, setIsExternalModalOpen] = useState(false);
+  const [savingExternal, setSavingExternal] = useState(false);
+  const [extForm, setExtForm] = useState({
+    channel: 'kmong',
+    customerName: '',
+    email: '',
+    kakaoId: '',
+    amount: 29000,
+    reportType: DEEP_REPORT_TYPE_LABEL.mbti_saju as string,
+    birthDate: '',
+    birthTime: '',
+    gender: 'female',
+    mbti: '',
+    specialRequest: '',
+    partnerName: '',
+    partnerBirthDate: '',
+    partnerBirthTime: '',
+    partnerMbti: '',
+  });
+
+  const handleCreateExternalOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!extForm.email.trim() || !extForm.birthDate.trim()) {
+      alert('고객 이메일(또는 식별 연락처)과 생년월일은 필수입니다.');
+      return;
+    }
+    if (extForm.reportType === DEEP_REPORT_TYPE_LABEL.couple_dual && !extForm.partnerBirthDate.trim()) {
+      alert('2인 커플·인연 합본 리포트는 상대방 생년월일이 필수입니다.');
+      return;
+    }
+    setSavingExternal(true);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const orderId = `EXT_${extForm.channel.toUpperCase()}_${Date.now()}`;
+      const { error } = await supabase.from('deep_report_requests').insert({
+        order_id: orderId,
+        user_id: null,
+        email: extForm.email.trim(),
+        kakao_id: extForm.kakaoId.trim() || `${extForm.channel.toUpperCase()}_BUYER`,
+        birth_info: `${extForm.birthDate} ${extForm.birthTime || ''}`.trim(),
+        mbti: extForm.mbti.trim().toUpperCase() || null,
+        gender: extForm.gender,
+        report_type: extForm.reportType,
+        special_requests: [
+          extForm.customerName.trim() ? `[구매자명] ${extForm.customerName.trim()}` : '',
+          extForm.specialRequest.trim(),
+        ].filter(Boolean).join('\n') || null,
+        amount: Number(extForm.amount) || 29000,
+        status: 'paid',
+        reservation_date: todayStr,
+        source_channel: extForm.channel,
+        partner_info: extForm.partnerBirthDate.trim()
+          ? {
+              name: extForm.partnerName.trim() || '상대방',
+              birth_info: `${extForm.partnerBirthDate} ${extForm.partnerBirthTime || ''}`.trim(),
+              mbti: extForm.partnerMbti.trim().toUpperCase() || undefined,
+              relationship: 'lover',
+            }
+          : null,
+      });
+      if (error) throw error;
+      alert(`외부 마켓 주문(${orderId})이 등록되었습니다.`);
+      setIsExternalModalOpen(false);
+      setExtForm({
+        channel: 'kmong',
+        customerName: '',
+        email: '',
+        kakaoId: '',
+        amount: 29000,
+        reportType: DEEP_REPORT_TYPE_LABEL.mbti_saju,
+        birthDate: '',
+        birthTime: '',
+        gender: 'female',
+        mbti: '',
+        specialRequest: '',
+        partnerName: '',
+        partnerBirthDate: '',
+        partnerBirthTime: '',
+        partnerMbti: '',
+      });
+      fetchRequests();
+    } catch (err: any) {
+      alert(`등록 실패: ${err?.message || '오류'}`);
+    } finally {
+      setSavingExternal(false);
+    }
+  };
 
   useEffect(() => {
     fetchRequests();
@@ -379,11 +477,19 @@ const AdminDeepReports: React.FC = () => {
 
   return (
     <div className="p-8 bg-slate-50 min-h-screen">
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex flex-wrap justify-between items-center gap-4 mb-8">
         <div>
           <h1 className="text-4xl font-black text-slate-900 mb-2 tracking-tight">심층 리포트 관리</h1>
-          <p className="text-slate-500 font-semibold">프리미엄 결합 리포트 신청 및 제작 관리 시스템</p>
+          <p className="text-slate-500 font-semibold">프리미엄 결합 리포트 신청 및 제작 관리 시스템 (웹 · 크몽 · 아이디어스 · 스마트스토어)</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setIsExternalModalOpen(true)}
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-sm transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          <span>외부 마켓 주문 등록</span>
+        </button>
       </div>
 
       <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-200 overflow-hidden mb-10">
@@ -439,9 +545,18 @@ const AdminDeepReports: React.FC = () => {
                               {(getDisplayName(req)[0] || 'N').toUpperCase()}
                            </div>
                            <div>
-                              <div className="font-bold text-slate-900 text-base flex items-center gap-2">
+                              <div className="font-bold text-slate-900 text-base flex items-center gap-2 flex-wrap">
                                 {getDisplayName(req)}
                                 {!req.user_id && <span className="text-[10px] font-black px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded-md">비회원</span>}
+                                {(() => {
+                                  const key = req.source_channel || (req.order_id.startsWith('EXT_') ? req.order_id.split('_')[1]?.toLowerCase() : 'web') || 'web';
+                                  const badge = CHANNEL_BADGE[key] || CHANNEL_BADGE.web!;
+                                  return (
+                                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-md ${badge.cls}`}>
+                                      {badge.label}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                               <div className="text-xs text-slate-500 font-medium">{req.email}</div>
                            </div>
@@ -706,6 +821,199 @@ const AdminDeepReports: React.FC = () => {
         </div>
       )}
       
+      {/* 외부 마켓 주문 등록 모달 */}
+      {isExternalModalOpen && (
+        <div
+          className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setIsExternalModalOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateExternalOrder}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-xl font-black text-slate-900">외부 마켓 주문 등록</h2>
+                <p className="text-xs text-slate-500 mt-0.5">크몽 · 아이디어스 · 스마트스토어 주문을 등록하고 PDF를 즉시 생성합니다.</p>
+              </div>
+              <button type="button" onClick={() => setIsExternalModalOpen(false)} className="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">판매 채널</label>
+                <select
+                  value={extForm.channel}
+                  onChange={(e) => setExtForm({ ...extForm, channel: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-white"
+                >
+                  <option value="kmong">크몽 (kmong)</option>
+                  <option value="idus">아이디어스 (idus)</option>
+                  <option value="smartstore">스마트스토어</option>
+                  <option value="soomgo">숨고</option>
+                  <option value="direct">직접 접수</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">결제 금액 (원)</label>
+                <input
+                  type="number"
+                  value={extForm.amount}
+                  onChange={(e) => setExtForm({ ...extForm, amount: Number(e.target.value) })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs font-bold text-slate-600 block mb-1">리포트 종류</label>
+                <select
+                  value={extForm.reportType}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setExtForm({
+                      ...extForm,
+                      reportType: nextType,
+                      amount: nextType === DEEP_REPORT_TYPE_LABEL.couple_dual ? 39000 : 29000,
+                    });
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-white"
+                >
+                  <option value={DEEP_REPORT_TYPE_LABEL.mbti_saju}>{DEEP_REPORT_TYPE_LABEL.mbti_saju}</option>
+                  <option value={DEEP_REPORT_TYPE_LABEL.saju}>{DEEP_REPORT_TYPE_LABEL.saju}</option>
+                  <option value={DEEP_REPORT_TYPE_LABEL.couple_dual}>{DEEP_REPORT_TYPE_LABEL.couple_dual}</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">구매자명</label>
+                <input
+                  type="text"
+                  value={extForm.customerName}
+                  onChange={(e) => setExtForm({ ...extForm, customerName: e.target.value })}
+                  placeholder="예: 김민지"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">고객 이메일 *</label>
+                <input
+                  type="email"
+                  required
+                  value={extForm.email}
+                  onChange={(e) => setExtForm({ ...extForm, email: e.target.value })}
+                  placeholder="buyer@email.com"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">생년월일 *</label>
+                <input
+                  type="date"
+                  required
+                  value={extForm.birthDate}
+                  onChange={(e) => setExtForm({ ...extForm, birthDate: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">태어난 시간 (선택)</label>
+                <input
+                  type="text"
+                  value={extForm.birthTime}
+                  onChange={(e) => setExtForm({ ...extForm, birthTime: e.target.value })}
+                  placeholder="예: 14:30 또는 모름"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">성별 *</label>
+                <select
+                  value={extForm.gender}
+                  onChange={(e) => setExtForm({ ...extForm, gender: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                >
+                  <option value="female">여성</option>
+                  <option value="male">남성</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">MBTI (선택)</label>
+                <input
+                  type="text"
+                  maxLength={4}
+                  value={extForm.mbti}
+                  onChange={(e) => setExtForm({ ...extForm, mbti: e.target.value.toUpperCase() })}
+                  placeholder="예: INFP"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm uppercase"
+                />
+              </div>
+              <div className="sm:col-span-2 pt-2 border-t border-slate-100">
+                <p className="text-xs font-bold text-slate-600 mb-2">상대방 정보 (2인 합본/궁합 추가 시)</p>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={extForm.partnerName}
+                    onChange={(e) => setExtForm({ ...extForm, partnerName: e.target.value })}
+                    placeholder="상대방 이름"
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <input
+                    type="date"
+                    value={extForm.partnerBirthDate}
+                    onChange={(e) => setExtForm({ ...extForm, partnerBirthDate: e.target.value })}
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={extForm.partnerBirthTime}
+                    onChange={(e) => setExtForm({ ...extForm, partnerBirthTime: e.target.value })}
+                    placeholder="상대방 시간 (예: 모름)"
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <input
+                    type="text"
+                    maxLength={4}
+                    value={extForm.partnerMbti}
+                    onChange={(e) => setExtForm({ ...extForm, partnerMbti: e.target.value.toUpperCase() })}
+                    placeholder="상대방 MBTI"
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-sm uppercase"
+                  />
+                </div>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs font-bold text-slate-600 block mb-1">고객 요청사항 / 고민</label>
+                <textarea
+                  value={extForm.specialRequest}
+                  onChange={(e) => setExtForm({ ...extForm, specialRequest: e.target.value })}
+                  rows={3}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm resize-none"
+                  placeholder="크몽/스마트스토어 주문서에 적힌 고민 내용"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsExternalModalOpen(false)}
+                className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                disabled={savingExternal}
+                className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold inline-flex items-center gap-2 disabled:opacity-60"
+              >
+                {savingExternal && <Loader2 className="w-4 h-4 animate-spin" />}
+                등록하기
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <style dangerouslySetInnerHTML={{__html: `
         .custom-scrollbar::-webkit-scrollbar { width: 8px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: #f8fafc; }

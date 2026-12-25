@@ -24,10 +24,51 @@ export const SERVICE_COSTS = {
     LOVE_MARRIAGE: 990,
     LOVE_REUNION: 990,
     LOVE_CRUSH: 990,
-    SAJU_MATE: 990
+    SAJU_MATE: 990,
+    BUNDLE_NEWYEAR_2027: 3900,
+    BUNDLE_LOVE_3: 2500
 } as const;
 
 export type ServiceType = keyof typeof SERVICE_COSTS;
+
+const BUNDLE_NEWYEAR_COVERED = new Set<string>([
+    'MBTI_SAJU',
+    'REGENERATE_MBTI_SAJU',
+    'JAMIDUSU',
+    'COMPATIBILITY',
+    'SAJU_MATE',
+    'GOLD_WEALTH',
+    'GOLD_BUSINESS',
+    'GOLD_JOB',
+    'GOLD_JOBCHANGE',
+    'LOVE_COUPLE',
+    'LOVE_MARRIED',
+    'LOVE_MARRIAGE',
+    'LOVE_REUNION',
+    'LOVE_CRUSH',
+]);
+
+const BUNDLE_LOVE_COVERED = new Set<string>([
+    'COMPATIBILITY',
+    'LOVE_COUPLE',
+    'LOVE_MARRIED',
+    'LOVE_MARRIAGE',
+    'LOVE_REUNION',
+    'LOVE_CRUSH',
+    'SAJU_MATE',
+]);
+
+function expandAllowedServiceTypes(allowed: string[] | null): string[] | null {
+    if (!allowed || allowed.length === 0) return allowed;
+    const expanded = new Set<string>(allowed);
+    if (allowed.some((t) => BUNDLE_NEWYEAR_COVERED.has(t))) {
+        expanded.add('BUNDLE_NEWYEAR_2027');
+    }
+    if (allowed.some((t) => BUNDLE_LOVE_COVERED.has(t))) {
+        expanded.add('BUNDLE_LOVE_3');
+    }
+    return Array.from(expanded);
+}
 
 export function getSupabaseAdmin(): SupabaseClient {
     const supabaseUrl = process.env.SUPABASE_URL || 
@@ -263,8 +304,9 @@ export async function authenticateUser(req: Request | any, options: AuthOptions 
                 };
             }
 
-            const allowedTypes = options.allowedServiceTypes
+            const baseAllowedTypes = options.allowedServiceTypes
                 ?? (options.serviceType ? [String(options.serviceType)] : null);
+            const allowedTypes = expandAllowedServiceTypes(baseAllowedTypes);
 
             const { data: consumedRows, error: consumeError } = await supabaseAdmin.rpc('consume_service_receipt', {
                 p_receipt_token: receiptToken,

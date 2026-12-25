@@ -1,8 +1,12 @@
-import { generateText } from 'ai';
-import { corsHeaders, handleCors, getCorsHeaders } from './_utils/cors';
-import { authenticateUser } from './_utils/auth';
-import { getAIProvider, getModelCallOptions, isRetryableAIError, BASE_SYSTEM_PROMPT } from './_utils/ai-provider';
-import { getPreciseSajuData, buildRichSajuContext } from './_utils/saju';
+import { handleCors, getCorsHeaders } from './_utils/cors';
+import { authenticateUser, getSupabaseAdmin } from './_utils/auth';
+import {
+    constantTimeEqual,
+    escapeTgHtml,
+    generateAndSaveKakaoDraft,
+    generateConsultationDraftText,
+    notifyAdminTelegram,
+} from './_utils/kakao-draft';
 
 export const config = {
     runtime: 'edge',
@@ -13,8 +17,9 @@ export const config = {
  * 관리자 전용 AI 답변 초안 생성 엔드포인트.
  *
  * - generate-deep-report.ts 와 동일한 admin 인증 패턴 사용
- * - BASE_SYSTEM_PROMPT를 정적 접두사로 사용 (프롬프트 캐싱 순서 준수)
- * - 생성된 초안을 consultation_questions.ai_draft_answer에 저장 후 반환
+ * - 선택적으로 CONSULT_WEBHOOK_SECRET 환경변수가 설정된 경우 x-consult-secret 헤더로 서버/텔레그램 봇 호출 허용 (미설정 시 비활성)
+ * - send_telegram: true 지정 시 생성된 초안을 관리자 텔레그램으로도 전송
+ * - 생성된 초안을 consultation_questions / kakao_consultations 의 ai_draft_answer에 저장 후 반환
  * - AI → 사용자 직접 발송 경로 없음 (초안만 반환, 관리자가 수정 후 별도 전송)
  */
 export default async function handler(req: Request) {
@@ -30,26 +35,36 @@ export default async function handler(req: Request) {
         });
     }
 
-    // 관리자 인증 및 인가 검증 (generate-deep-report.ts 패턴 동일)
-    const authResult = await authenticateUser(req, { allowAnonymous: false });
-    if (authResult.errorResponse) return authResult.errorResponse;
+    // 인증: (1) 선택적 서버 시크릿(x-consult-secret) 또는 (2) 관리자 JWT
+    let supabaseAdmin: ReturnType<typeof getSupabaseAdmin>;
+    const configuredSecret = process.env.CONSULT_WEBHOOK_SECRET?.trim() || '';
+    const providedSecret = req.headers.get('x-consult-secret')?.trim() || '';
+    const authorizedBySecret = Boolean(configuredSecret && providedSecret && constantTimeEqual(configuredSecret, providedSecret));
 
-    const { data: profile } = await authResult.supabaseAdmin
-        .from('profiles')
-        .select('role')
-        .eq('id', authResult.user!.id)
-        .maybeSingle();
+    if (authorizedBySecret) {
+        supabaseAdmin = getSupabaseAdmin();
+    } else {
+        const authResult = await authenticateUser(req, { allowAnonymous: false });
+        if (authResult.errorResponse) return authResult.errorResponse;
+        supabaseAdmin = authResult.supabaseAdmin;
 
-    if (profile?.role !== 'admin') {
-        return new Response(JSON.stringify({ error: '관리자 권한이 필요합니다.' }), {
-            status: 403,
-            headers: reqCorsHeaders,
-        });
+        const { data: profile } = await supabaseAdmin
+            .from('profiles')
+            .select('role')
+            .eq('id', authResult.user!.id)
+            .maybeSingle();
+
+        if (profile?.role !== 'admin') {
+            return new Response(JSON.stringify({ error: '관리자 권한이 필요합니다.' }), {
+                status: 403,
+                headers: reqCorsHeaders,
+            });
+        }
     }
 
     try {
         const body = await req.json();
-        const { question_id, kakao_consultation_id } = body;
+        const { question_id, kakao_consultation_id, send_telegram } = body;
 
         if (!question_id && !kakao_consultation_id) {
             return new Response(JSON.stringify({ error: 'question_id 또는 kakao_consultation_id가 필요합니다.' }), {
@@ -58,43 +73,23 @@ export default async function handler(req: Request) {
             });
         }
 
-        const supabaseAdmin = authResult.supabaseAdmin;
-
-        // 1. 질문 + 내담자 정보(사주/MBTI) 조회
-        //    - 웹 상담: consultation_questions + profiles
-        //    - 카톡 상담: kakao_consultations (비회원, 관리자가 수동 접수)
-        let question: { question_text: string };
-        let profile_data: {
-            name?: string | null;
-            mbti?: string | null;
-            birth_date?: string | null;
-            birth_time?: string | null;
-            gender?: string | null;
-            is_lunar?: boolean | null;
-        } | null;
+        let draftText = '';
 
         if (kakao_consultation_id) {
-            const { data: row, error: rowError } = await supabaseAdmin
-                .from('kakao_consultations')
-                .select('id, question_text, customer_name, mbti, birth_date, birth_time, is_lunar, gender')
-                .eq('id', kakao_consultation_id)
-                .single();
+            const { draft, row } = await generateAndSaveKakaoDraft(supabaseAdmin, kakao_consultation_id);
+            draftText = draft;
 
-            if (rowError || !row) {
-                return new Response(JSON.stringify({ error: '해당 카톡 접수 건을 찾을 수 없습니다.' }), {
-                    status: 404,
-                    headers: reqCorsHeaders,
-                });
+            if (send_telegram) {
+                const tgMsg = [
+                    `✨ <b>[카톡 상담 AI 초안 완료]</b> <code>${escapeTgHtml(row.receipt_code)}</code>`,
+                    `내담자: ${escapeTgHtml(row.customer_name)} (${escapeTgHtml(row.mbti || '-')} / ${escapeTgHtml(row.birth_date || '-')})`,
+                    '',
+                    `<b>[질문]</b>\n${escapeTgHtml(String(row.question_text || '').slice(0, 600))}`,
+                    '',
+                    `<b>[AI 답변 초안 — 검토 후 카톡에 붙여넣기]</b>\n${escapeTgHtml(draftText)}`,
+                ].join('\n');
+                await notifyAdminTelegram(tgMsg);
             }
-            question = { question_text: row.question_text };
-            profile_data = {
-                name: row.customer_name,
-                mbti: row.mbti,
-                birth_date: row.birth_date,
-                birth_time: row.birth_time,
-                gender: row.gender,
-                is_lunar: row.is_lunar,
-            };
         } else {
             const { data: webQuestion, error: questionError } = await supabaseAdmin
                 .from('consultation_questions')
@@ -119,93 +114,21 @@ export default async function handler(req: Request) {
                     headers: reqCorsHeaders,
                 });
             }
-            question = { question_text: webQuestion.question_text };
-            profile_data = (Array.isArray(webQuestion.profiles)
+
+            const profile_data = (Array.isArray(webQuestion.profiles)
                 ? webQuestion.profiles[0]
                 : webQuestion.profiles) ?? null;
-        }
 
-        // 2. 사주 데이터 계산 (saju.ts 유틸리티 사용)
-        let sajuContext = '사주 정보 없음 (생년월일 미등록)';
-        if (profile_data?.birth_date) {
-            try {
-                const saju = getPreciseSajuData({
-                    birthDate: profile_data.birth_date,
-                    birthTime: profile_data.birth_time || '12:00',
-                    gender: profile_data.gender ?? undefined,
-                    isLunar: !!profile_data.is_lunar,
-                });
-                sajuContext = buildRichSajuContext(saju);
-            } catch (e) {
-                console.error('[generate-consultation-draft] Saju calculation error:', e);
+            draftText = await generateConsultationDraftText(webQuestion.question_text, profile_data);
+
+            const { error: updateError } = await supabaseAdmin
+                .from('consultation_questions')
+                .update({ ai_draft_answer: draftText })
+                .eq('id', question_id);
+
+            if (updateError) {
+                console.error('[generate-consultation-draft] DB update error:', updateError);
             }
-        }
-
-        // 3. 프롬프트 구성
-        // BASE_SYSTEM_PROMPT를 정적 접두사로 사용 (prompt caching 최적화)
-        const systemPrompt = `${BASE_SYSTEM_PROMPT}
-
-당신은 지금 관리자로서 유료 상담 고객에게 보낼 답변 초안을 작성하고 있습니다.
-
-[답변 작성 지침]
-1. 내담자의 사주 원국과 MBTI를 반드시 결합하여 분석하라.
-2. 질문에 직접적으로 답하되, 사주·MBTI 데이터를 근거로 구체적인 조언을 제시하라.
-3. 담담하고 실용적인 톤으로 작성하라. 감성적 위로나 막연한 칭찬은 금지한다.
-4. 분량: 500~1,000자 내외 (관리자가 추후 수정 가능한 초안이므로 핵심 포인트 중심으로).
-5. 마크다운 기호(**bold**, ## 등) 사용 금지. 일반 텍스트로 작성.
-6. 마지막에 "이 내용은 AI가 생성한 초안입니다. 관리자가 검토 후 수정하여 전달됩니다."와 같은 AI 생성 안내는 넣지 마라 (관리자 내부용이므로).`;
-
-        const userPrompt = `[내담자 정보]
-이름: ${profile_data?.name || '이름 미등록'}
-MBTI: ${profile_data?.mbti || '미등록'}
-성별: ${profile_data?.gender || '미등록'}
-생년월일시: ${profile_data?.birth_date || '미등록'} ${profile_data?.birth_time || ''}
-
-[System Context: Deterministic Saju Data]
-${sajuContext}
-
-[내담자 질문]
-${question.question_text}
-
-위 내담자의 질문에 대한 전문가 상담 답변 초안을 작성해주세요.`;
-
-        // 4. AI 초안 생성 (streaming 아닌 generateText 사용 - 저장 후 반환 목적)
-        let lastError: unknown;
-        let draftText = '';
-
-        for (let attempt = 0; attempt < 4; attempt++) {
-            try {
-                const providerInfo = getAIProvider(attempt);
-                const result = await generateText({
-                    model: providerInfo.model,
-                    system: systemPrompt,
-                    prompt: userPrompt,
-                    ...getModelCallOptions(providerInfo, undefined, 'consultation-draft'),
-                    maxRetries: 0,
-                    // 추론형 모델은 내부 추론 토큰도 출력 한도에 포함되므로 여유를 둔다
-                    maxOutputTokens: 3072,
-                });
-                draftText = result.text;
-                break;
-            } catch (error) {
-                lastError = error;
-                if (!isRetryableAIError(error)) break;
-            }
-        }
-
-        if (!draftText) {
-            throw lastError || new Error('AI 초안 생성에 실패했습니다.');
-        }
-
-        // 5. 초안을 DB에 저장 (ai_draft_answer 컬럼)
-        const { error: updateError } = await supabaseAdmin
-            .from(kakao_consultation_id ? 'kakao_consultations' : 'consultation_questions')
-            .update({ ai_draft_answer: draftText })
-            .eq('id', kakao_consultation_id || question_id);
-
-        if (updateError) {
-            console.error('[generate-consultation-draft] DB update error:', updateError);
-            // 저장 실패해도 초안 텍스트는 반환 (관리자가 직접 복사 가능)
         }
 
         return new Response(

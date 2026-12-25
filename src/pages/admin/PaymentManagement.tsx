@@ -32,6 +32,8 @@ interface Payment {
     } | null;
     email?: string;
     is_test?: boolean;
+    source_channel?: string | null;
+    is_bundle?: boolean;
 }
 
 const PaymentManagement: React.FC = () => {
@@ -129,6 +131,7 @@ const PaymentManagement: React.FC = () => {
                     profiles: { name: displayName, email: displayEmail },
                     email: displayEmail,
                     is_test: Boolean(p.is_test),
+                    source_channel: p.source_channel || (String(p.order_id || '').startsWith('EXT_') ? String(p.order_id).split('_')[1]?.toLowerCase() : 'web'),
                 };
             });
 
@@ -148,6 +151,7 @@ const PaymentManagement: React.FC = () => {
                 order_id: s.order_id,
                 payment_method: s.payment_method || '카드',
                 is_test: Boolean(s.is_test),
+                is_bundle: String(s.service_type || '').startsWith('BUNDLE_'),
                 profiles: {
                     name: s.customer_name || (s.user_id ? '회원' : '비회원'),
                     email: s.service_type || '-'
@@ -291,12 +295,21 @@ const PaymentManagement: React.FC = () => {
         const isConsumed = p.type === 'single_service' && p.status === 'consumed';
         const isPendingRefund = p.status === 'pending_refund' || p.status === 'refund_pending';
         const isRefunded = p.status === 'refunded';
+        const isExternalOrder = Boolean(
+            (p.order_id && p.order_id.startsWith('EXT_')) ||
+            (p.source_channel && p.source_channel !== 'web')
+        );
 
         if (isActive || isConsumed) {
             return (
                 <div className="flex flex-col gap-1.5">
                     {p.type === 'single_service' ? (
                         <>
+                            {p.is_bundle && (
+                                <span className="bg-violet-100 text-violet-700 px-2.5 py-0.5 rounded-lg text-[10px] font-black w-fit">
+                                    다회권 패스
+                                </span>
+                            )}
                             {isConsumed ? (
                                 <span className="bg-slate-100 text-slate-700 px-3 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit"><CheckCircle2 size={12} /> 사용완료</span>
                             ) : (
@@ -309,22 +322,35 @@ const PaymentManagement: React.FC = () => {
                             )}
                         </>
                     ) : (
-                        <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit"><CheckCircle2 size={12} /> 결제완료</span>
+                        <>
+                            <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-lg text-xs font-black flex items-center gap-1 w-fit"><CheckCircle2 size={12} /> 결제완료</span>
+                            {isExternalOrder && (
+                                <span className="bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-lg text-[10px] font-black w-fit">
+                                    외부마켓 ({p.source_channel || '외부'})
+                                </span>
+                            )}
+                        </>
                     )}
-                    <button 
-                        onClick={() => handleRefund(p)}
-                        disabled={refundingId === p.id}
-                        className="text-[10px] text-slate-400 hover:text-rose-500 font-bold flex items-center gap-1 transition-colors disabled:opacity-50"
-                    >
-                        {refundingId === p.id ? <Loader2 size={10} className="animate-spin" /> : <RotateCcw size={10} />} 환불처리
-                    </button>
-                    <button 
-                        onClick={() => handleViewInfo(p)}
-                        disabled={infoLoadingId === p.id}
-                        className="text-[10px] text-slate-400 hover:text-blue-500 font-bold flex items-center gap-1 transition-colors disabled:opacity-50"
-                    >
-                        {infoLoadingId === p.id ? <Loader2 size={10} className="animate-spin" /> : <Search size={10} />} 상세조회
-                    </button>
+                    {isExternalOrder ? (
+                        <span className="text-[10px] text-slate-400 font-bold">외부 플랫폼에서 환불 처리</span>
+                    ) : (
+                        <>
+                            <button 
+                                onClick={() => handleRefund(p)}
+                                disabled={refundingId === p.id}
+                                className="text-[10px] text-slate-400 hover:text-rose-500 font-bold flex items-center gap-1 transition-colors disabled:opacity-50"
+                            >
+                                {refundingId === p.id ? <Loader2 size={10} className="animate-spin" /> : <RotateCcw size={10} />} 환불처리
+                            </button>
+                            <button 
+                                onClick={() => handleViewInfo(p)}
+                                disabled={infoLoadingId === p.id}
+                                className="text-[10px] text-slate-400 hover:text-blue-500 font-bold flex items-center gap-1 transition-colors disabled:opacity-50"
+                            >
+                                {infoLoadingId === p.id ? <Loader2 size={10} className="animate-spin" /> : <Search size={10} />} 상세조회
+                            </button>
+                        </>
+                    )}
                 </div>
             );
         }

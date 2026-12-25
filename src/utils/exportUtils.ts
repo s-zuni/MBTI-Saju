@@ -21,6 +21,119 @@ export interface ReportImageOptions extends ShareImageOptions {
     accentColor?: string;
 }
 
+export function isInAppBrowser(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    return /(KAKAOTALK|Instagram|Threads|FBAN|FBAV|FB_IAB|NAVER|Line|DaumApps|everytimeApp)/i.test(
+        navigator.userAgent || ''
+    );
+}
+
+/**
+ * 인스타그램·카카오톡·스레드 등 인앱 WebView에서는 `<a download>`가 무시되는 경우가 많으므로
+ * 이미지를 길게 눌러 사진 앱에 직접 저장할 수 있는 최상위 미리보기 모달을 띄운다.
+ */
+function openInAppImageSaveModal(dataUrl: string, fileName: string, title?: string): void {
+    const existing = document.getElementById('mbtiju-share-preview-modal');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'mbtiju-share-preview-modal';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.style.cssText = [
+        'position:fixed',
+        'inset:0',
+        'z-index:99999',
+        'background:rgba(2,6,23,0.92)',
+        'display:flex',
+        'flex-direction:column',
+        'align-items:center',
+        'justify-content:center',
+        'padding:20px 16px',
+        'gap:14px',
+        "font-family:'Pretendard',-apple-system,BlinkMacSystemFont,sans-serif",
+        'box-sizing:border-box',
+    ].join(';');
+
+    const closeModal = () => {
+        overlay.remove();
+        document.removeEventListener('keydown', onKeyDown);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') closeModal();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) closeModal();
+    });
+
+    const header = document.createElement('div');
+    header.style.cssText = 'text-align:center;color:#FFFFFF;max-width:340px;';
+    header.innerHTML = `
+      <p style="margin:0 0 4px;font-size:15px;font-weight:800;line-height:1.35;">이미지를 1초간 길게 눌러 사진 앱에 저장하세요</p>
+      <p style="margin:0;font-size:12px;color:#CBD5E1;line-height:1.45;">인스타그램 · 카카오톡 브라우저에서는 길게 누르면 바로 저장됩니다.</p>
+    `;
+
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = title || 'MBTIJU 공유 카드';
+    img.style.cssText = [
+        'max-height:66vh',
+        'max-width:88vw',
+        'width:auto',
+        'height:auto',
+        'border-radius:16px',
+        'box-shadow:0 20px 50px rgba(0,0,0,0.45)',
+        'background:#FFFFFF',
+        '-webkit-touch-callout:default',
+        'user-select:auto',
+        '-webkit-user-select:auto',
+        'pointer-events:auto',
+    ].join(';');
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:10px;width:100%;max-width:320px;';
+
+    const downloadLink = document.createElement('a');
+    downloadLink.href = dataUrl;
+    downloadLink.download = `${fileName}.png`;
+    downloadLink.textContent = '파일 다운로드 시도';
+    downloadLink.style.cssText = [
+        'flex:1',
+        'text-align:center',
+        'padding:12px 14px',
+        'border-radius:12px',
+        'background:#FFFFFF',
+        'color:#0F172A',
+        'font-size:13px',
+        'font-weight:800',
+        'text-decoration:none',
+        'box-sizing:border-box',
+    ].join(';');
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '닫기';
+    closeBtn.style.cssText = [
+        'padding:12px 20px',
+        'border-radius:12px',
+        'background:#1E293B',
+        'color:#F8FAFC',
+        'border:1px solid #334155',
+        'font-size:13px',
+        'font-weight:700',
+        'cursor:pointer',
+    ].join(';');
+    closeBtn.addEventListener('click', closeModal);
+
+    actions.appendChild(downloadLink);
+    actions.appendChild(closeBtn);
+    overlay.appendChild(header);
+    overlay.appendChild(img);
+    overlay.appendChild(actions);
+    document.body.appendChild(overlay);
+}
+
 async function waitForAssetsReady(element: HTMLElement): Promise<void> {
     if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
         await (document as any).fonts.ready.catch(() => undefined);
@@ -43,7 +156,78 @@ async function waitForAssetsReady(element: HTMLElement): Promise<void> {
     );
 }
 
-function normalizeClonedOffscreenAncestors(clonedDoc: Document, clonedEl: HTMLElement): void {
+/**
+ * html2canvas 1.4.1은 CSS object-fit(contain/cover)을 무시하고 이미지를 강제로 늘리므로,
+ * 캡처 전 오프스크린 캔버스에 비율을 유지해 2배 해상도 PNG data URL로 프리베이킹한다.
+ */
+async function prepareFittedImageDataUrls(element: HTMLElement): Promise<string[]> {
+    const imgs = Array.from(element.querySelectorAll('img'));
+    return imgs.map((img) => {
+        try {
+            if (!img.complete || img.naturalWidth === 0 || img.naturalHeight === 0) {
+                return '';
+            }
+            const computed = window.getComputedStyle(img);
+            const objectFit = computed.objectFit || 'fill';
+            if (objectFit !== 'contain' && objectFit !== 'cover') {
+                return '';
+            }
+            const rect = img.getBoundingClientRect();
+            const targetW = Math.round(rect.width || img.offsetWidth || img.naturalWidth);
+            const targetH = Math.round(rect.height || img.offsetHeight || img.naturalHeight);
+            if (targetW <= 0 || targetH <= 0) return '';
+
+            const canvas = document.createElement('canvas');
+            const bakeScale = 2;
+            canvas.width = targetW * bakeScale;
+            canvas.height = targetH * bakeScale;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return '';
+
+            const natRatio = img.naturalWidth / img.naturalHeight;
+            const boxRatio = targetW / targetH;
+
+            if (objectFit === 'contain') {
+                let drawW = canvas.width;
+                let drawH = canvas.height;
+                let offsetX = 0;
+                let offsetY = 0;
+                if (natRatio > boxRatio) {
+                    drawH = canvas.width / natRatio;
+                    offsetY = (canvas.height - drawH) / 2;
+                } else {
+                    drawW = canvas.height * natRatio;
+                    offsetX = (canvas.width - drawW) / 2;
+                }
+                ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+            } else {
+                // cover
+                let sx = 0;
+                let sy = 0;
+                let sw = img.naturalWidth;
+                let sh = img.naturalHeight;
+                if (natRatio > boxRatio) {
+                    sw = img.naturalHeight * boxRatio;
+                    sx = (img.naturalWidth - sw) / 2;
+                } else {
+                    sh = img.naturalWidth / boxRatio;
+                    sy = (img.naturalHeight - sh) / 2;
+                }
+                ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+            }
+
+            return canvas.toDataURL('image/png');
+        } catch {
+            return '';
+        }
+    });
+}
+
+function normalizeClonedOffscreenAncestors(
+    clonedDoc: Document,
+    clonedEl: HTMLElement,
+    fittedDataUrls?: string[]
+): void {
     clonedDoc.documentElement.scrollTop = 0;
     clonedDoc.body.scrollTop = 0;
 
@@ -61,6 +245,18 @@ function normalizeClonedOffscreenAncestors(clonedDoc: Document, clonedEl: HTMLEl
             parent.style.zIndex = '99999';
         }
         parent = parent.parentElement;
+    }
+
+    if (fittedDataUrls && fittedDataUrls.length > 0) {
+        const clonedImgs = Array.from(clonedEl.querySelectorAll('img'));
+        clonedImgs.forEach((clonedImg, idx) => {
+            const fitted = fittedDataUrls[idx];
+            if (fitted) {
+                clonedImg.removeAttribute('crossorigin');
+                clonedImg.src = fitted;
+                clonedImg.style.objectFit = 'fill';
+            }
+        });
     }
 
     clonedEl.setAttribute('data-export-root', 'true');
@@ -114,8 +310,18 @@ async function exportCanvasAsPng(
                                 resolve(false);
                                 return;
                             }
-                            console.log('Share canceled or failed, falling back to download:', shareError);
+                            console.log('Share canceled or failed, falling back:', shareError);
                         }
+                    }
+
+                    // 인앱 브라우저(Instagram/Threads/KakaoTalk 등)에서는 길게 눌러 저장 모달을 띄운다
+                    if (isInAppBrowser()) {
+                        const dataUrl = canvas.toDataURL('image/png');
+                        openInAppImageSaveModal(dataUrl, fileName, shareOptions?.title);
+                        canvas.width = 0;
+                        canvas.height = 0;
+                        resolve(true);
+                        return;
                     }
 
                     const url = URL.createObjectURL(blob);
@@ -141,7 +347,7 @@ async function exportCanvasAsPng(
 }
 
 /**
- * 특정 HTML 요소를 고화질 PNG 이미지로 캡처하여 디바이스 네이티브 공유 또는 다운로드를 수행합니다.
+ * 특정 HTML 요소를 고화질 PNG 이미지로 캡처하여 디바이스 네이티브 공유, 인앱 길게 눌러 저장 모달, 또는 다운로드를 수행합니다.
  */
 export const generateImage = async (
     element: HTMLElement,
@@ -151,6 +357,7 @@ export const generateImage = async (
 ): Promise<boolean> => {
     try {
         await waitForAssetsReady(element);
+        const fittedDataUrls = await prepareFittedImageDataUrls(element);
 
         const width = element.offsetWidth || 1080;
         const height = element.offsetHeight || 1920;
@@ -181,7 +388,7 @@ export const generateImage = async (
             scrollY: 0,
             imageTimeout: 15000,
             onclone: (clonedDoc, clonedEl) => {
-                normalizeClonedOffscreenAncestors(clonedDoc, clonedEl);
+                normalizeClonedOffscreenAncestors(clonedDoc, clonedEl, fittedDataUrls);
             },
         });
 
@@ -203,6 +410,7 @@ export const generateReportImage = async (
 ): Promise<boolean> => {
     try {
         await waitForAssetsReady(element);
+        const fittedDataUrls = await prepareFittedImageDataUrls(element);
 
         const targetWidth = 780;
         const accentColor = options.accentColor || '#0F172A';
@@ -224,6 +432,18 @@ export const generateReportImage = async (
             onclone: (clonedDoc, clonedEl) => {
                 clonedDoc.documentElement.scrollTop = 0;
                 clonedDoc.body.scrollTop = 0;
+
+                if (fittedDataUrls.length > 0) {
+                    const clonedImgs = Array.from(clonedEl.querySelectorAll('img'));
+                    clonedImgs.forEach((clonedImg, idx) => {
+                        const fitted = fittedDataUrls[idx];
+                        if (fitted) {
+                            clonedImg.removeAttribute('crossorigin');
+                            clonedImg.src = fitted;
+                            clonedImg.style.objectFit = 'fill';
+                        }
+                    });
+                }
 
                 const wrapper = clonedDoc.createElement('div');
                 wrapper.setAttribute('data-export-root', 'true');

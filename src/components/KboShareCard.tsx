@@ -23,7 +23,10 @@ const KboShareCard = forwardRef<HTMLDivElement, KboShareCardProps>(({ result, se
     const teamInfo = getTeamInfo(selectedTeam);
     const primaryColor = teamInfo?.primaryColor || '#0F172A';
 
-    // score와 winFairyScore가 스트리밍 중인 경우를 대비해 기본값 설정
+    const safeTeamName =
+        !selectedTeam || selectedTeam === '없음' || selectedTeam === '없음 (아직 없음)'
+            ? '추천 구단'
+            : selectedTeam;
     const score = typeof result.score === 'number' ? result.score : 0;
     const winFairyScore = typeof result.winFairyScore === 'number' ? result.winFairyScore : 0;
     const safeUserName = truncateText(stripMarkdown(userName || '사용자'), 10) || '사용자';
@@ -144,7 +147,7 @@ const KboShareCard = forwardRef<HTMLDivElement, KboShareCardProps>(({ result, se
                     <h2
                         style={{
                             margin: 0,
-                            fontSize: selectedTeam.length > 8 ? '68px' : '78px',
+                            fontSize: safeTeamName.length > 8 ? '68px' : '78px',
                             fontWeight: 700,
                             lineHeight: 1.22,
                             letterSpacing: '-0.02em',
@@ -154,7 +157,7 @@ const KboShareCard = forwardRef<HTMLDivElement, KboShareCardProps>(({ result, se
                             wordBreak: 'keep-all',
                         }}
                     >
-                        {selectedTeam} 궁합
+                        {safeTeamName} 궁합
                     </h2>
                 </div>
             </div>
@@ -323,12 +326,12 @@ const KboShareCard = forwardRef<HTMLDivElement, KboShareCardProps>(({ result, se
                     style={{
                         fontSize: '12px',
                         fontWeight: 700,
-                        letterSpacing: '0.28em',
+                        letterSpacing: '0.2em',
                         lineHeight: 1.4,
                         color: '#64748B',
                     }}
                 >
-                    MBTIJU 특별 리포트
+                    MBTIJU · www.mbtiju.com
                 </span>
             </div>
         </div>

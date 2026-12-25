@@ -77,7 +77,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         onError: (err) => {
             console.error('[JamidusuPage] Analysis failed:', err);
             if (isUsedReceiptError(err)) {
-                removePaidServiceTicketByReceipt(receiptTokenRef.current);
+                removePaidServiceTicketByReceipt(receiptTokenRef.current, { purgeAll: true });
                 receiptTokenRef.current = null;
             }
             setError('분석 중 일시적인 오류가 발생했습니다. 아래 [다시 시도하기]를 눌러 주세요.');

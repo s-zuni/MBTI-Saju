@@ -15,6 +15,8 @@ export type FunnelEvent =
     | 'checkout_success'
     | 'checkout_resume_click'
     | 'kakao_consult_click'
+    | 'kakao_consult_form_click'
+    | 'kakao_consult_online_submit'
     | 'hero_free_preview_click'
     | 'hero_today_fortune_free_click'
     | 'free_preview_calculate'
@@ -34,7 +36,15 @@ export type FunnelEvent =
     | 'ny_event_cta_view'
     | 'ny_event_report_click'
     | 'ny_event_report_paid'
-    | 'ny_event_kakao_copy';
+    | 'ny_event_kakao_copy'
+    | 'bundle_pass_use'
+    | 'bundle_checkout_click'
+    | 'inline_followup_chat_click'
+    | 'fortune_2027_card_download'
+    | 'fortune_alert_subscribe'
+    | 'saju_mate_couple_card_download'
+    | 'wiki_page_view'
+    | 'wiki_cta_click';
 
 export interface EcommerceItem {
     item_id: string;
@@ -167,6 +177,7 @@ export const getServiceItemCategory = (serviceType?: string | null): string => {
     const upper = String(serviceType || '').toUpperCase();
     if (upper === 'DEEPREPORT_ZH') return 'deep_report_zh';
     if (upper.startsWith('DEEPREPORT')) return 'deep_report';
+    if (upper.startsWith('BUNDLE_')) return 'bundle_pass';
     if (
         upper === 'MBTI_SAJU' ||
         upper === 'REGENERATE_MBTI_SAJU' ||

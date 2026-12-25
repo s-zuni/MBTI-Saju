@@ -26,6 +26,7 @@ const Footer = () => {
 
         <div className="flex flex-col items-start md:items-end gap-4 text-sm text-slate-500">
           <div className="flex flex-wrap gap-6 font-medium">
+            <a href="/wiki" className="hover:text-indigo-600 transition-colors">사주 × MBTI 도감</a>
             <a href="/pricing" className="hover:text-indigo-600 transition-colors">이용요금 안내</a>
             <a href="/support" className="hover:text-indigo-600 transition-colors">고객센터</a>
             <a href="/terms" className="hover:text-indigo-600 transition-colors">이용약관</a>

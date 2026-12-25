@@ -1,10 +1,25 @@
-import { ServiceType, SERVICE_NAMES, getServicePrice } from '../config/creditConfig';
+import {
+  ServiceType,
+  SERVICE_NAMES,
+  getServicePrice,
+  isBundleServiceType,
+  getBundlesCoveringService,
+} from '../config/creditConfig';
 import { requestPayment, PaymentResponse } from '../payment';
 import { supabase } from '../supabaseClient';
-import { getServiceItemCategory, trackBeginCheckout } from './analytics';
+import { getServiceItemCategory, track, trackBeginCheckout } from './analytics';
 
 const PENDING_ORDER_KEY = 'mbtiju_pending_service_order';
 const PAID_TICKETS_KEY = 'mbtiju_paid_service_tickets';
+export const BUNDLE_CHANGE_EVENT = 'mbtiju_bundle_ticket_change';
+
+const dispatchBundleChange = () => {
+  try {
+    window.dispatchEvent(new CustomEvent(BUNDLE_CHANGE_EVENT));
+  } catch {
+    // ignore
+  }
+};
 
 const DEFAULT_RETURN_PATHS: Partial<Record<ServiceType, string>> = {
   FORTUNE_TODAY: '/myluck?type=today',
@@ -29,6 +44,8 @@ const DEFAULT_RETURN_PATHS: Partial<Record<ServiceType, string>> = {
   LOVE_REUNION: '/relationship?type=reunion',
   LOVE_CRUSH: '/relationship?type=crush',
   SAJU_MATE: '/mate',
+  BUNDLE_NEWYEAR_2027: '/pricing?bundle=newyear',
+  BUNDLE_LOVE_3: '/pricing?bundle=love',
 };
 
 export interface PendingServiceOrder<T = any> {
@@ -112,6 +129,7 @@ export function promotePendingOrderToTicket(
       tickets[enriched.serviceType] = enriched;
       localStorage.setItem(PAID_TICKETS_KEY, JSON.stringify(tickets));
       localStorage.removeItem(PENDING_ORDER_KEY);
+      if (isBundleServiceType(enriched.serviceType)) dispatchBundleChange();
       return enriched;
     }
 
@@ -130,6 +148,7 @@ export function promotePendingOrderToTicket(
       };
       tickets[svcType] = recovered;
       localStorage.setItem(PAID_TICKETS_KEY, JSON.stringify(tickets));
+      if (isBundleServiceType(svcType)) dispatchBundleChange();
       return recovered;
     }
   } catch {
@@ -186,24 +205,86 @@ export function removePaidServiceTicket(serviceType: ServiceType, orderId?: stri
   }
 }
 
+export function getActiveBundleTickets(): PendingServiceOrder[] {
+  try {
+    const rawTickets = localStorage.getItem(PAID_TICKETS_KEY);
+    if (!rawTickets) return [];
+    const tickets: Record<string, PendingServiceOrder> = JSON.parse(rawTickets);
+    return Object.values(tickets)
+      .filter(
+        (t) =>
+          Boolean(t) &&
+          isBundleServiceType(t.serviceType) &&
+          Boolean(t.receiptToken) &&
+          (t.remainingUses ?? 0) > 0
+      )
+      .sort((a, b) => (b.remainingUses ?? 0) - (a.remainingUses ?? 0));
+  } catch {
+    return [];
+  }
+}
+
+export function findCoveringBundleTicket(serviceType: ServiceType): PendingServiceOrder | null {
+  if (isBundleServiceType(serviceType)) return null;
+  const coveringBundleTypes = getBundlesCoveringService(serviceType);
+  if (coveringBundleTypes.length === 0) return null;
+  const active = getActiveBundleTickets();
+  // 좁은 범위 패스(연애·궁합 3회)를 먼저 소진해 올인원 5회 패스를 아껴 준다.
+  const priority = coveringBundleTypes.includes('BUNDLE_LOVE_3')
+    ? ['BUNDLE_LOVE_3', 'BUNDLE_NEWYEAR_2027']
+    : coveringBundleTypes;
+  for (const bundleType of priority) {
+    const found = active.find((t) => t.serviceType === bundleType);
+    if (found) return found;
+  }
+  return null;
+}
+
 /**
- * 영수증 토큰이 일치하는 티켓을 삭제한다. 결과 생성 성공 시 호출한다.
- * (페이지마다 서비스 타입/주문번호를 따로 들고 있을 필요가 없도록 토큰으로 식별)
+ * 영수증 토큰이 일치하는 티켓을 삭제(또는 다회권 번들인 경우 잔여 횟수를 1회 차감)한다.
+ * - 서버에서 402 INVALID_OR_USED_RECEIPT 거절 시에는 options.purgeAll=true로 부모 번들까지 정리한다.
+ * - 일반 1회 AI 생성 성공 시에는 자식 티켓 키를 삭제하고, 부모 번들은 remainingUses - 1만 반영한다.
  */
-export function removePaidServiceTicketByReceipt(receiptToken?: string | null): void {
+export function removePaidServiceTicketByReceipt(
+  receiptToken?: string | null,
+  options?: { purgeAll?: boolean }
+): void {
   if (!receiptToken) return;
   try {
     const rawTickets = localStorage.getItem(PAID_TICKETS_KEY);
     if (!rawTickets) return;
     const tickets: Record<string, PendingServiceOrder> = JSON.parse(rawTickets);
     let changed = false;
+    let bundleChanged = false;
+    const purgeAll = Boolean(options?.purgeAll);
+
     for (const key of Object.keys(tickets)) {
-      if (tickets[key]?.receiptToken === receiptToken) {
+      const ticket = tickets[key];
+      if (!ticket || ticket.receiptToken !== receiptToken) continue;
+
+      if (isBundleServiceType(ticket.serviceType)) {
+        if (purgeAll) {
+          delete tickets[key];
+          changed = true;
+          bundleChanged = true;
+        } else {
+          const nextUses = (ticket.remainingUses ?? 1) - 1;
+          if (nextUses > 0) {
+            tickets[key] = { ...ticket, remainingUses: nextUses };
+          } else {
+            delete tickets[key];
+          }
+          changed = true;
+          bundleChanged = true;
+        }
+      } else {
         delete tickets[key];
         changed = true;
       }
     }
+
     if (changed) localStorage.setItem(PAID_TICKETS_KEY, JSON.stringify(tickets));
+    if (bundleChanged) dispatchBundleChange();
   } catch {
     // ignore
   }
@@ -262,6 +343,33 @@ export async function startServicePayment<T = any>(params: {
     failPath = '/payment/fail',
   } = params;
   const safeCustomerName = (customerName || '').trim() || '비회원';
+
+  // 다회권 번들 패스가 커버하는 990원 서비스라면 추가 결제 없이 패스 1회 사용 여부 확인
+  if (!isBundleServiceType(serviceType)) {
+    const bundle = findCoveringBundleTicket(serviceType);
+    if (bundle && bundle.receiptToken) {
+      const usePass = window.confirm(
+        `보유 중인 [${bundle.serviceName}] (잔여 ${bundle.remainingUses}회) 중 1회를 사용하여 추가 결제 없이 바로 분석을 시작할까요?`
+      );
+      if (usePass) {
+        const childTicket: PendingServiceOrder<T> = {
+          orderId: bundle.orderId,
+          serviceType,
+          serviceName,
+          price: 0,
+          returnPath,
+          payload,
+          receiptToken: bundle.receiptToken,
+          remainingUses: 1,
+          createdAt: Date.now(),
+        };
+        savePaidServiceTicket(childTicket);
+        track('bundle_pass_use', { bundleType: bundle.serviceType, targetService: serviceType });
+        window.location.assign(returnPath);
+        return { success: true };
+      }
+    }
+  }
 
   const orderId = `SVC_${serviceType}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const customerKey = `GUEST_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;

@@ -11,7 +11,8 @@ import {
     MessageCircle,
     ShoppingBag,
     Truck,
-    Star
+    Star,
+    Megaphone
 } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 
@@ -33,6 +34,7 @@ const AdminSidebar: React.FC = () => {
         { name: '심층 리포트 관리', icon: <FileText size={20} />, path: '/admin/deep-reports' },
         { name: '카톡 1:1 상담 관리', icon: <MessageSquare size={20} />, path: '/admin/consultations' },
         { name: '고객 문의 / 환불', icon: <MessageCircle size={20} />, path: '/admin/inquiries' },
+        { name: '마케팅 / 쿠폰 / CRM', icon: <Megaphone size={20} />, path: '/admin/marketing' },
         { name: '사용자 리뷰 관리', icon: <Star size={20} />, path: '/admin/reviews' },
         { name: '회원 관리', icon: <Users size={20} />, path: '/admin/users' },
         { name: '단가 / 운영 정책', icon: <Settings size={20} />, path: '/admin/plans' },

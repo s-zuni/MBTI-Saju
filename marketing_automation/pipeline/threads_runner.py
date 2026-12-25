@@ -342,6 +342,15 @@ def main():
     print(f"🎉 Threads 타래 게시 성공! 링크: {permalink}")
     print("=" * 65)
 
+    # 2.5 X(트위터) 동시 발행 (시크릿 설정 시에만 동작, 실패해도 Threads 성공 흐름 유지)
+    try:
+        from pipeline.x_publisher import publish_x_thread
+        x_res = publish_x_thread(thread.posts)
+        if x_res.get("success") and x_res.get("url"):
+            tg_notify(f"🐦 <b>[X 동시 발행 완료]</b>\n<a href=\"{x_res['url']}\">{x_res['url']}</a>")
+    except Exception as x_err:
+        print(f"[X][WARN] 동시 발행 예외(무시): {x_err}")
+
     # 3. 발행 완료 직후 남은 시트 대기 행이 0건이면 다음 30일치 사전 자동 작성
     try:
         updated_recent = [thread.posts[0]] + recent_texts

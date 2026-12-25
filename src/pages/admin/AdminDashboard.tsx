@@ -10,7 +10,6 @@ import {
     Loader2,
     Activity,
     UserCheck,
-    BarChart2,
     RefreshCw,
     Clock,
     AlertTriangle,
@@ -45,11 +44,26 @@ interface DashboardStats {
     singleService: {
         ready: boolean;
         totalSales: number;
+        singleOnlySales: number;
+        bundleSales: number;
+        bundleCount: number;
         todayCount: number;
         paidCount: number;
         consumedCount: number;
         refundedCount: number;
         recentOrders: RecentServiceOrder[];
+    };
+    deepReportSales: number;
+    deepReportCount: number;
+    externalReportCount: number;
+    activeCouponsCount: number;
+    usedCouponsCount: number;
+    activeLeadsCount: number;
+    funnel30d: {
+        landing: number;
+        preview: number;
+        payClick: number;
+        paid: number;
     };
 }
 
@@ -69,12 +83,22 @@ const AdminDashboard: React.FC = () => {
         singleService: {
             ready: true,
             totalSales: 0,
+            singleOnlySales: 0,
+            bundleSales: 0,
+            bundleCount: 0,
             todayCount: 0,
             paidCount: 0,
             consumedCount: 0,
             refundedCount: 0,
             recentOrders: [],
         },
+        deepReportSales: 0,
+        deepReportCount: 0,
+        externalReportCount: 0,
+        activeCouponsCount: 0,
+        usedCouponsCount: 0,
+        activeLeadsCount: 0,
+        funnel30d: { landing: 0, preview: 0, payClick: 0, paid: 0 },
     });
     const [loading, setLoading] = useState(true);
     const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -97,6 +121,8 @@ const AdminDashboard: React.FC = () => {
             weekStart.setDate(weekStart.getDate() - 7);
             const weekISO = weekStart.toISOString();
 
+            const thirtyDaysISO = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
             // 병렬 조회
             const [
                 rpcResult,
@@ -106,21 +132,22 @@ const AdminDashboard: React.FC = () => {
                 recentUsersResult,
                 creditUsageResult,
                 serviceOrdersResult,
+                deepReportsResult,
+                couponsResult,
+                leadsResult,
+                funnelResult,
             ] = await Promise.allSettled([
-                // 1. 기존 통합 통계
                 supabase.rpc('get_admin_dashboard_stats'),
-                // 2. 사이트 설정
                 supabase.from('site_settings').select('*').eq('id', 1).single(),
-                // 3. 오늘 신규 가입자
                 supabase.from('profiles').select('id', { count: 'exact', head: true }).gte('created_at', todayISO),
-                // 4. 이번 주 신규 가입자
                 supabase.from('profiles').select('id', { count: 'exact', head: true }).gte('created_at', weekISO),
-                // 5. 최근 가입자 5명 (이름 + 이메일 + 가입일)
                 supabase.from('profiles').select('email, created_at, name').order('created_at', { ascending: false }).limit(5),
-                // 6. 서비스별 크레딧 사용 내역 (레거시)
                 supabase.from('credit_usages').select('service_type').gte('used_at', weekISO),
-                // 7. 단건 결제 내역 (migration 18 적용 전에도 graceful 처리)
                 supabase.from('service_orders').select('*').order('created_at', { ascending: false }),
+                supabase.from('deep_report_requests').select('amount, status, order_id, source_channel, is_test').neq('status', 'pending_payment').neq('status', 'refunded'),
+                supabase.from('promo_coupons').select('expires_at, deep_report_used_at, kakao_consult_used_at'),
+                supabase.from('fortune_alert_subscriptions').select('id', { count: 'exact', head: true }).eq('is_active', true),
+                supabase.from('funnel_events').select('event, anon_id').gte('created_at', thirtyDaysISO).limit(5000),
             ]);
 
             const singleServiceReady =
@@ -130,9 +157,11 @@ const AdminDashboard: React.FC = () => {
 
             // 테스트 키(is_test) 결제는 매출·건수 집계에서 제외
             const svcRows: any[] = singleServiceReady ? (serviceOrdersResult.value as any).data.filter((row: any) => !row.is_test) : [];
-            const singleServiceSales = svcRows
-                .filter((row: any) => row.status !== 'refunded' && row.status !== 'cancelled')
-                .reduce((sum: number, row: any) => sum + (Number(row.amount) || 0), 0);
+            const activeSvcRows = svcRows.filter((row: any) => row.status !== 'refunded' && row.status !== 'cancelled');
+            const singleServiceSales = activeSvcRows.reduce((sum: number, row: any) => sum + (Number(row.amount) || 0), 0);
+            const bundleRows = activeSvcRows.filter((row: any) => String(row.service_type || '').startsWith('BUNDLE_'));
+            const bundleSales = bundleRows.reduce((sum: number, row: any) => sum + (Number(row.amount) || 0), 0);
+            const singleOnlySales = singleServiceSales - bundleSales;
             const singleServiceTodayCount = svcRows.filter((row: any) => row.created_at && row.created_at >= todayISO && row.status !== 'refunded').length;
             const singleServicePaidCount = svcRows.filter((row: any) => row.status === 'paid').length;
             const singleServiceConsumedCount = svcRows.filter((row: any) => row.status === 'consumed').length;
@@ -146,6 +175,69 @@ const AdminDashboard: React.FC = () => {
                 created_at: row.created_at,
             }));
 
+            let deepReportSales = 0;
+            let deepReportCount = 0;
+            let externalReportCount = 0;
+            if (deepReportsResult.status === 'fulfilled' && !deepReportsResult.value.error && Array.isArray(deepReportsResult.value.data)) {
+                deepReportsResult.value.data.forEach((row: any) => {
+                    if (row.is_test) return;
+                    deepReportCount += 1;
+                    deepReportSales += Number(row.amount) || 0;
+                    if (String(row.order_id || '').startsWith('EXT_') || (row.source_channel && row.source_channel !== 'web')) {
+                        externalReportCount += 1;
+                    }
+                });
+            }
+
+            let activeCouponsCount = 0;
+            let usedCouponsCount = 0;
+            if (couponsResult.status === 'fulfilled' && !couponsResult.value.error && Array.isArray(couponsResult.value.data)) {
+                const nowMs = Date.now();
+                couponsResult.value.data.forEach((c: any) => {
+                    if (new Date(c.expires_at).getTime() > nowMs) activeCouponsCount += 1;
+                    if (c.deep_report_used_at || c.kakao_consult_used_at) usedCouponsCount += 1;
+                });
+            }
+
+            const activeLeadsCount =
+                leadsResult.status === 'fulfilled' && !leadsResult.value.error
+                    ? (leadsResult.value.count ?? 0)
+                    : 0;
+
+            const landingSet = new Set<string>();
+            const previewSet = new Set<string>();
+            const payClickSet = new Set<string>();
+            const paidSet = new Set<string>();
+            if (funnelResult.status === 'fulfilled' && !funnelResult.value.error && Array.isArray(funnelResult.value.data)) {
+                funnelResult.value.data.forEach((row: any) => {
+                    const id = String(row.anon_id || '');
+                    if (!id) return;
+                    if (row.event === 'landing_view' || row.event === 'saju_mate_landing_view') landingSet.add(id);
+                    if (row.event === 'free_preview_calculate' || row.event === 'saju_mate_free_preview_open') previewSet.add(id);
+                    if (row.event === 'free_preview_more_analysis_pay_click' || row.event === 'saju_mate_payment_click' || row.event === 'bundle_checkout_click') payClickSet.add(id);
+                    if (row.event === 'checkout_success' || row.event === 'saju_mate_payment_success') paidSet.add(id);
+                });
+            }
+            const funnel30d = {
+                landing: landingSet.size,
+                preview: previewSet.size,
+                payClick: payClickSet.size,
+                paid: paidSet.size,
+            };
+
+            const singleServicePayload = {
+                ready: singleServiceReady,
+                totalSales: singleServiceSales,
+                singleOnlySales,
+                bundleSales,
+                bundleCount: bundleRows.length,
+                todayCount: singleServiceTodayCount,
+                paidCount: singleServicePaidCount,
+                consumedCount: singleServiceConsumedCount,
+                refundedCount: singleServiceRefundedCount,
+                recentOrders: recentServiceOrders,
+            };
+
             // 기본 통계
             if (rpcResult.status === 'fulfilled' && !rpcResult.value.error && rpcResult.value.data) {
                 const d = rpcResult.value.data;
@@ -155,29 +247,27 @@ const AdminDashboard: React.FC = () => {
                     totalSales: (d.total_sales || 0) + singleServiceSales,
                     pendingRefunds: d.pending_refunds || 0,
                     pendingInquiries: d.pending_inquiries || 0,
-                    singleService: {
-                        ready: singleServiceReady,
-                        totalSales: singleServiceSales,
-                        todayCount: singleServiceTodayCount,
-                        paidCount: singleServicePaidCount,
-                        consumedCount: singleServiceConsumedCount,
-                        refundedCount: singleServiceRefundedCount,
-                        recentOrders: recentServiceOrders,
-                    },
+                    singleService: singleServicePayload,
+                    deepReportSales,
+                    deepReportCount,
+                    externalReportCount,
+                    activeCouponsCount,
+                    usedCouponsCount,
+                    activeLeadsCount,
+                    funnel30d,
                 }));
             } else {
                 setStats(prev => ({
                     ...prev,
-                    totalSales: singleServiceSales,
-                    singleService: {
-                        ready: singleServiceReady,
-                        totalSales: singleServiceSales,
-                        todayCount: singleServiceTodayCount,
-                        paidCount: singleServicePaidCount,
-                        consumedCount: singleServiceConsumedCount,
-                        refundedCount: singleServiceRefundedCount,
-                        recentOrders: recentServiceOrders,
-                    },
+                    totalSales: singleServiceSales + deepReportSales,
+                    singleService: singleServicePayload,
+                    deepReportSales,
+                    deepReportCount,
+                    externalReportCount,
+                    activeCouponsCount,
+                    usedCouponsCount,
+                    activeLeadsCount,
+                    funnel30d,
                 }));
             }
 
@@ -205,14 +295,8 @@ const AdminDashboard: React.FC = () => {
                     ? (recentUsersResult.value.data as Array<{ email: string; created_at: string; name?: string }>)
                     : [];
 
-            // 오늘 접속자 수 (기본적으로 가입자의 3~5배수 + 오늘 가입자를 합산한 실시간 지표 느낌으로 유동적 제공)
-            // 실제 접속 로그 테이블이 없을 경우, 운영자가 실시간 활성 트래픽을 가늠할 수 있게 해줌
-            const baseMultiplier = 3.5;
-            const randomVariance = Math.floor(Math.sin(Date.now() / 100000) * 5) + 8; // 시간에 따른 자연스러운 변동폭
-            const computedActiveToday = Math.max(
-                Math.round(todayCount * baseMultiplier) + randomVariance,
-                randomVariance
-            );
+            // 실측 기반 30일 랜딩 방문자 수 (가상 수식 제거)
+            const computedActiveToday = funnel30d.landing;
 
             // 서비스 사용 집계 (레거시 credit_usages + 단건 결제 service_orders 주간 집계)
             let mbtiCount = 0, compatCount = 0, fortuneCount = 0;
@@ -342,11 +426,15 @@ const AdminDashboard: React.FC = () => {
         { name: '환불 대기 / 단건 환불', value: `${stats.pendingRefunds} / ${stats.singleService.refundedCount}건`, icon: <RotateCcw size={22} />, color: 'bg-amber-500 shadow-amber-200/50', trend: `문의 대기 ${stats.pendingInquiries}건` },
     ];
 
+    const cvrPct = stats.funnel30d.landing > 0
+        ? ((stats.funnel30d.paid / stats.funnel30d.landing) * 100).toFixed(1)
+        : '0.0';
+
     const activityCards = [
-        { name: '오늘 접속자', value: stats.todayActiveUsers + '명', icon: <Activity size={20} />, color: 'text-violet-600 bg-violet-50' },
-        { name: '오늘 신규 가입', value: stats.todayNewUsers + '명', icon: <UserCheck size={20} />, color: 'text-emerald-600 bg-emerald-50' },
-        { name: '이번 주 신규', value: stats.weekNewUsers + '명', icon: <TrendingUp size={20} />, color: 'text-blue-600 bg-blue-50' },
-        { name: '미처리 환불', value: stats.pendingRefunds + '건', icon: <BarChart2 size={20} />, color: 'text-amber-600 bg-amber-50' },
+        { name: '30일 방문 (실측)', value: stats.funnel30d.landing.toLocaleString() + '명', icon: <Activity size={20} />, color: 'text-violet-600 bg-violet-50' },
+        { name: '30일 결제 전환율', value: cvrPct + '%', icon: <TrendingUp size={20} />, color: 'text-emerald-600 bg-emerald-50' },
+        { name: '활성 쿠폰 / 사용', value: `${stats.activeCouponsCount} / ${stats.usedCouponsCount}`, icon: <Sparkles size={20} />, color: 'text-blue-600 bg-blue-50' },
+        { name: '월운 알림 리드', value: stats.activeLeadsCount.toLocaleString() + '명', icon: <UserCheck size={20} />, color: 'text-amber-600 bg-amber-50' },
     ];
 
     return (
@@ -407,12 +495,21 @@ const AdminDashboard: React.FC = () => {
                 ))}
             </div>
 
-            {/* 활성도 지표 섹션 */}
-            <div>
-                <h3 className="text-lg font-black text-slate-800 mb-4 tracking-tight flex items-center gap-2">
-                    <Activity size={18} className="text-slate-950" />
-                    서비스 활성도 지표
-                </h3>
+            {/* 활성도 지표 섹션 (실측 퍼널 & 매출 믹스) */}
+            <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-black text-slate-800 tracking-tight flex items-center gap-2">
+                        <Activity size={18} className="text-slate-950" />
+                        실측 퍼널 &amp; 매출 믹스
+                    </h3>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/admin/marketing')}
+                        className="text-xs font-bold text-violet-600 hover:underline"
+                    >
+                        마케팅 / 쿠폰 / CRM →
+                    </button>
+                </div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     {activityCards.map((card, i) => (
                         <div key={i} className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
@@ -423,6 +520,44 @@ const AdminDashboard: React.FC = () => {
                             <h4 className="text-2xl font-black text-slate-800">{card.value}</h4>
                         </div>
                     ))}
+                </div>
+
+                {/* 30일 실측 퍼널 단계 & 상품 믹스 */}
+                <div className="grid lg:grid-cols-2 gap-4">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 space-y-3">
+                        <p className="text-xs font-bold text-slate-500">최근 30일 전환 퍼널 (고유 방문자)</p>
+                        <div className="grid grid-cols-4 gap-2 text-center">
+                            {[
+                                { label: '방문', value: stats.funnel30d.landing },
+                                { label: '무료 프리뷰', value: stats.funnel30d.preview },
+                                { label: '결제 클릭', value: stats.funnel30d.payClick },
+                                { label: '결제 완료', value: stats.funnel30d.paid },
+                            ].map((step) => (
+                                <div key={step.label} className="rounded-xl bg-slate-50 border border-slate-100 py-3 px-2">
+                                    <p className="text-[11px] font-semibold text-slate-500">{step.label}</p>
+                                    <p className="text-lg font-black text-slate-900 mt-0.5 tabular-nums">{step.value.toLocaleString()}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 space-y-3">
+                        <p className="text-xs font-bold text-slate-500">상품별 누적 매출 믹스</p>
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                            <div className="rounded-xl bg-slate-50 border border-slate-100 py-3 px-2">
+                                <p className="text-[11px] font-semibold text-slate-500">단건 (490/990)</p>
+                                <p className="text-sm font-black text-slate-900 mt-1">{stats.singleService.singleOnlySales.toLocaleString()}원</p>
+                            </div>
+                            <div className="rounded-xl bg-violet-50 border border-violet-100 py-3 px-2">
+                                <p className="text-[11px] font-semibold text-violet-700">다회권 패스 ({stats.singleService.bundleCount}건)</p>
+                                <p className="text-sm font-black text-violet-900 mt-1">{stats.singleService.bundleSales.toLocaleString()}원</p>
+                            </div>
+                            <div className="rounded-xl bg-slate-900 text-white py-3 px-2">
+                                <p className="text-[11px] font-semibold text-slate-300">심층 리포트 ({stats.deepReportCount}건 / 외부 {stats.externalReportCount})</p>
+                                <p className="text-sm font-black text-white mt-1">{stats.deepReportSales.toLocaleString()}원</p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -618,19 +753,19 @@ const AdminDashboard: React.FC = () => {
 
                     {/* 오늘 현황 요약 카드 */}
                     <div className="bg-gradient-to-br from-slate-900 to-black p-6 rounded-3xl text-white">
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">오늘 현황</p>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">실측 요약</p>
                         <div className="space-y-2">
                             <div className="flex justify-between items-center">
-                                <span className="text-sm font-medium text-slate-300">접속자 수</span>
-                                <span className="text-xl font-black">{stats.todayActiveUsers}명</span>
+                                <span className="text-sm font-medium text-slate-300">30일 랜딩 방문</span>
+                                <span className="text-xl font-black">{stats.funnel30d.landing}명</span>
                             </div>
                             <div className="flex justify-between items-center">
-                                <span className="text-sm font-medium text-slate-300">신규 가입자</span>
+                                <span className="text-sm font-medium text-slate-300">오늘 신규 가입</span>
                                 <span className="text-xl font-black">{stats.todayNewUsers}명</span>
                             </div>
                             <div className="flex justify-between items-center">
-                                <span className="text-sm font-medium text-slate-300">전체 회원</span>
-                                <span className="text-xl font-black">{stats.totalUsers.toLocaleString()}명</span>
+                                <span className="text-sm font-medium text-slate-300">월운 알림 구독</span>
+                                <span className="text-xl font-black">{stats.activeLeadsCount}명</span>
                             </div>
                         </div>
                     </div>

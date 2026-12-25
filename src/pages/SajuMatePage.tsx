@@ -39,6 +39,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import SajuGrid from '../components/saju/SajuGrid';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import SajuMateShareCard from '../components/SajuMateShareCard';
+import SajuMateCoupleShareCard from '../components/SajuMateCoupleShareCard';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
 import {
@@ -206,6 +207,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
   const [searchParams] = useSearchParams();
 
   const shareRef = useRef<HTMLDivElement>(null);
+  const coupleShareRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const ticketCheckedRef = useRef(false);
   const autoPreviewAppliedRef = useRef(false);
@@ -224,7 +226,9 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
   const [hasStarted, setHasStarted] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
+  const [isDownloadingCoupleCard, setIsDownloadingCoupleCard] = useState(false);
   const [copyDone, setCopyDone] = useState(false);
+  const [freeCopyDone, setFreeCopyDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [genError, setGenError] = useState<string | null>(null);
   const [loadingMsgIdx, setLoadingMsgIdx] = useState(0);
@@ -264,6 +268,70 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
     });
   }, [calculatedSaju, profile.birthDate, profile.birthTime, profile.gender, profile.mbti]);
 
+  // 무료 바이럴 루프 전용: 숨은 본캐(mirror)만 계산해 2인 친구 케미 카드 및 초대 링크 생성 (찰떡/상극 정체는 유료 유지)
+  const previewMirrorChar = useMemo(() => {
+    if (!calculatedSaju || !profile.birthDate) return null;
+    return calculateSajuMateMatch({
+      birthDate: profile.birthDate,
+      birthTime: profile.birthTime,
+      gender: profile.gender,
+      mbti: normalizeMbtiInput(profile.mbti),
+      dayMasterKorean: calculatedSaju.dayMaster.korean,
+      elementRatio: calculatedSaju.elementRatio,
+    }).mirrorCharacter;
+  }, [calculatedSaju, profile.birthDate, profile.birthTime, profile.gender, profile.mbti]);
+
+  const previewFriendChemistry = useMemo(() => {
+    if (!friendChar || !previewMirrorChar) return null;
+    return calculateFriendMateChemistry(previewMirrorChar, friendChar);
+  }, [friendChar, previewMirrorChar]);
+
+  const handleFreeInviteLink = async () => {
+    if (!previewMirrorChar) return;
+    const shareUrl = `${window.location.origin}/mate?fromName=${encodeURIComponent(userName)}&mirror=${encodeURIComponent(previewMirrorChar.id)}&ref=mate`;
+    const shareText = `${userName}님의 말랑 사주 본캐와 2인 케미 점수를 0원으로 확인해 보세요!`;
+    track('saju_mate_link_share', { stage: 'free_preview' });
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: '말랑 사주 메이트 2인 케미 | MBTIJU', text: shareText, url: shareUrl });
+        trackShare({ method: 'web_share', contentType: 'saju_mate_free_invite', itemId: 'SAJU_MATE' });
+      } else {
+        await navigator.clipboard.writeText(shareUrl);
+        trackShare({ method: 'clipboard', contentType: 'saju_mate_free_invite', itemId: 'SAJU_MATE' });
+        setFreeCopyDone(true);
+        setTimeout(() => setFreeCopyDone(false), 2500);
+      }
+    } catch {
+      // user cancelled
+    }
+  };
+
+  const handleDownloadCoupleCard = async () => {
+    if (!coupleShareRef.current || !previewMirrorChar || !friendChar || !previewFriendChemistry) return;
+    setIsDownloadingCoupleCard(true);
+    track('saju_mate_couple_card_download', { stage: 'free_preview' });
+    try {
+      const done = await generateImage(
+        coupleShareRef.current,
+        `MBTIJU_MateChemistry_${Date.now()}`,
+        2,
+        {
+          title: '말랑 사주 메이트 2인 케미 | MBTIJU',
+          text: `${userName} × ${friendFromName} 기운 조화 점수 ${previewFriendChemistry.score}점`,
+          backgroundColor: '#FAF7F0',
+        }
+      );
+      if (done) {
+        trackFileDownload({ fileType: 'image', contentType: 'saju_mate_couple_card', itemId: 'SAJU_MATE' });
+        trackShare({ method: 'story_download', contentType: 'saju_mate_couple_card', itemId: 'SAJU_MATE' });
+      }
+    } catch {
+      alert('이미지 저장 중 오류가 발생했습니다.');
+    } finally {
+      setIsDownloadingCoupleCard(false);
+    }
+  };
+
   const { object: result, submit, isLoading } = useObject({
     api: '/api/analysis-special',
     schema: sajuMateSchema,
@@ -281,7 +349,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
     onError: (err) => {
       console.error('[SajuMatePage] AI Error:', err);
       if (isUsedReceiptError(err)) {
-        removePaidServiceTicketByReceipt(receiptTokenRef.current);
+        removePaidServiceTicketByReceipt(receiptTokenRef.current, { purgeAll: true });
         receiptTokenRef.current = null;
       }
       track('saju_mate_error');
@@ -571,7 +639,6 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
       if (done) {
         trackFileDownload({ fileType: 'image', contentType: 'saju_mate_story', itemId: 'SAJU_MATE' });
         trackShare({ method: 'story_download', contentType: 'saju_mate', itemId: 'SAJU_MATE' });
-        alert('인스타그램 스토리용 궁합 카드가 준비되었습니다!');
       }
     } catch (err) {
       console.error(err);
@@ -856,6 +923,94 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
                     </div>
                   </div>
                 </div>
+
+                {/* Free 2-Person Viral Chemistry Loop */}
+                {previewMirrorChar && (
+                  <div className="bg-[#FAF7F0] rounded-3xl border border-[#E6DFD1] p-5 sm:p-6 space-y-4">
+                    {friendChar && previewFriendChemistry ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-700">
+                            <Users className="w-4 h-4" />
+                            무료 2인 말랑 케미 결과
+                          </span>
+                          <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs font-black text-slate-900">
+                            {previewFriendChemistry.score}점
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-center gap-4 py-1">
+                          <div className="text-center">
+                            <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 p-1 mx-auto">
+                              <img src={previewMirrorChar.imagePath} alt={previewMirrorChar.name} className="w-full h-full object-contain" />
+                            </div>
+                            <p className="text-xs font-bold text-slate-900 mt-1.5">{userName} ({previewMirrorChar.name})</p>
+                          </div>
+                          <span className="text-lg font-black text-slate-400">×</span>
+                          <div className="text-center">
+                            <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 p-1 mx-auto">
+                              <img src={friendChar.imagePath} alt={friendChar.name} className="w-full h-full object-contain" />
+                            </div>
+                            <p className="text-xs font-bold text-slate-900 mt-1.5">{friendFromName} ({friendChar.name})</p>
+                          </div>
+                        </div>
+                        <div className="bg-white rounded-2xl border border-[#E6DFD1] p-4 space-y-1.5 text-center">
+                          <p className="text-sm font-black text-slate-900">{previewFriendChemistry.relationLabel}</p>
+                          <p className="text-xs text-slate-600 leading-relaxed break-keep">{previewFriendChemistry.summary}</p>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            disabled={isDownloadingCoupleCard}
+                            onClick={handleDownloadCoupleCard}
+                            className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                          >
+                            {isDownloadingCoupleCard ? <Loader2 className="w-4 h-4 animate-spin" /> : <Instagram className="w-4 h-4" />}
+                            <span>2인 케미 스토리 카드 무료 저장</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleFreeInviteLink}
+                            className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Share2 className="w-4 h-4" />
+                            <span>{freeCopyDone ? '초대 링크 복사됨!' : '다른 친구도 초대하기'}</span>
+                          </button>
+                        </div>
+                        <div className="fixed left-[-9999px] top-0 pointer-events-none" aria-hidden="true">
+                          <SajuMateCoupleShareCard
+                            ref={coupleShareRef}
+                            myName={userName}
+                            myChar={previewMirrorChar}
+                            friendName={friendFromName}
+                            friendChar={friendChar}
+                            chemistryScore={previewFriendChemistry.score}
+                            chemistryTitle={previewFriendChemistry.relationLabel}
+                            chemistrySummary={previewFriendChemistry.summary}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <p className="text-sm font-bold text-slate-900">
+                            친구 · 연인과 2인 말랑 케미 0원 확인하기
+                          </p>
+                          <p className="text-xs text-slate-600 leading-relaxed break-keep">
+                            아래 초대 링크를 보내면 상대방이 생년월일만 입력해 두 사람의 케미 점수와 9:16 스토리 카드를 무료로 저장할 수 있습니다.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleFreeInviteLink}
+                          className="shrink-0 px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Share2 className="w-4 h-4" />
+                          <span>{freeCopyDone ? '링크 복사 완료' : '초대 링크 복사'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* 잠금 실루엣 티저 카드 2장 + 990원 결제 CTA */}
                 <div className="bg-white rounded-3xl border-2 border-rose-200/90 shadow-lg shadow-rose-100/50 p-5 sm:p-7 space-y-6">

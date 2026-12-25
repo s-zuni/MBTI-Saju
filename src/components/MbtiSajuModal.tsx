@@ -68,7 +68,7 @@ const MbtiSajuModal: React.FC<MbtiSajuModalProps> = ({ isOpen, onClose, onNaviga
     onError: (err) => {
       console.error('MbtiSaju Analysis Error:', err);
       if (isUsedReceiptError(err)) {
-        removePaidServiceTicketByReceipt(receiptTokenRef.current);
+        removePaidServiceTicketByReceipt(receiptTokenRef.current, { purgeAll: true });
         receiptTokenRef.current = null;
       }
     }

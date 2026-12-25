@@ -39,6 +39,7 @@ import AuthCallback from './components/auth/AuthCallback';
 // Lazy load modals for better initial performance
 import FreePreview from './components/FreePreview';
 import KakaoConsultCard from './components/KakaoConsultCard';
+import ActiveBundleBar from './components/ActiveBundleBar';
 import { useGuestProfile } from './hooks/useGuestProfile';
 import { trackOnce, trackPageView, captureSessionAttribution, syncUserProperties } from './utils/analytics';
 const AnalysisModal = lazy(() => import('./components/AnalysisModal'));
@@ -59,7 +60,11 @@ const ZhApp = lazy(() => import('./zh/ZhApp'));
 // Consolidated fortune page
 const MyLuckPage = lazy(() => import('./pages/MyLuckPage'));
 const SajuMatePage = lazy(() => import('./pages/SajuMatePage'));
+const SajuWikiIndexPage = lazy(() => import('./pages/SajuWikiIndexPage'));
+const SajuWikiDetailPage = lazy(() => import('./pages/SajuWikiDetailPage'));
 const ConsultationPage = lazy(() => import('./pages/ConsultationPage'));
+const KakaoConsultFormPage = lazy(() => import('./pages/KakaoConsultFormPage'));
+const AdminMarketingPage = lazy(() => import('./pages/admin/AdminMarketingPage'));
 
 const ShopPage = lazy(() => import('./pages/ShopPage'));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
@@ -237,6 +242,7 @@ function AppContent({
             <Route path="payments" element={<PaymentManagement />} />
             <Route path="inquiries" element={<AdminInquiries />} />
             <Route path="consultations" element={<AdminConsultations />} />
+            <Route path="marketing" element={<AdminMarketingPage />} />
             <Route path="plans" element={<PlanManagement />} />
             <Route path="shop/products" element={<AdminShopProducts />} />
             <Route path="shop/orders" element={<AdminShopOrders />} />
@@ -246,6 +252,7 @@ function AppContent({
           <Route path="*" element={
             <div className="selection:bg-indigo-100 selection:text-indigo-900 overflow-x-hidden pb-20 md:pb-0">
               <Navbar />
+              {!isAdminPage && !isChatPage && <ActiveBundleBar />}
 
               <Routes>
                   <Route path="/" element={
@@ -390,6 +397,7 @@ function AppContent({
                   <Route path="/share/compatibility/:userId" element={<CompatibilitySharePage />} />
                   <Route path="/room" element={<ConsultationPage session={session} />} />
                   <Route path="/chat" element={<ConsultationPage session={session} />} />
+                  <Route path="/consult/kakao" element={<KakaoConsultFormPage />} />
                   <Route path="/relationship" element={<RelationshipPage session={session} />} />
                   <Route path="/gold" element={<GoldPage session={session} />} />
                   <Route path="/premium" element={<DeepReportLandingPage onOpenDeepReport={(reportType) => navigate(reportType ? `/premium/apply?type=${reportType}` : '/premium/apply')} />} />
@@ -401,6 +409,8 @@ function AppContent({
                   <Route path="/jamidusu" element={<Navigate to="/myluck?type=jamidusu" replace />} />
                   <Route path="/kbo" element={<Navigate to="/myluck?type=kbo" replace />} />
                   <Route path="/mate" element={<SajuMatePage />} />
+                  <Route path="/wiki" element={<SajuWikiIndexPage />} />
+                  <Route path="/wiki/:slug" element={<SajuWikiDetailPage />} />
                   <Route path="/terms" element={<TermsPage />} />
                   <Route path="/privacy" element={<PrivacyPage />} />
                 </Routes>

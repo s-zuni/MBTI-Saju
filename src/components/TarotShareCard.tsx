@@ -93,7 +93,7 @@ const TarotShareCard = forwardRef<HTMLDivElement, TarotShareCardProps>(
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            padding: '10px 18px',
+                            padding: '7px 18px 13px',
                             backgroundColor: '#2E1065',
                             border: '2px solid #7C3AED',
                             color: '#EDE9FE',
@@ -194,7 +194,6 @@ const TarotShareCard = forwardRef<HTMLDivElement, TarotShareCardProps>(
                                     <img
                                         src={cardImages[idx]}
                                         alt={safeCardName}
-                                        crossOrigin="anonymous"
                                         style={{
                                             width: '140px',
                                             height: '210px',
@@ -308,10 +307,10 @@ const TarotShareCard = forwardRef<HTMLDivElement, TarotShareCardProps>(
                             fontSize: '12px',
                             fontWeight: 800,
                             color: '#A78BFA',
-                            letterSpacing: '0.32em',
+                            letterSpacing: '0.2em',
                         }}
                     >
-                        MBTIJU 타로 리딩
+                        MBTIJU · www.mbtiju.com
                     </span>
                     <div
                         style={{

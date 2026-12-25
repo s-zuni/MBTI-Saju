@@ -30,10 +30,98 @@
                     "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
                 }
             ],
-            "destination": "/api/og-mate"
+            "destination": "/api/og-mate?__p=/mate"
         },
         {
-            "source": "/((?!backend|api|static|favicon.ico|logo.*|manifest.json|robots.txt).*)",
+            "source": "/wiki/:slug*",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
+                }
+            ],
+            "destination": "/api/og-mate?__p=/wiki/:slug*"
+        },
+        {
+            "source": "/wiki",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
+                }
+            ],
+            "destination": "/api/og-mate?__p=/wiki"
+        },
+        {
+            "source": "/premium/:rest*",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
+                }
+            ],
+            "destination": "/api/og-mate?__p=/premium/:rest*"
+        },
+        {
+            "source": "/premium",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
+                }
+            ],
+            "destination": "/api/og-mate?__p=/premium"
+        },
+        {
+            "source": "/pricing",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
+                }
+            ],
+            "destination": "/api/og-mate?__p=/pricing"
+        },
+        {
+            "source": "/relationship",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
+                }
+            ],
+            "destination": "/api/og-mate?__p=/relationship"
+        },
+        {
+            "source": "/gold",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
+                }
+            ],
+            "destination": "/api/og-mate?__p=/gold"
+        },
+        {
+            "source": "/myluck",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(kakaotalk-scrap|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|telegrambot|whatsapp|naverbot|yeti|daumoa|meta-externalagent|linkedinbot).*"
+                }
+            ],
+            "destination": "/api/og-mate?__p=/myluck"
+        },
+        {
+            "source": "/((?!backend|api|static|favicon.ico|logo.*|manifest.json|robots.txt|sitemap.xml|og-image.png).*)",
             "destination": "/index.html"
         }
     ]

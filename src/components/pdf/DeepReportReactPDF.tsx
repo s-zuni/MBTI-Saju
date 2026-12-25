@@ -928,6 +928,15 @@ export const DeepReportReactPDF: React.FC<Props> = ({ sajuData, parsedContent, c
                 위에서 제시한 현실적인 조언들을 생활 속에 적용하여, 타고난 운명을 넘어 당신이 원하는 최고의 성취를 이루시길 진심으로 기원합니다.
               </Text>
             </View>
+            <View wrap={false} style={{ marginTop: 12, padding: 12, backgroundColor: '#F8FAFC', border: '1pt solid #E2E8F0', borderRadius: 8 }}>
+              <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#0F172A', marginBottom: 4 }}>
+                MBTIJU 공식 웹 플랫폼 안내 (www.mbtiju.com)
+              </Text>
+              <Text style={{ fontSize: 9.5, color: '#475569', lineHeight: 1.6 }}>
+                회원가입 없이 오늘의 운세(무료), 테마별 사주·궁합(990원), 2027 신년 사주 5회 올인원 패스(3,900원),
+                말랑 사주 메이트 궁합을 www.mbtiju.com 에서 바로 이용하실 수 있습니다.
+              </Text>
+            </View>
             <View wrap={false} style={{ marginTop: 10, padding: 8, borderTop: '1.5pt solid #E2E8F0', alignItems: 'center' }}>
               <Text style={{ fontSize: 9.5, color: '#94A3B8', textAlign: 'center', lineHeight: 1.6 }}>
                 본 리포트는 생년월일시와 MBTI 데이터를 기반으로 한 참고용 상담 자료이며, 재물·건강·법률 등에 관한 최종적인 결정은 본인의 판단과 책임 하에 이루어져야 합니다.

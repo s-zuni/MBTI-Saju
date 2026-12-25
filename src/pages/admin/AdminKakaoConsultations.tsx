@@ -237,7 +237,11 @@ const AdminKakaoConsultations: React.FC = () => {
     const updatePayment = async (payment_status: PaymentStatus) => {
         if (!selected) return;
         const label = PAYMENT_LABEL[payment_status].text;
-        if (!window.confirm(`결제 상태를 '${label}'(으)로 바꾸시겠습니까?`)) return;
+        const shouldAutoDraft = payment_status === 'paid' && !selected.ai_draft_answer;
+        const msg = shouldAutoDraft
+            ? `결제 상태를 '${label}'(으)로 바꾸고, AI 답변 초안을 자동으로 생성해 텔레그램으로 보낼까요?`
+            : `결제 상태를 '${label}'(으)로 바꾸시겠습니까?`;
+        if (!window.confirm(msg)) return;
 
         setBusy('payment');
         const { error } = await supabase
@@ -247,8 +251,34 @@ const AdminKakaoConsultations: React.FC = () => {
                 paid_at: payment_status === 'paid' ? new Date().toISOString() : selected.paid_at,
             })
             .eq('id', selected.id);
-        if (error) alert(`결제 상태 변경 오류: ${error.message}`);
+        if (error) {
+            alert(`결제 상태 변경 오류: ${error.message}`);
+            await fetchRows();
+            setBusy(null);
+            return;
+        }
         await fetchRows();
+
+        if (shouldAutoDraft) {
+            setBusy('draft');
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                const res = await fetch('/api/generate-consultation-draft', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session?.access_token}`,
+                    },
+                    body: JSON.stringify({ kakao_consultation_id: selected.id, send_telegram: true }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || '초안 생성에 실패했습니다.');
+                setAnswerText(data.draft);
+                await fetchRows();
+            } catch (err: any) {
+                alert(`입금 확인은 완료되었으나 자동 초안 생성 실패: ${err.message}`);
+            }
+        }
         setBusy(null);
     };
 
@@ -263,7 +293,7 @@ const AdminKakaoConsultations: React.FC = () => {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${session?.access_token}`,
                 },
-                body: JSON.stringify({ kakao_consultation_id: selected.id }),
+                body: JSON.stringify({ kakao_consultation_id: selected.id, send_telegram: true }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || '초안 생성에 실패했습니다.');

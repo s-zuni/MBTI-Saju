@@ -11,6 +11,8 @@ export interface PromoPass {
   eventId: string;
   deepReportUsed: boolean;
   kakaoConsultUsed: boolean;
+  deepReportPrice?: number | undefined;
+  coupleDeepReportPrice?: number | undefined;
 }
 
 function isLocallyValid(pass: PromoPass | null): pass is PromoPass {
@@ -95,6 +97,7 @@ export interface ValidatePromoResponse {
     deepReportUsed: boolean;
     kakaoConsultUsed: boolean;
     deepReportPrice: number;
+    coupleDeepReportPrice?: number | undefined;
     kakaoPrices: { single: number; triple: number };
     sourceServiceType?: string;
     customerName?: string | null;
@@ -177,6 +180,12 @@ export const usePromoPass = () => {
         eventId: result.data.eventId || YEAR_END_EVENT.id,
         deepReportUsed: Boolean(result.data.deepReportUsed),
         kakaoConsultUsed: Boolean(result.data.kakaoConsultUsed),
+        ...(typeof result.data.deepReportPrice === 'number'
+          ? { deepReportPrice: result.data.deepReportPrice }
+          : {}),
+        ...(typeof result.data.coupleDeepReportPrice === 'number'
+          ? { coupleDeepReportPrice: result.data.coupleDeepReportPrice }
+          : {}),
       };
       savePromoPass(nextPass);
       setPass(nextPass);

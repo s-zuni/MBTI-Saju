@@ -72,10 +72,63 @@ export const SERVICE_COSTS = {
   LOVE_MARRIAGE: 990,
   LOVE_REUNION: 990,
   LOVE_CRUSH: 990,
-  SAJU_MATE: 990
+  SAJU_MATE: 990,
+  BUNDLE_NEWYEAR_2027: 3900,
+  BUNDLE_LOVE_3: 2500
 } as const;
 
 export type ServiceType = keyof typeof SERVICE_COSTS;
+
+export const BUNDLE_SERVICE_TYPES = ['BUNDLE_NEWYEAR_2027', 'BUNDLE_LOVE_3'] as const;
+export type BundleServiceType = (typeof BUNDLE_SERVICE_TYPES)[number];
+
+export const SERVICE_TOTAL_USES: Partial<Record<ServiceType, number>> = {
+  AI_CHAT_5: 5,
+  BUNDLE_NEWYEAR_2027: 5,
+  BUNDLE_LOVE_3: 3,
+};
+
+export const BUNDLE_COVERED_SERVICES: Record<BundleServiceType, ServiceType[]> = {
+  BUNDLE_NEWYEAR_2027: [
+    'MBTI_SAJU',
+    'REGENERATE_MBTI_SAJU',
+    'JAMIDUSU',
+    'COMPATIBILITY',
+    'SAJU_MATE',
+    'GOLD_WEALTH',
+    'GOLD_BUSINESS',
+    'GOLD_JOB',
+    'GOLD_JOBCHANGE',
+    'LOVE_COUPLE',
+    'LOVE_MARRIED',
+    'LOVE_MARRIAGE',
+    'LOVE_REUNION',
+    'LOVE_CRUSH',
+  ],
+  BUNDLE_LOVE_3: [
+    'COMPATIBILITY',
+    'LOVE_COUPLE',
+    'LOVE_MARRIED',
+    'LOVE_MARRIAGE',
+    'LOVE_REUNION',
+    'LOVE_CRUSH',
+    'SAJU_MATE',
+  ],
+};
+
+export function isBundleServiceType(serviceType: string): serviceType is BundleServiceType {
+  return (BUNDLE_SERVICE_TYPES as readonly string[]).includes(serviceType);
+}
+
+export function getBundlesCoveringService(serviceType: string): BundleServiceType[] {
+  const result: BundleServiceType[] = [];
+  for (const bundleType of BUNDLE_SERVICE_TYPES) {
+    if ((BUNDLE_COVERED_SERVICES[bundleType] as readonly string[]).includes(serviceType)) {
+      result.push(bundleType);
+    }
+  }
+  return result;
+}
 
 export const REFUND_PERIOD_DAYS = 7;
 
@@ -102,7 +155,9 @@ export const SERVICE_NAMES: Record<ServiceType, string> = {
   LOVE_MARRIAGE: '결혼 궁합 사주',
   LOVE_REUNION: '재회 사주',
   LOVE_CRUSH: '짝사랑 사주',
-  SAJU_MATE: '말랑 사주 메이트 궁합'
+  SAJU_MATE: '말랑 사주 메이트 궁합',
+  BUNDLE_NEWYEAR_2027: '2027 신년 사주 5회 올인원 패스',
+  BUNDLE_LOVE_3: '연애 · 궁합 3회 집중 패스'
 };
 
 export function getServicePrice(serviceType: ServiceType | string): number {

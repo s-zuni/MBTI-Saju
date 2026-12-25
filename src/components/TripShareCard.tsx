@@ -94,7 +94,7 @@ const TripShareCard = forwardRef<HTMLDivElement, TripShareCardProps>(({ result, 
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            padding: '8px 18px',
+                            padding: '6px 18px 11px',
                             backgroundColor: '#0F172A',
                             color: '#FFFFFF',
                             borderRadius: '9999px',
@@ -110,7 +110,7 @@ const TripShareCard = forwardRef<HTMLDivElement, TripShareCardProps>(({ result, 
             </div>
 
             {/* User Title & Concept */}
-            <div style={{ textAlign: 'center', marginTop: '20px', marginBottom: '20px' }}>
+            <div style={{ textAlign: 'center', marginTop: '14px', marginBottom: '14px' }}>
                 <h2
                     style={{
                         margin: '0 0 14px 0',
@@ -176,7 +176,7 @@ const TripShareCard = forwardRef<HTMLDivElement, TripShareCardProps>(({ result, 
                                 display: 'flex',
                                 flexDirection: 'column',
                                 justifyContent: 'space-between',
-                                height: '330px',
+                                height: '296px',
                             }}
                         >
                             <div>
@@ -289,7 +289,7 @@ const TripShareCard = forwardRef<HTMLDivElement, TripShareCardProps>(({ result, 
                         display: 'grid',
                         gridTemplateColumns: safeCompanion && safeLuckyItem ? 'repeat(2, 1fr)' : '1fr',
                         gap: '20px',
-                        marginTop: '20px',
+                        marginTop: '14px',
                     }}
                 >
                     {safeCompanion && (
@@ -376,8 +376,8 @@ const TripShareCard = forwardRef<HTMLDivElement, TripShareCardProps>(({ result, 
             {/* Watermark */}
             <div
                 style={{
-                    marginTop: '20px',
-                    paddingTop: '12px',
+                    marginTop: '14px',
+                    paddingTop: '10px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -390,10 +390,10 @@ const TripShareCard = forwardRef<HTMLDivElement, TripShareCardProps>(({ result, 
                         fontSize: '11px',
                         fontWeight: 700,
                         color: '#475569',
-                        letterSpacing: '0.35em',
+                        letterSpacing: '0.2em',
                     }}
                 >
-                    MBTIJU 맞춤 리포트
+                    MBTIJU · www.mbtiju.com
                 </span>
                 <div style={{ width: '64px', height: '1px', backgroundColor: '#475569' }} />
             </div>

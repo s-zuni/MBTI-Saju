@@ -1,7 +1,46 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Check, Zap, AlertCircle, CreditCard, Compass, Heart, TrendingUp, Sun, Layers, Briefcase } from 'lucide-react';
-import { SERVICE_COSTS } from '../config/creditConfig';
+import { Sparkles, Check, Zap, AlertCircle, CreditCard, Compass, Heart, TrendingUp, Sun, Layers, Briefcase, Ticket, Loader2 } from 'lucide-react';
+import { SERVICE_COSTS, BundleServiceType } from '../config/creditConfig';
+import { startServicePayment } from '../utils/servicePayCheckout';
+import { track } from '../utils/analytics';
+
+const BUNDLE_PASS_CARDS: Array<{
+    serviceType: BundleServiceType;
+    title: string;
+    subtitle: string;
+    originalPrice: number;
+    price: number;
+    uses: number;
+    highlights: string[];
+}> = [
+    {
+        serviceType: 'BUNDLE_NEWYEAR_2027',
+        title: '2027 신년 사주 5회 올인원 패스',
+        subtitle: '990원 정밀 사주 · 궁합 · 재물 · 말랑 메이트 전 종목 자유 이용',
+        originalPrice: 4950,
+        price: SERVICE_COSTS.BUNDLE_NEWYEAR_2027,
+        uses: 5,
+        highlights: [
+            '990원 전 서비스 14종 중 원하는 5회 자유 선택',
+            '건당 780원 수준 (정가 대비 21% 절감)',
+            '3년 심층 리포트 1만 원 추가 할인 패스 자동 발급',
+        ],
+    },
+    {
+        serviceType: 'BUNDLE_LOVE_3',
+        title: '연애 · 궁합 3회 집중 패스',
+        subtitle: '연인 · 재회 · 짝사랑 · 심층 궁합 · 말랑 메이트 중 3회 선택',
+        originalPrice: 2970,
+        price: SERVICE_COSTS.BUNDLE_LOVE_3,
+        uses: 3,
+        highlights: [
+            '연애 · 궁합 · 말랑 메이트 7종 중 3회 자유 선택',
+            '건당 약 833원 (정가 대비 16% 절감)',
+            '3년 심층 리포트 1만 원 추가 할인 패스 자동 발급',
+        ],
+    },
+];
 
 interface PricingPageProps {
     onPurchaseSuccess?: (planId: string, pricePaid: number, credits: number, paymentId: string) => void;
@@ -54,20 +93,103 @@ const PAY_PER_SERVICE_ITEMS = [
 
 const PricingPage: React.FC<PricingPageProps> = () => {
     const navigate = useNavigate();
+    const [buyingBundle, setBuyingBundle] = useState<BundleServiceType | null>(null);
+
+    const handleBuyBundle = async (card: (typeof BUNDLE_PASS_CARDS)[number]) => {
+        setBuyingBundle(card.serviceType);
+        track('bundle_checkout_click', { bundleType: card.serviceType, price: card.price });
+        try {
+            const res = await startServicePayment({
+                serviceType: card.serviceType,
+                serviceName: card.title,
+                price: card.price,
+                returnPath: card.serviceType === 'BUNDLE_LOVE_3' ? '/relationship?type=couple' : '/?openService=freePreview',
+                payload: null,
+                customerName: '비회원',
+            });
+            if (!res.success && res.error_msg) {
+                alert(res.error_msg);
+            }
+        } catch (err: any) {
+            alert(err?.message || '결제창 호출 중 오류가 발생했습니다.');
+        } finally {
+            setBuyingBundle(null);
+        }
+    };
 
     return (
         <div className="min-h-screen bg-slate-50 pb-24 md:pb-0 pt-14 md:pt-20 animate-fade-in">
             {/* Header */}
-            <div className="bg-gradient-to-r from-slate-900 via-violet-950 to-slate-900 text-white">
+            <div className="bg-slate-950 text-white">
                 <div className="max-w-4xl mx-auto px-4 py-12 text-center">
-                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 text-amber-300 text-xs font-black mb-4">
+                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 text-violet-200 text-xs font-bold mb-4">
                         <CreditCard className="w-4 h-4" />
                         회원가입 없이 · 필요한 만큼만 건별 결제
                     </div>
                     <h1 className="text-3xl font-black mb-3">서비스 이용 요금 안내</h1>
                     <p className="text-slate-300 text-sm md:text-base">
-                        번거로운 회원가입 없이, 원하는 서비스에서 바로 입력하고 990원 / 490원으로 즉시 결과를 확인하세요.
+                        번거로운 회원가입 없이, 원하는 서비스에서 바로 입력하고 990원 / 490원 또는 실속 다회권 패스로 즉시 결과를 확인하세요.
                     </p>
+                </div>
+            </div>
+
+            {/* Bundle Passes */}
+            <div className="max-w-4xl mx-auto px-4 pt-10">
+                <div className="mb-5">
+                    <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                        <Ticket className="w-5 h-5 text-violet-600" />
+                        실속 다회권 패스
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-1">
+                        여러 고민을 한 번에 보고 싶다면 다회권 패스로 결제하세요. 결제 완료 즉시 브라우저에 티켓이 저장되며 각 서비스 화면에서 1회씩 차감 사용됩니다.
+                    </p>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                    {BUNDLE_PASS_CARDS.map((card) => {
+                        const discountRate = Math.round(((card.originalPrice - card.price) / card.originalPrice) * 100);
+                        const isBuying = buyingBundle === card.serviceType;
+                        return (
+                            <div
+                                key={card.serviceType}
+                                className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col justify-between gap-5 shadow-sm"
+                            >
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="px-2.5 py-1 rounded-lg bg-violet-50 border border-violet-200 text-violet-700 text-xs font-bold">
+                                            {card.uses}회 이용권 · {discountRate}% 할인
+                                        </span>
+                                        <span className="text-xs text-slate-400 line-through">
+                                            정가 {card.originalPrice.toLocaleString()}원
+                                        </span>
+                                    </div>
+                                    <div>
+                                        <h3 className="text-lg font-bold text-slate-900">{card.title}</h3>
+                                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">{card.subtitle}</p>
+                                    </div>
+                                    <div className="text-2xl font-black text-slate-950">
+                                        {card.price.toLocaleString()}원
+                                    </div>
+                                    <ul className="space-y-1.5 pt-1">
+                                        {card.highlights.map((h) => (
+                                            <li key={h} className="flex items-start gap-2 text-xs text-slate-600">
+                                                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                                <span>{h}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={isBuying}
+                                    onClick={() => handleBuyBundle(card)}
+                                    className="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-violet-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                                >
+                                    {isBuying && <Loader2 className="w-4 h-4 animate-spin" />}
+                                    <span>패스 바로 구매하기</span>
+                                </button>
+                            </div>
+                        );
+                    })}
                 </div>
             </div>
 

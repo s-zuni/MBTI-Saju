@@ -1,5 +1,6 @@
 import React from 'react';
-import { MessageCircle, ChevronRight, Sparkles, Clock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { MessageCircle, ChevronRight, Sparkles, Clock, FileText } from 'lucide-react';
 import {
     KAKAO_CHANNEL_CHAT_URL,
     KAKAO_CONSULT_PRODUCTS,
@@ -136,6 +137,14 @@ const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'fu
                 <MessageCircle size={20} />
                 {showHalfOff ? '할인코드 복사하고 반값 상담 시작하기' : '카카오톡 채널로 상담 시작하기'}
             </a>
+            <Link
+                to="/consult/kakao"
+                onClick={() => track('kakao_consult_form_click', { from })}
+                className="mt-2.5 w-full py-3.5 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:bg-slate-800 transition-all"
+            >
+                <FileText size={16} />
+                온라인으로 먼저 접수하고 입금 안내 받기
+            </Link>
             <p className="mt-3 text-[11px] text-slate-400 leading-relaxed text-center">
                 {KAKAO_CONSULT_RESPONSE_TEXT} · 계좌이체 결제 · 답변 발송 전 전액 환불
             </p>

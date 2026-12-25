@@ -1,15 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
-import { Loader2, Info, Clock, Sparkles, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { Loader2, Info, Clock, Sparkles, CheckCircle2, ArrowLeft, Download } from 'lucide-react';
 import { requestPayment } from '../payment';
 import { readGuestProfile } from '../hooks/useGuestProfile';
 import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
 import { usePromoPass, savePendingDeepPromo, formatRemainingPassTime } from '../utils/promoPass';
-import { trackViewItem, trackBeginCheckout, trackGenerateLead } from '../utils/analytics';
+import { generateImage } from '../utils/exportUtils';
+import Fortune2027ShareCard, { PreviewMetaInfo } from '../components/Fortune2027ShareCard';
+import { track, trackViewItem, trackBeginCheckout, trackGenerateLead, trackFileDownload, trackShare } from '../utils/analytics';
 import {
   DEEP_REPORT_ORIGINAL_PRICE,
   DEEP_REPORT_SALE_PRICE,
+  DEEP_REPORT_COUPLE_ORIGINAL_PRICE,
+  DEEP_REPORT_COUPLE_SALE_PRICE,
   DEEP_REPORT_DISCOUNT_RATE,
   DEEP_REPORT_TYPE_LABEL,
   formatWon,
@@ -42,8 +46,17 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
   const initialReportType = searchParams.get('type') || undefined;
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<PreviewRow[] | null>(null);
+  const [previewMeta, setPreviewMeta] = useState<PreviewMetaInfo | undefined>(undefined);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState('');
+  const [isDownloadingCard, setIsDownloadingCard] = useState(false);
+  const shareCardRef = useRef<HTMLDivElement>(null);
+  const resolvedInitialType: DeepReportType =
+    initialReportType === 'saju'
+      ? 'saju'
+      : initialReportType === 'couple_dual'
+      ? 'couple_dual'
+      : 'mbti_saju';
   const [formData, setFormData] = useState({
     email: '',
     kakaoId: '',
@@ -52,10 +65,10 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
     birthTimeLabel: '',
     mbti: '',
     gender: '',
-    reportType: (initialReportType === 'saju' ? 'saju' : 'mbti_saju') as DeepReportType,
+    reportType: resolvedInitialType,
     specialRequest: '',
     partnerInfo: {
-      includePartner: false,
+      includePartner: resolvedInitialType === 'couple_dual',
       name: '',
       birthDate: '',
       birthTime: '',
@@ -66,8 +79,14 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
     }
   });
   const { pass, verified, canUseDeepReport, applyManualCode } = usePromoPass();
+  const isCoupleDual = formData.reportType === 'couple_dual';
   const isHalfOffApplied = Boolean(verified && canUseDeepReport && pass?.code);
-  const amount = isHalfOffApplied ? YEAR_END_EVENT.deepReportEventPrice : DEEP_REPORT_SALE_PRICE;
+  const regularSaleAmount = isCoupleDual ? DEEP_REPORT_COUPLE_SALE_PRICE : DEEP_REPORT_SALE_PRICE;
+  const discountedSinglePrice = pass?.deepReportPrice ?? YEAR_END_EVENT.deepReportEventPrice;
+  const discountedCouplePrice = pass?.coupleDeepReportPrice ?? YEAR_END_EVENT.coupleDeepReportEventPrice;
+  const amount = isHalfOffApplied
+    ? (isCoupleDual ? discountedCouplePrice : discountedSinglePrice)
+    : regularSaleAmount;
   const [promoInput, setPromoInput] = useState('');
   const [promoStatusMsg, setPromoStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [promoApplying, setPromoApplying] = useState(false);
@@ -115,7 +134,17 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
 
   useEffect(() => {
     if (initialReportType) {
-      setFormData(prev => ({ ...prev, reportType: initialReportType === 'saju' ? 'saju' : 'mbti_saju' }));
+      const nextType: DeepReportType =
+        initialReportType === 'saju'
+          ? 'saju'
+          : initialReportType === 'couple_dual'
+          ? 'couple_dual'
+          : 'mbti_saju';
+      setFormData(prev => ({
+        ...prev,
+        reportType: nextType,
+        partnerInfo: nextType === 'couple_dual' ? { ...prev.partnerInfo, includePartner: true } : prev.partnerInfo,
+      }));
     }
   }, [initialReportType]);
 
@@ -137,15 +166,43 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || '미리보기를 불러오지 못했습니다.');
       setPreview(data.rows as PreviewRow[]);
+      setPreviewMeta(data.meta as PreviewMetaInfo | undefined);
       trackGenerateLead({
         from: 'deep_report_apply',
         leadType: 'deep_report_preview',
       });
     } catch (e: any) {
       setPreview(null);
+      setPreviewMeta(undefined);
       setPreviewError(e.message || '미리보기를 불러오지 못했습니다.');
     } finally {
       setPreviewLoading(false);
+    }
+  };
+
+  const handleDownload2027Card = async () => {
+    if (!shareCardRef.current || !preview) return;
+    setIsDownloadingCard(true);
+    track('fortune_2027_card_download', { from: 'deep_report_apply' });
+    try {
+      const ok = await generateImage(
+        shareCardRef.current,
+        `MBTIJU_2027_Fortune_${Date.now()}`,
+        2,
+        {
+          title: '2027 정미년 운의 지도 | MBTIJU',
+          text: '2027 보완 오행과 3개년 운세 흐름 카드',
+          backgroundColor: '#FAF7F0',
+        }
+      );
+      if (ok) {
+        trackFileDownload({ fileType: 'image', contentType: 'fortune_2027_card', itemId: 'DEEPREPORT' });
+        trackShare({ method: 'story_download', contentType: 'fortune_2027_card', itemId: 'DEEPREPORT' });
+      }
+    } catch {
+      alert('이미지 저장 중 오류가 발생했습니다.');
+    } finally {
+      setIsDownloadingCard(false);
     }
   };
 
@@ -160,9 +217,12 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
     const res = await applyManualCode(trimmed);
     setPromoApplying(false);
     if (res.valid && res.pass && !res.pass.deepReportUsed) {
+      const nextPrice = isCoupleDual
+        ? (res.pass.coupleDeepReportPrice ?? YEAR_END_EVENT.coupleDeepReportEventPrice)
+        : (res.pass.deepReportPrice ?? YEAR_END_EVENT.deepReportEventPrice);
       setPromoStatusMsg({
         type: 'ok',
-        text: `특별가 할인코드(${res.pass.code})가 적용되었습니다! (${formatWon(YEAR_END_EVENT.deepReportEventPrice)})`,
+        text: `특별가 할인코드(${res.pass.code})가 적용되었습니다! (${formatWon(nextPrice)})`,
       });
     } else if (res.valid && res.pass?.deepReportUsed) {
       setPromoStatusMsg({ type: 'err', text: '이미 3년 심층 리포트 할인에 사용된 코드입니다.' });
@@ -189,14 +249,20 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
       setLoading(false);
       return alert('성별을 선택해주세요. (대운의 순행/역행 계산에 필요합니다.)');
     }
-    if (formData.partnerInfo.includePartner && !formData.partnerInfo.birthDate.trim()) {
+    const partnerRequired = isCoupleDual || formData.partnerInfo.includePartner;
+    if (partnerRequired && !formData.partnerInfo.birthDate.trim()) {
       setLoading(false);
-      return alert('파트너(상대방) 궁합 추가 시 상대방 생년월일을 입력해주세요.');
+      return alert(
+        isCoupleDual
+          ? '2인 커플·인연 합본 리포트는 상대방 생년월일 입력이 필수입니다.'
+          : '파트너(상대방) 궁합 추가 시 상대방 생년월일을 입력해주세요.'
+      );
     }
 
     try {
       // 1. 심층 리포트 요청 데이터 생성
-      const orderId = `DEEPREPORT_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+      const orderPrefix = isCoupleDual ? 'DEEPREPORT_DUAL' : 'DEEPREPORT';
+      const orderId = `${orderPrefix}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
       const dbReportType = DEEP_REPORT_TYPE_LABEL[formData.reportType];
       const appliedPromoCode = isHalfOffApplied ? pass!.code : null;
@@ -215,7 +281,8 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
         amount: amount,
         status: 'pending_payment',
         reservation_date: todayLocalDate(),
-        partner_info: formData.partnerInfo.includePartner ? {
+        source_channel: 'web',
+        partner_info: partnerRequired ? {
           name: formData.partnerInfo.name,
           birth_info: `${formData.partnerInfo.birthDate} ${formData.partnerInfo.birthTime}`,
           mbti: formData.partnerInfo.mbti,
@@ -237,9 +304,12 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
       // Guest인 경우 session.user.id 대신 고유 식별자 생성하여 사용
       const customerKey = session?.user?.id || `GUEST_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`;
       
-      const tossProductName = formData.reportType === 'saju'
-        ? '3년 심층 결합 분석 리포트 (사주)'
-        : '3년 심층 결합 분석 리포트 (MBTI+사주)';
+      const tossProductName =
+        formData.reportType === 'couple_dual'
+          ? '2인 커플·인연 3년 심층 합본 리포트'
+          : formData.reportType === 'saju'
+          ? '3년 심층 결합 분석 리포트 (사주)'
+          : '3년 심층 결합 분석 리포트 (MBTI+사주)';
 
       trackBeginCheckout({
         orderId,
@@ -307,8 +377,8 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
                 : 'bg-rose-500 text-white shadow-rose-500/20'
             }`}>
               {isHalfOffApplied
-                ? `990원 이용 고객 특별가 적용 중! (${formatWon(DEEP_REPORT_SALE_PRICE)} → ${formatWon(amount)})`
-                : `출시 기념 ${DEEP_REPORT_DISCOUNT_RATE}% 특별 할인가 적용 중! (${formatWon(DEEP_REPORT_ORIGINAL_PRICE)} → ${formatWon(DEEP_REPORT_SALE_PRICE)})`}
+                ? `사주 이용 고객 특별가 적용 중 (${formatWon(regularSaleAmount)} → ${formatWon(amount)})`
+                : `출시 기념 ${DEEP_REPORT_DISCOUNT_RATE}% 특별 할인가 적용 중 (${formatWon(DEEP_REPORT_ORIGINAL_PRICE)} → ${formatWon(DEEP_REPORT_SALE_PRICE)})`}
             </span>
             {isHalfOffApplied && pass?.expiresAt && (
               <span className="text-xs font-bold text-rose-600">
@@ -445,57 +515,78 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
                      </tbody>
                    </table>
                    <p className="text-[10px] text-slate-400 mt-2 font-medium">※ 만세력 계산값에 따른 점수입니다. 유료 리포트에서 총평, 36개월 월별 지도, 점수의 근거와 대응 방법을 확인하실 수 있어요.</p>
+                   <button
+                     type="button"
+                     disabled={isDownloadingCard}
+                     onClick={handleDownload2027Card}
+                     className="mt-3 w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                   >
+                     {isDownloadingCard ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                     <span>2027 내 운세 그래프 &amp; 수호 오행 카드 무료 저장 (9:16)</span>
+                   </button>
                  </div>
                )}
             </div>
 
             <div className="space-y-3 pt-4 border-t border-slate-100">
                <label className="text-sm font-black text-slate-800">리포트 상품 선택 <span className="text-rose-500">*</span></label>
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <button 
                     type="button"
                     onClick={() => setFormData({...formData, reportType: 'mbti_saju'})}
                     className={`p-4 rounded-xl border-2 text-left transition-all ${formData.reportType === 'mbti_saju' ? 'border-violet-600 bg-violet-50/50 text-violet-700 font-bold' : 'border-slate-200 hover:border-slate-300 text-slate-600'}`}
                   >
-                     <p className="font-bold text-sm mb-1 flex justify-between items-center">
-                       <span>3년 사주 (MBTI 융합)</span>
-                       <span className="flex items-center gap-1.5">
-                         <span className="text-[10px] line-through text-slate-400 font-medium">{formatWon(DEEP_REPORT_ORIGINAL_PRICE)}</span>
-                         <span className="text-xs font-black text-violet-600">{formatWon(DEEP_REPORT_SALE_PRICE)}</span>
-                       </span>
+                     <p className="font-bold text-sm mb-1">1인 · MBTI 융합</p>
+                     <p className="flex items-center gap-1.5 mb-1">
+                       <span className="text-[10px] line-through text-slate-400 font-medium">{formatWon(DEEP_REPORT_ORIGINAL_PRICE)}</span>
+                       <span className="text-xs font-black text-violet-600">{formatWon(DEEP_REPORT_SALE_PRICE)}</span>
                      </p>
-                     <p className="text-[11px] opacity-70 font-medium leading-tight mt-1">내년부터 3년 세부 로드맵 & 성향</p>
+                     <p className="text-[11px] opacity-70 font-medium leading-tight">3년 세부 로드맵 & 성향</p>
                   </button>
                   <button 
                     type="button"
                     onClick={() => setFormData({...formData, reportType: 'saju'})}
                     className={`p-4 rounded-xl border-2 text-left transition-all ${formData.reportType === 'saju' ? 'border-violet-600 bg-violet-50/50 text-violet-700 font-bold' : 'border-slate-200 hover:border-slate-300 text-slate-600'}`}
                   >
-                     <p className="font-bold text-sm mb-1 flex justify-between items-center">
-                       <span>3년 사주 (사주 전용)</span>
-                       <span className="flex items-center gap-1.5">
-                         <span className="text-[10px] line-through text-slate-400 font-medium">{formatWon(DEEP_REPORT_ORIGINAL_PRICE)}</span>
-                         <span className="text-xs font-black text-violet-600">{formatWon(DEEP_REPORT_SALE_PRICE)}</span>
-                       </span>
+                     <p className="font-bold text-sm mb-1">1인 · 사주 전용</p>
+                     <p className="flex items-center gap-1.5 mb-1">
+                       <span className="text-[10px] line-through text-slate-400 font-medium">{formatWon(DEEP_REPORT_ORIGINAL_PRICE)}</span>
+                       <span className="text-xs font-black text-violet-600">{formatWon(DEEP_REPORT_SALE_PRICE)}</span>
                      </p>
-                     <p className="text-[11px] opacity-70 font-medium leading-tight mt-1">전통 명리학 관점 집중 해독</p>
+                     <p className="text-[11px] opacity-70 font-medium leading-tight">전통 명리학 집중 해독</p>
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={() => setFormData(prev => ({...prev, reportType: 'couple_dual', partnerInfo: { ...prev.partnerInfo, includePartner: true }}))}
+                    className={`p-4 rounded-xl border-2 text-left transition-all ${formData.reportType === 'couple_dual' ? 'border-slate-900 bg-slate-900 text-white font-bold' : 'border-slate-200 hover:border-slate-300 text-slate-600'}`}
+                  >
+                     <p className="font-bold text-sm mb-1">2인 커플·인연 합본</p>
+                     <p className="flex items-center gap-1.5 mb-1">
+                       <span className={`text-[10px] line-through font-medium ${formData.reportType === 'couple_dual' ? 'text-slate-400' : 'text-slate-400'}`}>{formatWon(DEEP_REPORT_COUPLE_ORIGINAL_PRICE)}</span>
+                       <span className={`text-xs font-black ${formData.reportType === 'couple_dual' ? 'text-amber-300' : 'text-slate-900'}`}>{formatWon(DEEP_REPORT_COUPLE_SALE_PRICE)}</span>
+                     </p>
+                     <p className={`text-[11px] font-medium leading-tight ${formData.reportType === 'couple_dual' ? 'text-slate-300' : 'opacity-70'}`}>두 사람 3년 겹침·궁합 포함</p>
                   </button>
                </div>
             </div>
 
             <div className="space-y-4 pt-4 border-t border-slate-100">
                  <div className="flex items-center justify-between">
-                   <label className="text-sm font-black text-slate-800">상대방 정보 포함 (궁합 분석)</label>
-                   <button 
-                     type="button"
-                     onClick={() => setFormData(prev => ({...prev, partnerInfo: {...prev.partnerInfo, includePartner: !prev.partnerInfo.includePartner}}))}
-                     className={`w-12 h-6 rounded-full transition-all relative ${formData.partnerInfo.includePartner ? 'bg-violet-600' : 'bg-slate-200'}`}
-                   >
-                     <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${formData.partnerInfo.includePartner ? 'left-7' : 'left-1'}`} />
-                   </button>
+                   <label className="text-sm font-black text-slate-800">
+                     상대방 정보 포함 {isCoupleDual ? '(2인 합본 필수)' : '(궁합 분석)'}
+                   </label>
+                   {!isCoupleDual && (
+                     <button 
+                       type="button"
+                       onClick={() => setFormData(prev => ({...prev, partnerInfo: {...prev.partnerInfo, includePartner: !prev.partnerInfo.includePartner}}))}
+                       className={`w-12 h-6 rounded-full transition-all relative ${formData.partnerInfo.includePartner ? 'bg-violet-600' : 'bg-slate-200'}`}
+                     >
+                       <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${formData.partnerInfo.includePartner ? 'left-7' : 'left-1'}`} />
+                     </button>
+                   )}
                  </div>
                  
-                 {formData.partnerInfo.includePartner && (
+                 {(isCoupleDual || formData.partnerInfo.includePartner) && (
                    <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
                       <div className="grid md:grid-cols-2 gap-4">
                         <div className="space-y-2">
@@ -664,8 +755,8 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
                최종 결제 금액:{' '}
                {isHalfOffApplied ? (
                  <>
-                   <span className="line-through text-slate-400 mr-1">{formatWon(DEEP_REPORT_SALE_PRICE)}</span>
-                   <span className="text-rose-600 font-black">{formatWon(amount)} (990원 고객 특별가)</span>
+                   <span className="line-through text-slate-400 mr-1">{formatWon(regularSaleAmount)}</span>
+                   <span className="text-rose-600 font-black">{formatWon(amount)} (사주 고객 특별가)</span>
                  </>
                ) : (
                  <span className="text-slate-900 font-black">{formatWon(amount)}</span>
@@ -694,6 +785,18 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
              </span>
            </p>
         </div>
+
+        {preview && preview.length > 0 && (
+          <div className="fixed left-[-9999px] top-0 pointer-events-none" aria-hidden="true">
+            <Fortune2027ShareCard
+              ref={shareCardRef}
+              userName={session?.user?.user_metadata?.full_name || '나'}
+              mbti={formData.mbti}
+              rows={preview}
+              meta={previewMeta}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

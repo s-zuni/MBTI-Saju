@@ -13,7 +13,13 @@ import {
     Sparkles
 } from 'lucide-react';
 import { SERVICE_COSTS, SERVICE_NAMES, ServiceType } from '../../config/creditConfig';
-import { DEEP_REPORT_ORIGINAL_PRICE, DEEP_REPORT_SALE_PRICE } from '../../config/deepReportConfig';
+import {
+    DEEP_REPORT_ORIGINAL_PRICE,
+    DEEP_REPORT_SALE_PRICE,
+    DEEP_REPORT_COUPLE_ORIGINAL_PRICE,
+    DEEP_REPORT_COUPLE_SALE_PRICE,
+} from '../../config/deepReportConfig';
+import { YEAR_END_EVENT } from '../../config/eventConfig';
 import { KAKAO_CONSULT_PRODUCTS } from '../../config/kakaoConsult';
 
 interface PricingPlan {
@@ -196,6 +202,7 @@ const PlanManagement: React.FC = () => {
     const freeServices = serviceEntries.filter(([, price]) => price === 0);
     const premiumServices = serviceEntries.filter(([, price]) => price === 990);
     const lightServices = serviceEntries.filter(([, price]) => price === 490);
+    const bundleServices = serviceEntries.filter(([k]) => k.startsWith('BUNDLE_'));
 
     return (
         <div className="space-y-8">
@@ -239,14 +246,19 @@ const PlanManagement: React.FC = () => {
 
                 <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-3">
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-black">
-                        프리미엄 심층 리포트 (/premium)
+                        다회권 패스 · 심층 리포트 (/pricing, /premium)
                     </span>
-                    <div className="text-2xl font-black text-slate-900">
-                        {DEEP_REPORT_SALE_PRICE.toLocaleString()}원
-                        <span className="text-xs font-bold text-slate-300 line-through ml-2">{DEEP_REPORT_ORIGINAL_PRICE.toLocaleString()}원</span>
+                    <div className="text-lg font-black text-slate-900">
+                        1인 {DEEP_REPORT_SALE_PRICE.toLocaleString()}원
+                        <span className="text-xs font-bold text-slate-300 line-through ml-1.5">{DEEP_REPORT_ORIGINAL_PRICE.toLocaleString()}원</span>
+                    </div>
+                    <div className="text-sm font-black text-violet-700">
+                        2인 합본 {DEEP_REPORT_COUPLE_SALE_PRICE.toLocaleString()}원
+                        <span className="text-xs font-bold text-slate-300 line-through ml-1.5">{DEEP_REPORT_COUPLE_ORIGINAL_PRICE.toLocaleString()}원</span>
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
-                        비회원 신청·결제 가능 · A4 약 20장 PDF/DOCX · 관리자 검수 후 발송
+                        <strong>990원+ 고객 특가:</strong> 1인 {YEAR_END_EVENT.deepReportEventPrice.toLocaleString()}원 / 2인 {YEAR_END_EVENT.coupleDeepReportEventPrice.toLocaleString()}원<br />
+                        <strong>다회권 패스:</strong> {bundleServices.map(([k, p]) => `${SERVICE_NAMES[k]} (${p.toLocaleString()}원)`).join(' · ')}
                     </p>
                 </div>
 

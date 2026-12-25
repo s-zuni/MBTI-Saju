@@ -3,6 +3,8 @@ import { ArrowRight, Check, Sparkles, Clock } from 'lucide-react';
 import {
   DEEP_REPORT_ORIGINAL_PRICE,
   DEEP_REPORT_SALE_PRICE,
+  DEEP_REPORT_COUPLE_ORIGINAL_PRICE,
+  DEEP_REPORT_COUPLE_SALE_PRICE,
   DEEP_REPORT_DISCOUNT_RATE,
   formatWon,
 } from '../config/deepReportConfig';
@@ -78,7 +80,9 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const price = formatWon(showHalfOff ? YEAR_END_EVENT.deepReportEventPrice : DEEP_REPORT_SALE_PRICE);
+  const eventDeepPrice = pass?.deepReportPrice ?? YEAR_END_EVENT.deepReportEventPrice;
+  const eventCouplePrice = pass?.coupleDeepReportPrice ?? YEAR_END_EVENT.coupleDeepReportEventPrice;
+  const price = formatWon(showHalfOff ? eventDeepPrice : DEEP_REPORT_SALE_PRICE);
   const original = formatWon(DEEP_REPORT_ORIGINAL_PRICE);
   const regularSale = formatWon(DEEP_REPORT_SALE_PRICE);
 
@@ -124,8 +128,8 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
                   <span className="text-xs font-black text-white bg-violet-600 px-2 py-1 rounded-md">{DEEP_REPORT_DISCOUNT_RATE}% 할인</span>
                 </div>
                 {eventActive && (
-                  <p className="inline-block text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">
-                    연말·새해 이벤트: 990원 사주 이용 고객은 특별가(9,800원)로 자동 할인됩니다.
+                  <p className="inline-block text-xs font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded-xl px-3 py-1.5">
+                    연말·새해 이벤트: 990원 이상 사주 이용 고객은 1만 원 추가 할인({formatWon(YEAR_END_EVENT.deepReportEventPrice)})이 적용됩니다.
                   </p>
                 )}
               </div>
@@ -286,21 +290,29 @@ const DeepReportLandingPage: React.FC<DeepReportLandingPageProps> = ({ onOpenDee
             ))}
           </ul>
 
-          <div className="mt-10 flex flex-col sm:flex-row gap-3 justify-center">
+          <div className="mt-10 flex flex-col sm:flex-row gap-3 justify-center flex-wrap">
             <button
               onClick={() => onOpenDeepReport('mbti_saju')}
-              className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-white text-slate-950 text-sm font-black rounded-2xl hover:bg-slate-100 active:scale-[0.98] transition-all"
+              className="inline-flex items-center justify-center gap-2 px-7 py-4 bg-white text-slate-950 text-sm font-black rounded-2xl hover:bg-slate-100 active:scale-[0.98] transition-all"
             >
-              MBTI 융합 리포트 신청 <ArrowRight className="w-4 h-4" />
+              1인 MBTI 융합 신청 <ArrowRight className="w-4 h-4" />
             </button>
             <button
               onClick={() => onOpenDeepReport('saju')}
-              className="inline-flex items-center justify-center px-8 py-4 text-sm font-bold text-white border border-slate-600 rounded-2xl hover:border-white transition-colors"
+              className="inline-flex items-center justify-center px-7 py-4 text-sm font-bold text-white border border-slate-600 rounded-2xl hover:border-white transition-colors"
             >
-              사주 전용 리포트 신청
+              1인 사주 전용 신청
+            </button>
+            <button
+              onClick={() => onOpenDeepReport('couple_dual')}
+              className="inline-flex items-center justify-center gap-2 px-7 py-4 text-sm font-bold text-amber-200 border border-amber-300/60 bg-amber-300/10 rounded-2xl hover:bg-amber-300/20 transition-colors"
+            >
+              2인 커플·인연 합본 ({formatWon(showHalfOff ? eventCouplePrice : DEEP_REPORT_COUPLE_SALE_PRICE)})
             </button>
           </div>
-          <p className="mt-5 text-xs text-slate-500">두 상품의 가격은 같습니다 · 결제 전 무료 점수표 확인 가능</p>
+          <p className="mt-5 text-xs text-slate-400">
+            1인 상품(정가 {original} → {price}) · 2인 합본(정가 {formatWon(DEEP_REPORT_COUPLE_ORIGINAL_PRICE)} → {formatWon(showHalfOff ? eventCouplePrice : DEEP_REPORT_COUPLE_SALE_PRICE)}) · 결제 전 무료 점수표 확인 가능
+          </p>
         </div>
       </section>
 

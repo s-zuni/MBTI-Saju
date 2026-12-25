@@ -58,6 +58,7 @@ const Navbar: React.FC = () => {
     { label: '타로', path: '/myluck?type=tarot' },
     { label: '연애 사주', path: '/relationship' },
     { label: '재물 사주', path: '/gold' },
+    { label: '사주 도감', path: '/wiki' },
     { label: '3년 심층 리포트', path: '/premium' },
     { label: '이용후기', path: '/reviews' },
   ];
@@ -77,7 +78,7 @@ const Navbar: React.FC = () => {
           <span className={`text-xl font-bold tracking-tight ${textColor} transition-colors font-sans`}>MBTIJU</span>
         </div>
 
-        <div className="hidden lg:flex items-center gap-6">
+        <div className="hidden xl:flex items-center gap-6">
           {menuItems.map((item) => (
             <button
               key={item.path}
@@ -138,7 +139,7 @@ const Navbar: React.FC = () => {
 
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className={`lg:hidden p-1.5 ${textColor}`}
+            className={`xl:hidden p-1.5 ${textColor}`}
             aria-label="메뉴 열기"
           >
             <Menu className="w-6 h-6" />
@@ -147,7 +148,7 @@ const Navbar: React.FC = () => {
       </div>
 
       {isMobileMenuOpen && (
-        <div className="lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-100 shadow-xl">
+        <div className="xl:hidden bg-white/95 backdrop-blur-md border-t border-slate-100 shadow-xl">
           <div className="max-w-7xl mx-auto px-6 py-4 space-y-2 flex flex-col">
             {menuItems.map((item) => (
               <button

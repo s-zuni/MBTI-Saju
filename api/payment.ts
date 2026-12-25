@@ -3,7 +3,11 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { setNodeCorsHeaders } from './_utils/cors';
 import { extractBearerToken, getSupabaseAdmin, SERVICE_COSTS } from './_utils/auth';
 import { enforceNodeRateLimit, getClientIp } from './_utils/rate-limit';
-import { DEEP_REPORT_SALE_PRICE } from '../src/config/deepReportConfig';
+import {
+    DEEP_REPORT_SALE_PRICE,
+    DEEP_REPORT_COUPLE_SALE_PRICE,
+    DEEP_REPORT_TYPE_LABEL,
+} from '../src/config/deepReportConfig';
 import { REFUND_PERIOD_DAYS, SERVICE_NAMES } from '../src/config/creditConfig';
 import {
     YEAR_END_EVENT,
@@ -41,7 +45,7 @@ async function issueOrFetchPromoCoupon(
         customerName?: string | null;
     }
 ): Promise<IssuedPromoPass | null> {
-    if (!isYearEndEventActive() || Number(params.amount) !== YEAR_END_EVENT.eligibleAmount) {
+    if (!isYearEndEventActive() || Number(params.amount) < YEAR_END_EVENT.eligibleAmount) {
         return null;
     }
 
@@ -152,18 +156,35 @@ async function validatePromoCoupon(
             return { valid: false, reason: '유효기간(발급 후 72시간)이 만료되었거나 취소된 할인코드입니다.' };
         }
 
-        const { data: sourceOrder, error: orderError } = await supabaseAdmin
-            .from('service_orders')
-            .select('status, amount, service_type, customer_name')
-            .eq('order_id', coupon.source_order_id)
-            .maybeSingle();
+        if (coupon.source_order_id) {
+            const { data: sourceOrder, error: orderError } = await supabaseAdmin
+                .from('service_orders')
+                .select('status, amount, service_type, customer_name')
+                .eq('order_id', coupon.source_order_id)
+                .maybeSingle();
 
-        if (orderError || !sourceOrder) {
-            return { valid: false, reason: '원 결제 주문 정보를 확인할 수 없습니다.' };
+            if (orderError || !sourceOrder) {
+                return { valid: false, reason: '원 결제 주문 정보를 확인할 수 없습니다.' };
+            }
+
+            if (sourceOrder.status === 'refunded' || Number(sourceOrder.amount) < YEAR_END_EVENT.eligibleAmount) {
+                return { valid: false, reason: '환불되었거나 이벤트 대상(990원 이상 결제)이 아닌 주문입니다.' };
+            }
+
+            if (target === 'deep_report' && coupon.deep_report_used_at) {
+                return { valid: false, reason: '이 코드는 이미 3년 심층 리포트 특별가 할인에 사용되었습니다.' };
+            }
+
+            if (target === 'kakao_consult' && coupon.kakao_consult_used_at) {
+                return { valid: false, reason: '이 코드는 이미 카카오톡 1:1 상담 반값 할인에 사용되었습니다.' };
+            }
+
+            return { valid: true, coupon, sourceOrder };
         }
 
-        if (sourceOrder.status === 'refunded' || Number(sourceOrder.amount) !== YEAR_END_EVENT.eligibleAmount) {
-            return { valid: false, reason: '환불되었거나 이벤트 대상(990원 결제)이 아닌 주문입니다.' };
+        // source_order_id가 없는 쿠폰은 관리자가 직접 발급한 제휴/이벤트 쿠폰만 허용
+        if (!String(coupon.event_id || '').startsWith('admin_')) {
+            return { valid: false, reason: '유효하지 않은 할인코드입니다.' };
         }
 
         if (target === 'deep_report' && coupon.deep_report_used_at) {
@@ -174,7 +195,7 @@ async function validatePromoCoupon(
             return { valid: false, reason: '이 코드는 이미 카카오톡 1:1 상담 반값 할인에 사용되었습니다.' };
         }
 
-        return { valid: true, coupon, sourceOrder };
+        return { valid: true, coupon, sourceOrder: null };
     } catch (err) {
         console.warn('[validatePromoCoupon] error:', err);
         return { valid: false, reason: '할인코드 검증에 실패했습니다.' };
@@ -281,6 +302,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             return res.status(405).json({ success: false, message: 'Method Not Allowed. Use POST.' });
         }
         return handleUsePromoKakao(req, res);
+    } else if (action === 'admin_create_coupon') {
+        if (req.method !== 'POST') {
+            return res.status(405).json({ success: false, message: 'Method Not Allowed. Use POST.' });
+        }
+        return handleAdminCreateCoupon(req, res);
     } else {
         return res.status(400).json({ success: false, message: 'Invalid action' });
     }
@@ -317,7 +343,14 @@ async function handleValidatePromo(req: VercelRequest, res: VercelResponse) {
             eventId: check.coupon.event_id,
             deepReportUsed: Boolean(check.coupon.deep_report_used_at),
             kakaoConsultUsed: Boolean(check.coupon.kakao_consult_used_at),
-            deepReportPrice: YEAR_END_EVENT.deepReportEventPrice,
+            deepReportPrice:
+                typeof check.coupon.custom_deep_price === 'number' && check.coupon.custom_deep_price >= 9900
+                    ? check.coupon.custom_deep_price
+                    : YEAR_END_EVENT.deepReportEventPrice,
+            coupleDeepReportPrice:
+                typeof check.coupon.custom_deep_price === 'number' && check.coupon.custom_deep_price >= 9900
+                    ? Math.min(DEEP_REPORT_COUPLE_SALE_PRICE, check.coupon.custom_deep_price + 10000)
+                    : YEAR_END_EVENT.coupleDeepReportEventPrice,
             kakaoPrices: YEAR_END_EVENT.kakaoEventPrices,
             sourceServiceType: check.coupon.source_service_type,
             customerName: check.coupon.customer_name || check.sourceOrder?.customer_name || null,
@@ -377,6 +410,78 @@ async function handleUsePromoKakao(req: VercelRequest, res: VercelResponse) {
     }
 
     return res.status(200).json({ success: true, data: updated });
+}
+
+async function handleAdminCreateCoupon(req: VercelRequest, res: VercelResponse) {
+    let supabaseAdmin: SupabaseClient;
+    try {
+        supabaseAdmin = getSupabaseAdmin();
+    } catch (envError: any) {
+        return res.status(500).json({ success: false, message: envError.message });
+    }
+
+    const token = extractBearerToken(req);
+    if (!token) {
+        return res.status(401).json({ success: false, message: '관리자 인증이 필요합니다.' });
+    }
+    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
+    if (authError || !user) {
+        return res.status(401).json({ success: false, message: '유효하지 않은 인증 토큰입니다.' });
+    }
+
+    const { data: profileRow } = await supabaseAdmin
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+
+    if (profileRow?.role !== 'admin') {
+        return res.status(403).json({ success: false, message: '관리자만 제휴/이벤트 쿠폰을 발급할 수 있습니다.' });
+    }
+
+    const body = req.body || {};
+    const rawPrefix = String(body.prefix || 'CREATOR').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'CREATOR';
+    const rawValidDays = Number(body.validDays ?? 30);
+    const validDays = Number.isFinite(rawValidDays) ? Math.min(365, Math.max(1, Math.floor(rawValidDays))) : 30;
+    const rawPrice = body.customDeepPrice === '' || body.customDeepPrice === null || body.customDeepPrice === undefined
+        ? null
+        : Number(body.customDeepPrice);
+    if (rawPrice !== null && (!Number.isFinite(rawPrice) || rawPrice < 9900 || rawPrice > 49000)) {
+        return res.status(400).json({ success: false, message: '심층 리포트 특가 금액은 9,900원 ~ 49,000원 사이로 입력해 주세요.' });
+    }
+    const memo = body.memo ? String(body.memo).trim().slice(0, 200) : null;
+    const expiresAt = new Date(Date.now() + validDays * 24 * 60 * 60 * 1000).toISOString();
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const bytes = crypto.randomBytes(8);
+        let chars = '';
+        for (let i = 0; i < 8; i++) {
+            chars += PROMO_ALPHABET[bytes[i]! % PROMO_ALPHABET.length];
+        }
+        const code = `${rawPrefix}-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
+
+        const { data: inserted, error: insertError } = await supabaseAdmin
+            .from('promo_coupons')
+            .insert({
+                code,
+                event_id: 'admin_affiliate',
+                source_order_id: null,
+                source_service_type: 'ADMIN_ISSUED',
+                user_id: user.id,
+                customer_name: memo || '제휴/이벤트 쿠폰',
+                expires_at: expiresAt,
+                custom_deep_price: rawPrice,
+                memo,
+            })
+            .select('*')
+            .maybeSingle();
+
+        if (!insertError && inserted) {
+            return res.status(200).json({ success: true, data: inserted });
+        }
+    }
+
+    return res.status(500).json({ success: false, message: '쿠폰 생성 중 충돌이 발생했습니다. 다시 시도해 주세요.' });
 }
 
 async function confirmPayment(req: VercelRequest, res: VercelResponse) {
@@ -458,21 +563,40 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
                 });
             }
         } else if (isDeepReportOrder) {
-            let candidatePromoCode = normalizePromoCode(bodyPromoCode);
-            if (!candidatePromoCode) {
-                try {
-                    const { data: reqRow } = await supabaseAdmin
-                        .from('deep_report_requests')
-                        .select('promo_code')
-                        .eq('order_id', String(orderId))
-                        .maybeSingle();
-                    if (reqRow?.promo_code) {
-                        candidatePromoCode = normalizePromoCode(reqRow.promo_code);
-                    }
-                } catch {
-                    // 마이그레이션 적용 전 일반 29,000원 결제는 안전하게 통과
-                }
+            const { data: reqRow, error: reqRowError } = await supabaseAdmin
+                .from('deep_report_requests')
+                .select('id, report_type, promo_code, partner_info, status')
+                .eq('order_id', String(orderId))
+                .maybeSingle();
+
+            if (reqRowError || !reqRow) {
+                return res.status(404).json({
+                    success: false,
+                    message: '유효하지 않거나 존재하지 않는 심층 리포트 주문입니다.',
+                });
             }
+
+            if (reqRow.status === 'paid' || reqRow.status === 'generating' || reqRow.status === 'completed') {
+                return res.status(409).json({
+                    success: false,
+                    message: '이미 결제가 완료된 심층 리포트 주문입니다.',
+                });
+            }
+
+            const isDualCoupleOrder =
+                String(orderId).startsWith('DEEPREPORT_DUAL_') ||
+                reqRow.report_type === DEEP_REPORT_TYPE_LABEL.couple_dual;
+
+            if (isDualCoupleOrder && !reqRow.partner_info) {
+                return res.status(400).json({
+                    success: false,
+                    message: '2인 커플 합본 리포트에는 상대방 정보 입력이 필수입니다.',
+                });
+            }
+
+            expectedDeepReportAmount = isDualCoupleOrder ? DEEP_REPORT_COUPLE_SALE_PRICE : DEEP_REPORT_SALE_PRICE;
+
+            let candidatePromoCode = normalizePromoCode(bodyPromoCode || reqRow.promo_code);
 
             if (candidatePromoCode) {
                 const check = await validatePromoCoupon(supabaseAdmin, candidatePromoCode, 'deep_report');
@@ -482,7 +606,15 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
                         message: check.reason || '유효하지 않은 할인코드입니다.',
                     });
                 }
-                expectedDeepReportAmount = YEAR_END_EVENT.deepReportEventPrice;
+                const customPrice =
+                    typeof check.coupon.custom_deep_price === 'number' && check.coupon.custom_deep_price >= 9900
+                        ? check.coupon.custom_deep_price
+                        : null;
+                expectedDeepReportAmount = isDualCoupleOrder
+                    ? (customPrice !== null
+                        ? Math.min(DEEP_REPORT_COUPLE_SALE_PRICE, customPrice + 10000)
+                        : YEAR_END_EVENT.coupleDeepReportEventPrice)
+                    : (customPrice !== null ? customPrice : YEAR_END_EVENT.deepReportEventPrice);
                 appliedDeepPromoCode = check.coupon.code;
             }
 
@@ -542,7 +674,12 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
                 });
             }
 
-            const totalUses = serviceType === 'AI_CHAT_5' ? 5 : 1;
+            const totalUses =
+                serviceType === 'AI_CHAT_5' || serviceType === 'BUNDLE_NEWYEAR_2027'
+                    ? 5
+                    : serviceType === 'BUNDLE_LOVE_3'
+                    ? 3
+                    : 1;
             const receiptToken = crypto.randomBytes(24).toString('hex');
             const serviceName = SERVICE_NAMES[serviceType] || tossData.orderName || '운세 분석 서비스';
 

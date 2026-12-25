@@ -46,6 +46,7 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
 
     const bestScore = result.bestScore || 92;
     const worstAlertScore = result.worstAlertScore || 86;
+    const safeUserName = truncateText(stripMarkdown(userName || '이용자'), 10) || '이용자';
     const cleanMbti = mbti && mbti !== '미입력' ? mbti.toUpperCase() : '';
     const headline = truncateText(
       stripMarkdown(result.headline) || '내 사주가 끌어당기는 찰떡 메이트 & 상극 경보',
@@ -123,7 +124,7 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: '12px 24px',
+              padding: '7px 24px 15px',
               lineHeight: 1.2,
               fontSize: '22px',
               fontWeight: 900,
@@ -156,7 +157,7 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
               marginBottom: '8px',
             }}
           >
-            {userName}님의 사주 × MBTI 캐릭터 궁합
+            {safeUserName}님의 사주 × MBTI 캐릭터 궁합
           </p>
           <h2
             style={{
@@ -201,7 +202,7 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '10px 22px',
+                padding: '6px 22px 14px',
                 borderRadius: '9999px',
                 lineHeight: 1.2,
                 backgroundColor: '#D1FAE5',
@@ -232,7 +233,6 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
               <img
                 src={bestChar.imagePath}
                 alt={bestChar.name}
-                crossOrigin="anonymous"
                 style={{ width: '100%', height: '100%', objectFit: 'contain' }}
               />
             </div>
@@ -270,7 +270,7 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '10px',
-                padding: '12px 24px',
+                padding: '8px 24px 16px',
                 borderRadius: '20px',
                 lineHeight: 1.2,
               }}
@@ -314,7 +314,7 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '10px 22px',
+                padding: '6px 22px 14px',
                 borderRadius: '9999px',
                 lineHeight: 1.2,
                 backgroundColor: '#FFE4E6',
@@ -345,7 +345,6 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
               <img
                 src={worstChar.imagePath}
                 alt={worstChar.name}
-                crossOrigin="anonymous"
                 style={{ width: '100%', height: '100%', objectFit: 'contain' }}
               />
             </div>
@@ -383,7 +382,7 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '10px',
-                padding: '12px 24px',
+                padding: '8px 24px 16px',
                 borderRadius: '20px',
                 lineHeight: 1.2,
               }}
@@ -443,7 +442,6 @@ const SajuMateShareCard = forwardRef<HTMLDivElement, SajuMateShareCardProps>(
               <img
                 src={mirrorChar.imagePath}
                 alt={mirrorChar.name}
-                crossOrigin="anonymous"
                 style={{ width: '100%', height: '100%', objectFit: 'contain' }}
               />
             </div>

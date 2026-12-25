@@ -1,0 +1,59 @@
+name: Monthly Fortune Email CRM
+
+on:
+  schedule:
+    # 매월 1일 08:10 KST (UTC 전날 말일 23:10 -> 1일 08:10 KST는 1일 08:10 UTC - 9h = 매월 말일 23:10 UTC가 되므로, 1일 00:10 UTC = 09:10 KST로 안전 설정)
+    - cron: '10 0 1 * *'
+  workflow_dispatch:
+    inputs:
+      ym:
+        description: '발송 기준 연월 (예: 2027-02, 빈칸=현재 KST 연월)'
+        required: false
+        default: ''
+      dry_run:
+        description: 'true면 실제 발송 없이 대상만 확인'
+        required: false
+        default: 'false'
+
+concurrency:
+  group: monthly-fortune-crm
+  cancel-in-progress: false
+
+jobs:
+  send_monthly_crm:
+    name: Send Monthly Personalized Fortune Emails
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: marketing_automation
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: marketing_automation/requirements.txt
+
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Monthly CRM Mailer
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          CRM_FROM_EMAIL: ${{ vars.CRM_FROM_EMAIL || 'MBTIJU <onboarding@resend.dev>' }}
+          INPUT_YM: ${{ github.event.inputs.ym }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          ARGS=()
+          if [ -n "$INPUT_YM" ]; then ARGS+=(--ym "$INPUT_YM"); fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
+          python -m pipeline.monthly_crm_mailer "${ARGS[@]}"

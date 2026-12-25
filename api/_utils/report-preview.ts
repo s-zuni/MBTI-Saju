@@ -17,13 +17,35 @@ export interface ScorePreviewRow {
     total: number;
 }
 
+export interface ScorePreviewMeta {
+    dayMasterKo: string;
+    dayMasterHanja: string;
+    yongshinKo: '목' | '화' | '토' | '금' | '수';
+    yongshinKey: 'wood' | 'fire' | 'earth' | 'metal' | 'water';
+    bestYear: number;
+    peakCategory: keyof Scores;
+}
+
 export interface ScorePreview {
     rows: ScorePreviewRow[];
+    meta: ScorePreviewMeta;
 }
 
 export class PreviewInputError extends Error {}
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ELEMENT_KO_TO_KEY: Record<string, 'wood' | 'fire' | 'earth' | 'metal' | 'water'> = {
+    목: 'wood',
+    화: 'fire',
+    토: 'earth',
+    금: 'metal',
+    수: 'water',
+};
+
+const HANJA_STEM_TO_FULL_KO: Record<string, string> = {
+    甲: '갑목', 乙: '을목', 丙: '병화', 丁: '정화', 戊: '무토',
+    己: '기토', 庚: '경금', 辛: '신금', 壬: '임수', 癸: '계수',
+};
 
 export function buildScorePreview(input: { birthInfo?: unknown; gender?: unknown; longitude?: unknown }, now: Date = new Date()): ScorePreview {
     const birthInfo = typeof input.birthInfo === 'string' ? input.birthInfo.trim().slice(0, 80) : '';
@@ -48,12 +70,45 @@ export function buildScorePreview(input: { birthInfo?: unknown; gender?: unknown
     const curF = computeYearFortune(ctx, cur.year);
     const curScores: Scores = computeRemainingScores(curF, getCurrentTermIndex(now));
 
+    const futureRows: ScorePreviewRow[] = getRoadmapYears(now).map(ry => {
+        const f = computeYearFortune(ctx, ry.year);
+        return { year: ry.year, ganji: ry.ganji, partial: false, scores: f.scores, total: sumScores(f.scores) };
+    });
+
     const rows: ScorePreviewRow[] = [
         { year: cur.year, ganji: cur.ganji, partial: true, scores: curScores, total: sumScores(curScores) },
-        ...getRoadmapYears(now).map(ry => {
-            const f = computeYearFortune(ctx, ry.year);
-            return { year: ry.year, ganji: ry.ganji, partial: false, scores: f.scores, total: sumScores(f.scores) };
-        }),
+        ...futureRows,
     ];
-    return { rows };
+
+    const bestFuture = futureRows.reduce<ScorePreviewRow | null>(
+        (best, row) => (!best || row.total > best.total ? row : best),
+        null
+    );
+    const targetForPeak = bestFuture ?? rows[0]!;
+    const categories: Array<keyof Scores> = ['wealth', 'career', 'love', 'health'];
+    const peakCategory = categories.reduce<keyof Scores>(
+        (best, key) => (targetForPeak.scores[key] > targetForPeak.scores[best] ? key : best),
+        'wealth'
+    );
+
+    const rawYongshin = String(ctx.strength?.yongshin?.[0] || '').trim().charAt(0);
+    const yongshinKo: '목' | '화' | '토' | '금' | '수' =
+        rawYongshin === '목' || rawYongshin === '화' || rawYongshin === '토' || rawYongshin === '금' || rawYongshin === '수'
+            ? rawYongshin
+            : '수';
+    const dmHanjaStem = String(saju?.dayMaster?.chinese || '').charAt(0);
+    const dmFullKo = HANJA_STEM_TO_FULL_KO[dmHanjaStem] || String(saju?.dayMaster?.korean || '갑목');
+    const dmFullHanja = String(saju?.dayMaster?.chinese || dmHanjaStem || '甲木');
+
+    return {
+        rows,
+        meta: {
+            dayMasterKo: dmFullKo,
+            dayMasterHanja: dmFullHanja,
+            yongshinKo,
+            yongshinKey: ELEMENT_KO_TO_KEY[yongshinKo] ?? 'water',
+            bestYear: bestFuture ? bestFuture.year : cur.year,
+            peakCategory,
+        },
+    };
 }

@@ -142,6 +142,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ defaultService = 'general' }) => {
     useEffect(() => {
         if (ticketCheckedRef.current) return;
         ticketCheckedRef.current = true;
+        const params = new URLSearchParams(window.location.search);
+        const initialQuery = (params.get('q') || '').trim();
         const ticket = consumePaidServiceTicket('AI_CHAT_5');
         if (ticket) {
             if (ticket.receiptToken) {
@@ -150,7 +152,11 @@ const ChatPage: React.FC<ChatPageProps> = ({ defaultService = 'general' }) => {
             saveQuota(remainingQuota + (ticket.remainingUses ?? MESSAGES_PER_PACK));
             if (ticket.payload?.draftMessage) {
                 setInputText(ticket.payload.draftMessage);
+            } else if (initialQuery) {
+                setInputText(initialQuery);
             }
+        } else if (initialQuery) {
+            setInputText(initialQuery);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
