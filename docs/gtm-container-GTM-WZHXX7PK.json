@@ -413,6 +413,30 @@
           { "type": "BOOLEAN", "key": "setDefaultValue", "value": "false" },
           { "type": "TEMPLATE", "key": "name", "value": "user_properties.locale" }
         ]
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "34",
+        "name": "dlv - fail_type",
+        "type": "v",
+        "parameter": [
+          { "type": "INTEGER", "key": "dataLayerVersion", "value": "2" },
+          { "type": "BOOLEAN", "key": "setDefaultValue", "value": "false" },
+          { "type": "TEMPLATE", "key": "name", "value": "fail_type" }
+        ]
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "35",
+        "name": "dlv - in_app_browser",
+        "type": "v",
+        "parameter": [
+          { "type": "INTEGER", "key": "dataLayerVersion", "value": "2" },
+          { "type": "BOOLEAN", "key": "setDefaultValue", "value": "false" },
+          { "type": "TEMPLATE", "key": "name", "value": "in_app_browser" }
+        ]
       }
     ],
     "trigger": [
@@ -485,7 +509,7 @@
               {
                 "type": "TEMPLATE",
                 "key": "arg1",
-                "value": "^(landing_view|hero_free_preview_click|hero_today_fortune_free_click|hero_saju_mate_banner_click|free_preview_calculate|free_preview_more_analysis_pay_click|first_result_view|funnel_bottom_report_click|funnel_bottom_kakao_consult_click|kakao_consult_click|generate_lead|payment_fail|ai_analysis_complete|ai_analysis_error|share|file_download|saju_mate_landing_view|saju_mate_free_preview_open|saju_mate_payment_click|saju_mate_payment_success|saju_mate_result_view|saju_mate_story_download|saju_mate_link_share|saju_mate_error|ny_event_pass_issued|ny_event_cta_view|ny_event_report_click|ny_event_report_paid|ny_event_kakao_copy)$"
+                "value": "^(landing_view|hero_free_preview_click|hero_today_fortune_free_click|hero_saju_mate_banner_click|free_preview_calculate|free_preview_more_analysis_pay_click|first_result_view|funnel_bottom_report_click|funnel_bottom_kakao_consult_click|kakao_consult_click|kakao_consult_form_click|kakao_consult_online_submit|generate_lead|payment_fail|ai_analysis_complete|ai_analysis_error|share|file_download|saju_mate_landing_view|saju_mate_free_preview_open|saju_mate_payment_click|saju_mate_payment_success|saju_mate_result_view|saju_mate_story_download|saju_mate_link_share|saju_mate_error|saju_mate_couple_card_download|ny_event_pass_issued|ny_event_cta_view|ny_event_report_click|ny_event_report_paid|ny_event_kakao_copy|bundle_pass_use|bundle_checkout_click|inline_followup_chat_click|fortune_2027_card_download|fortune_alert_subscribe|wiki_page_view|wiki_cta_click|mid_report_upsell_click)$"
               }
             ]
           }
@@ -764,6 +788,20 @@
                 "map": [
                   { "type": "TEMPLATE", "key": "parameter", "value": "error_reason" },
                   { "type": "TEMPLATE", "key": "parameterValue", "value": "{{dlv - error_reason}}" }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  { "type": "TEMPLATE", "key": "parameter", "value": "fail_type" },
+                  { "type": "TEMPLATE", "key": "parameterValue", "value": "{{dlv - fail_type}}" }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  { "type": "TEMPLATE", "key": "parameter", "value": "in_app_browser" },
+                  { "type": "TEMPLATE", "key": "parameterValue", "value": "{{dlv - in_app_browser}}" }
                 ]
               },
               {

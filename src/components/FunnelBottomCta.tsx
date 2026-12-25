@@ -217,7 +217,7 @@ const FunnelBottomCta: React.FC<FunnelBottomCtaProps> = ({
   const visibleScoreRows = previewRows ? previewRows.slice(0, 4) : [];
 
   return (
-    <section className="mt-10 pt-8 border-t border-slate-200 space-y-5 text-left">
+    <section id="funnel-bottom-cta" className="mt-10 pt-8 border-t border-slate-200 space-y-5 text-left">
       <div className="space-y-1.5 px-1">
         <p className="text-xs font-bold text-violet-600">
           {showDeepDiscount || showKakaoHalfOff

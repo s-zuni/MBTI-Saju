@@ -364,6 +364,7 @@ const FreePreview: React.FC<FreePreviewProps> = () => {
               }}
               showName
               title="내 정보 입력 (브라우저 임시 저장)"
+              mode="free"
             />
 
             {errorMsg && (

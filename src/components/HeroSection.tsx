@@ -35,7 +35,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onStart }) => {
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/90 border border-violet-200 shadow-sm mb-6 animate-fade-in">
           <Sparkles className="w-4 h-4 text-violet-600 fill-violet-600" />
           <span className="text-xs font-extrabold text-violet-950 tracking-tight">
-            회원가입 없이 바로 무료 만세력 · 오늘의 운세 0원
+            회원가입 없이 30초 무료 만세력 · 사주 원국 분석
           </span>
         </div>
 
@@ -81,7 +81,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onStart }) => {
             <Sun className="w-4 h-4 text-emerald-600" />
             <span>오늘의 운세 무료 보기</span>
             <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black">
-              0원
+              무료
             </span>
           </button>
         </div>
@@ -90,10 +90,10 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onStart }) => {
           <button
             type="button"
             onClick={() => navigate('/premium')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-violet-50/90 hover:bg-violet-100 border border-violet-200 text-xs font-extrabold text-violet-700 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-violet-700 underline underline-offset-4 transition-colors"
           >
-            <FileText className="w-3.5 h-3.5 text-violet-600" />
-            <span>전문가 수기 검수 · 3년 심층 사주 리포트(A4 20장) 바로가기 &rarr;</span>
+            <FileText className="w-3.5 h-3.5" />
+            <span>전문가 수기 검수 · 3년 심층 사주 리포트(A4 20장) 안내</span>
           </button>
         </div>
 
@@ -131,7 +131,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onStart }) => {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 mb-0.5">
                   <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black leading-none">
-                    신규 · 990원
+                    NEW · 인기
                   </span>
                   <span className="text-[11px] font-extrabold text-violet-700 truncate">
                     인스타 스토리 카드 제공

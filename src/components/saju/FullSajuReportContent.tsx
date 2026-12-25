@@ -1,7 +1,8 @@
 import React from 'react';
-import { Loader2, Download, CheckCircle2 } from 'lucide-react';
+import { Loader2, Download, CheckCircle2, ArrowRight, FileText } from 'lucide-react';
 import { SajuResult } from '../../utils/sajuUtils';
 import { stripMarkdown } from '../../utils/textUtils';
+import { track } from '../../utils/analytics';
 import FunnelBottomCta from '../FunnelBottomCta';
 
 interface ElementColor {
@@ -480,6 +481,43 @@ const FullSajuReportContent: React.FC<FullSajuReportContentProps> = ({
               ))}
             </div>
           </section>
+        )}
+
+        {/* 중간 업셀 브리지: 올해 흐름 확인 직후 3년(36개월) 무료 점수표로 자연스럽게 연결 */}
+        {!isStreaming && (analysis.yearlyFortune || safeMonths.length > 0) && (
+          <div
+            data-pdf-ignore="true"
+            className="report-card bg-slate-900 border-slate-800 text-white !p-6 sm:!p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="space-y-1.5 min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-300">
+                <FileText className="w-3.5 h-3.5" />
+                <span>올해를 넘어 앞으로의 3년 흐름</span>
+              </div>
+              <h5 className="text-base sm:text-lg font-bold leading-snug break-keep">
+                향후 36개월 상승기와 주의할 달, 무료 점수표로 먼저 확인해 보세요
+              </h5>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed break-keep">
+                생년월일 기준 결정론적 3개년 운세 점수표와 보완 오행을 아래에서 바로 볼 수 있습니다.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                track('mid_report_upsell_click', { from: fromContext });
+                const el = document.getElementById('funnel-bottom-cta');
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } else {
+                  onOpenDeepReport?.();
+                }
+              }}
+              className="px-5 py-3.5 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>3년 점수표 보기</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         )}
 
         {/* [8순위] 분야별 현실 전략 */}

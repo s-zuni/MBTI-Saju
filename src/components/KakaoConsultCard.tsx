@@ -14,12 +14,14 @@ import { track, trackGenerateLead } from '../utils/analytics';
 interface KakaoConsultCardProps {
     /** 퍼널 측정용 노출 위치 (예: 'home', 'support', 'premium', 'consultation') */
     from: string;
-    /** compact: 한 줄 버튼형, full: 가격까지 보여주는 카드형 */
+    /** compact: 한 줄 버튼형, full: 카드형 */
     variant?: 'compact' | 'full';
+    /** true이면 메인 화면 등에서 가격 숫자를 숨기고 상담 가치 중심으로 노출 */
+    hidePrice?: boolean;
     className?: string;
 }
 
-const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'full', className = '' }) => {
+const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'full', hidePrice = false, className = '' }) => {
     const { pass, verified, canUseKakaoConsult } = usePromoPass();
     const showHalfOff = verified && canUseKakaoConsult && Boolean(pass?.code);
     const eventActive = isYearEndEventActive();
@@ -86,7 +88,10 @@ const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'fu
 
             {showHalfOff && (
                 <div className="mb-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500 text-white text-xs font-black">
-                    <Sparkles size={13} /> 990원 사주 이용 고객 50% 반값 혜택 적용됨
+                    <Sparkles size={13} />{' '}
+                    {hidePrice
+                        ? '사주 이용 고객 전용 50% 혜택 패스 적용 가능'
+                        : '990원 사주 이용 고객 50% 반값 혜택 적용됨'}
                 </div>
             )}
 
@@ -97,57 +102,98 @@ const KakaoConsultCard: React.FC<KakaoConsultCardProps> = ({ from, variant = 'fu
                 사주와 MBTI를 함께 보고, 운세 서비스 전문가가 AI 분석 초안을 직접 검수해 답변드려요.
             </p>
 
-            <ul className="space-y-2 mb-5">
-                {[single, triple].map(p => {
-                    const eventPrice = YEAR_END_EVENT.kakaoEventPrices[p.id];
-                    return (
-                        <li key={p.id} className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
-                            <span className="text-sm font-bold text-slate-800">{p.name}</span>
-                            {showHalfOff ? (
-                                <span className="flex items-baseline gap-2">
-                                    <span className="text-xs text-slate-400 line-through">{p.price.toLocaleString()}원</span>
-                                    <span className="text-sm font-black text-rose-600">{eventPrice.toLocaleString()}원</span>
-                                </span>
-                            ) : (
-                                <span className="text-sm font-black text-slate-900">{p.price.toLocaleString()}원</span>
-                            )}
-                        </li>
-                    );
-                })}
-            </ul>
+            {hidePrice ? (
+                <ul className="space-y-2 mb-5">
+                    <li className="rounded-2xl bg-slate-50 px-4 py-3">
+                        <p className="text-sm font-bold text-slate-800">핵심 고민 1문항 집중 풀이</p>
+                        <p className="text-xs text-slate-500 mt-0.5">사주·MBTI 교차 분석으로 지금 가장 급한 고민 해답</p>
+                    </li>
+                    <li className="rounded-2xl bg-slate-50 px-4 py-3">
+                        <p className="text-sm font-bold text-slate-800">심층 고민 3문항 종합 상담</p>
+                        <p className="text-xs text-slate-500 mt-0.5">연애·진로·재물 등 복합 고민을 한 번에 정리</p>
+                    </li>
+                </ul>
+            ) : (
+                <ul className="space-y-2 mb-5">
+                    {[single, triple].map(p => {
+                        const eventPrice = YEAR_END_EVENT.kakaoEventPrices[p.id];
+                        return (
+                            <li key={p.id} className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
+                                <span className="text-sm font-bold text-slate-800">{p.name}</span>
+                                {showHalfOff ? (
+                                    <span className="flex items-baseline gap-2">
+                                        <span className="text-xs text-slate-400 line-through">{p.price.toLocaleString()}원</span>
+                                        <span className="text-sm font-black text-rose-600">{eventPrice.toLocaleString()}원</span>
+                                    </span>
+                                ) : (
+                                    <span className="text-sm font-black text-slate-900">{p.price.toLocaleString()}원</span>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
 
             {showHalfOff && pass?.code ? (
                 <div className="mb-4 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-700">
                     <span>내 전용 50% 할인코드</span>
                     <span className="font-black text-rose-600 tracking-wider">{pass.code}</span>
                 </div>
-            ) : eventActive && (
+            ) : !hidePrice && eventActive && (
                 <p className="mb-4 rounded-2xl bg-violet-50 border border-violet-100 px-4 py-2.5 text-xs font-bold text-violet-700 text-center">
                     990원 사주 이용 고객님은 1:1 상담 50% 반값(4,900원 / 9,900원) 패스가 자동 발급됩니다.
                 </p>
             )}
 
-            <a
-                href={KAKAO_CHANNEL_CHAT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleClick}
-                className="w-full py-4 bg-[#FEE500] text-[#191919] rounded-2xl font-black flex items-center justify-center gap-2 hover:brightness-95 transition-all"
-            >
-                <MessageCircle size={20} />
-                {showHalfOff ? '할인코드 복사하고 반값 상담 시작하기' : '카카오톡 채널로 상담 시작하기'}
-            </a>
-            <Link
-                to="/consult/kakao"
-                onClick={() => track('kakao_consult_form_click', { from })}
-                className="mt-2.5 w-full py-3.5 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:bg-slate-800 transition-all"
-            >
-                <FileText size={16} />
-                온라인으로 먼저 접수하고 입금 안내 받기
-            </Link>
-            <p className="mt-3 text-[11px] text-slate-400 leading-relaxed text-center">
-                {KAKAO_CONSULT_RESPONSE_TEXT} · 계좌이체 결제 · 답변 발송 전 전액 환불
-            </p>
+            {hidePrice ? (
+                <>
+                    <Link
+                        to="/consult/kakao"
+                        onClick={() => track('kakao_consult_form_click', { from })}
+                        className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:bg-slate-800 transition-all"
+                    >
+                        <FileText size={16} />
+                        상담 안내 및 접수하기
+                    </Link>
+                    <a
+                        href={KAKAO_CHANNEL_CHAT_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleClick}
+                        className="mt-2.5 w-full py-3.5 bg-[#FEE500] text-[#191919] rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:brightness-95 transition-all"
+                    >
+                        <MessageCircle size={18} />
+                        카카오톡 채널로 바로 문의하기
+                    </a>
+                    <p className="mt-3 text-[11px] text-slate-400 leading-relaxed text-center">
+                        {KAKAO_CONSULT_RESPONSE_TEXT} · 답변 발송 전 전액 환불
+                    </p>
+                </>
+            ) : (
+                <>
+                    <a
+                        href={KAKAO_CHANNEL_CHAT_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleClick}
+                        className="w-full py-4 bg-[#FEE500] text-[#191919] rounded-2xl font-black flex items-center justify-center gap-2 hover:brightness-95 transition-all"
+                    >
+                        <MessageCircle size={20} />
+                        {showHalfOff ? '할인코드 복사하고 반값 상담 시작하기' : '카카오톡 채널로 상담 시작하기'}
+                    </a>
+                    <Link
+                        to="/consult/kakao"
+                        onClick={() => track('kakao_consult_form_click', { from })}
+                        className="mt-2.5 w-full py-3.5 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:bg-slate-800 transition-all"
+                    >
+                        <FileText size={16} />
+                        온라인으로 먼저 접수하고 입금 안내 받기
+                    </Link>
+                    <p className="mt-3 text-[11px] text-slate-400 leading-relaxed text-center">
+                        {KAKAO_CONSULT_RESPONSE_TEXT} · 계좌이체 결제 · 답변 발송 전 전액 환불
+                    </p>
+                </>
+            )}
         </div>
     );
 };

@@ -21,7 +21,7 @@ const BottomNav: React.FC<BottomNavProps> = () => {
     },
     {
       icon: Sparkles,
-      label: '사주 990',
+      label: '사주',
       isActive:
         (isRootPath && currentTab === 'saju') ||
         location.pathname.startsWith('/gold') ||
@@ -39,7 +39,7 @@ const BottomNav: React.FC<BottomNavProps> = () => {
     },
     {
       icon: Moon,
-      label: '타로 490',
+      label: '타로',
       isActive: location.pathname.startsWith('/myluck') && luckType === 'tarot',
       onClick: () => navigate('/myluck?type=tarot'),
     },

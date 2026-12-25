@@ -44,7 +44,8 @@ export type FunnelEvent =
     | 'fortune_alert_subscribe'
     | 'saju_mate_couple_card_download'
     | 'wiki_page_view'
-    | 'wiki_cta_click';
+    | 'wiki_cta_click'
+    | 'mid_report_upsell_click';
 
 export interface EcommerceItem {
     item_id: string;

@@ -293,6 +293,17 @@ const FreeSajuPreviewCard: React.FC<FreeSajuPreviewCardProps> = ({
           <p className="text-xs text-stone-500">
             회원가입 없이 1회 결제 후 바로 전체 리포트가 열립니다.
           </p>
+          <p className="text-[11px] text-stone-400 leading-relaxed">
+            결제 진행 시{' '}
+            <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline hover:text-stone-600">
+              이용약관
+            </a>
+            {' · '}
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-stone-600">
+              개인정보처리방침
+            </a>
+            {' '}및 디지털 콘텐츠 생성 개시 후 청약철회 제한에 동의하게 됩니다.
+          </p>
 
           {onTodayFortuneClick && (
             <div className="pt-1">

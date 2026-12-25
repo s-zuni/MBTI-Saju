@@ -8,6 +8,7 @@ interface GuestProfileCardProps {
   title?: string;
   showName?: boolean;
   compact?: boolean;
+  mode?: 'free' | 'paid';
 }
 
 const GuestProfileCard: React.FC<GuestProfileCardProps> = ({
@@ -16,6 +17,7 @@ const GuestProfileCard: React.FC<GuestProfileCardProps> = ({
   title = '내 사주 · MBTI 정보',
   showName = false,
   compact = false,
+  mode = 'paid',
 }) => {
   return (
     <div className={`bg-slate-50/90 border border-slate-200/80 rounded-2xl ${compact ? 'p-4' : 'p-5'} text-left space-y-3.5`}>
@@ -116,17 +118,26 @@ const GuestProfileCard: React.FC<GuestProfileCardProps> = ({
         </div>
       </div>
 
-      <p className="text-[11px] leading-relaxed text-slate-500 pt-2 border-t border-slate-200/70">
-        입력 정보는 현재 브라우저에만 임시 저장되며, 결제 진행 시{' '}
-        <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline font-bold text-slate-700 hover:text-violet-600">
-          이용약관
-        </a>
-        {' '}및{' '}
-        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline font-bold text-slate-700 hover:text-violet-600">
-          개인정보처리방침
-        </a>
-        과 함께 <strong>결제 즉시 분석 생성이 개시되어 단순 변심·입력 오기재·브라우저 삭제로 인한 환불(청약철회)이 제한</strong>됨에 동의하게 됩니다.
-      </p>
+      {mode === 'free' ? (
+        <p className="text-[11px] leading-relaxed text-slate-500 pt-2 border-t border-slate-200/70">
+          입력 정보는 현재 브라우저에만 임시 저장되며, 무료 만세력 계산과 결과 확인 용도로만 사용됩니다.{' '}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline font-bold text-slate-700 hover:text-violet-600">
+            개인정보처리방침
+          </a>
+        </p>
+      ) : (
+        <p className="text-[11px] leading-relaxed text-slate-500 pt-2 border-t border-slate-200/70">
+          입력 정보는 현재 브라우저에만 임시 저장되며, 결제 진행 시{' '}
+          <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline font-bold text-slate-700 hover:text-violet-600">
+            이용약관
+          </a>
+          {' '}및{' '}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline font-bold text-slate-700 hover:text-violet-600">
+            개인정보처리방침
+          </a>
+          과 함께 <strong>결제 즉시 분석 생성이 개시되어 단순 변심·입력 오기재·브라우저 삭제로 인한 환불(청약철회)이 제한</strong>됨에 동의하게 됩니다.
+        </p>
+      )}
     </div>
   );
 };

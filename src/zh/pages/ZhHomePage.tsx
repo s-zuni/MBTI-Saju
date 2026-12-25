@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, FileText, Sparkles } from 'lucide-react';
 import ZhLayout from '../components/ZhLayout';
-import { approxCny, ZH_CATEGORIES, ZH_CHAT, ZH_SERVICES, zhPriceLabel } from '../data';
+import { ZH_CATEGORIES, ZH_CHAT, ZH_SERVICES } from '../data';
 import { getServicePrice } from '../../config/creditConfig';
 import { useZhTitle } from '../ZhShell';
 
@@ -72,12 +72,13 @@ const ZhHomePage: React.FC = () => {
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="font-black text-slate-900">{s.title}</span>
-                            <span className={`text-[11px] font-bold ${price ? 'text-violet-600' : 'text-emerald-600'}`}>
-                              {zhPriceLabel(s.serviceType)}
-                            </span>
+                            {price === 0 && (
+                              <span className="text-[11px] font-bold text-emerald-600">
+                                免費
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{s.desc}</p>
-                          {price > 0 && <p className="text-[10px] text-slate-400 mt-1">{approxCny(price)}</p>}
                         </div>
                       </Link>
                     );
@@ -91,7 +92,7 @@ const ZhHomePage: React.FC = () => {
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-black text-slate-900">{ZH_CHAT.title}</span>
-                          <span className="text-[11px] font-bold text-violet-600">{zhPriceLabel(ZH_CHAT.serviceType)} · 5 次</span>
+                          <span className="text-[11px] font-bold text-violet-600">即時對話 · 5 次</span>
                         </div>
                         <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{ZH_CHAT.desc}</p>
                       </div>
@@ -108,7 +109,7 @@ const ZhHomePage: React.FC = () => {
               <FileText className="w-4 h-4" /> 高階 · 3 年深度八字報告
             </div>
             <p className="mt-2 text-xl font-black">今年剩餘月份 ＋ 未來 3 年 · A4 約 20 頁 PDF</p>
-            <p className="mt-1 text-sm text-slate-300">事業、財富、感情與 36 個月流月吉凶，寄送至你的 Email。29,000 韓元。</p>
+            <p className="mt-1 text-sm text-slate-300">事業、財富、感情與 36 個月流月吉凶，寄送至你的 Email。</p>
             <span className="mt-4 inline-flex items-center gap-1 text-sm font-bold">了解更多 <ArrowRight className="w-4 h-4" /></span>
           </Link>
 

@@ -26,13 +26,13 @@ const FeatureGrids: React.FC = () => {
         desc: '내 재물운과 사업 운세를 확인하세요',
         iconBg: 'bg-amber-50',
         iconColor: 'text-amber-500',
-        badge: '990원',
+        badge: '커리어 · 재물',
         badgeClass: 'bg-amber-50 text-amber-700',
         subItems: [
-          { label: '내 재물운 보기', price: '990원', action: () => navigate('/gold?type=wealth') },
-          { label: '창업 및 사업 사주', price: '990원', action: () => navigate('/gold?type=business') },
-          { label: '취직 사주', price: '990원', action: () => navigate('/gold?type=job') },
-          { label: '이직 사주', price: '990원', action: () => navigate('/gold?type=jobchange') },
+          { label: '내 재물운 보기', tag: '인기', action: () => navigate('/gold?type=wealth') },
+          { label: '창업 및 사업 사주', action: () => navigate('/gold?type=business') },
+          { label: '취직 사주', action: () => navigate('/gold?type=job') },
+          { label: '이직 사주', tag: '인기', action: () => navigate('/gold?type=jobchange') },
         ],
       },
       {
@@ -42,15 +42,15 @@ const FeatureGrids: React.FC = () => {
         desc: '사랑과 인연의 흐름을 사주로 풀어드려요',
         iconBg: 'bg-rose-50',
         iconColor: 'text-rose-500',
-        badge: '990원',
+        badge: '인연 · 궁합',
         badgeClass: 'bg-rose-50 text-rose-600',
         subItems: [
-          { label: '연인 궁합', price: '990원', action: () => navigate('/relationship?type=couple') },
-          { label: '부부 궁합', price: '990원', action: () => navigate('/relationship?type=married') },
-          { label: '결혼 궁합', price: '990원', action: () => navigate('/relationship?type=marriage') },
-          { label: '재회 사주', price: '990원', action: () => navigate('/relationship?type=reunion') },
-          { label: '짝사랑 사주', price: '990원', action: () => navigate('/relationship?type=crush') },
-          { label: 'MBTI × 사주 심층 궁합', price: '990원', action: () => openModal('compatibility') },
+          { label: '연인 궁합', tag: '인기', action: () => navigate('/relationship?type=couple') },
+          { label: '부부 궁합', action: () => navigate('/relationship?type=married') },
+          { label: '결혼 궁합', action: () => navigate('/relationship?type=marriage') },
+          { label: '재회 사주', tag: '인기', action: () => navigate('/relationship?type=reunion') },
+          { label: '짝사랑 사주', action: () => navigate('/relationship?type=crush') },
+          { label: 'MBTI × 사주 심층 궁합', action: () => openModal('compatibility') },
         ],
       },
     ],
@@ -61,7 +61,7 @@ const FeatureGrids: React.FC = () => {
     {
       img: '/assets/icons/3d_fortune.png',
       label: '오늘 / 내일의 운세',
-      sub: '오늘의 운세 무료(0원) · 내일 490원',
+      sub: '매일 업데이트되는 오늘·내일 맞춤 운세',
       bgColor: 'bg-amber-50',
       badge: '오늘 무료',
       wide: true,
@@ -72,7 +72,7 @@ const FeatureGrids: React.FC = () => {
       label: '타로',
       sub: '카드로 보는 미래',
       bgColor: 'bg-violet-50',
-      badge: '490원',
+      badge: '3카드 리딩',
       wide: false,
       action: () => navigate('/myluck?type=tarot'),
     },
@@ -81,7 +81,7 @@ const FeatureGrids: React.FC = () => {
       label: '여행',
       sub: '행운 여행지',
       bgColor: 'bg-sky-50',
-      badge: '490원',
+      badge: '맞춤 추천',
       wide: false,
       action: () => navigate('/myluck?type=trip'),
     },
@@ -90,7 +90,7 @@ const FeatureGrids: React.FC = () => {
       label: '자미두수',
       sub: '수호별 운명 분석',
       bgColor: 'bg-indigo-50',
-      badge: '990원',
+      badge: '12궁 분석',
       wide: false,
       action: () => navigate('/myluck?type=jamidusu'),
     },
@@ -99,7 +99,7 @@ const FeatureGrids: React.FC = () => {
       label: 'KBO 팬궁합',
       sub: '사주×야구',
       bgColor: 'bg-blue-50',
-      badge: '490원',
+      badge: '구단 매칭',
       wide: false,
       action: () => navigate('/myluck?type=kbo'),
     },
@@ -129,15 +129,15 @@ const FeatureGrids: React.FC = () => {
       <div className="max-w-lg mx-auto px-4 pt-6 pb-8">
         <div className="mb-5">
           <h2 className="text-[19px] font-black text-slate-900 tracking-tight leading-snug">
-            가입 없는 단품 운세 서비스
+            가입 없이 바로 보는 사주 · 운세
           </h2>
           <p className="text-[13px] text-slate-400 font-medium mt-0.5">
-            회원가입 없이 원하는 서비스만 490원 · 990원으로 바로 이용하세요
+            회원가입 없이 생년월일만으로 원하는 풀이를 바로 확인해 보세요
           </p>
         </div>
 
         <div className="flex gap-2 mb-5">
-          {([['saju', '사주 990원'], ['fortune', '무료 운세 · 타로']] as [ActiveTab, string][]).map(([key, label]) => (
+          {([['saju', '사주 · 궁합'], ['fortune', '운세 · 타로']] as [ActiveTab, string][]).map(([key, label]) => (
             <button
               key={key}
               onClick={() => switchTab(key)}
@@ -154,7 +154,7 @@ const FeatureGrids: React.FC = () => {
 
         {activeTab === 'saju' && (
           <div className="space-y-3 animate-fade-in">
-            {/* MBTI x 사주 종합 분석 990원 카드 */}
+            {/* MBTI x 사주 종합 분석 카드 */}
             <button
               onClick={() => openModal('mbtiSaju')}
               className="w-full bg-white rounded-2xl border border-violet-200/80 p-4 text-left flex items-center gap-3 hover:border-violet-400 transition-colors"
@@ -167,7 +167,7 @@ const FeatureGrids: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <span className="text-[15px] font-bold text-slate-900">MBTI × 사주 종합 분석</span>
                   <span className="text-[10px] font-black px-1.5 py-[2px] rounded-md leading-none bg-violet-50 text-violet-700">
-                    990원
+                    대표 분석
                   </span>
                 </div>
                 <p className="text-[12px] text-slate-400 font-medium mt-0.5 truncate">
@@ -177,7 +177,7 @@ const FeatureGrids: React.FC = () => {
               <ChevronRight className="w-[16px] h-[16px] text-slate-400 flex-shrink-0" strokeWidth={2.5} />
             </button>
 
-            {/* 말랑 사주 메이트 궁합 NEW 990원 카드 */}
+            {/* 말랑 사주 메이트 궁합 NEW 카드 */}
             <button
               onClick={() => navigate('/mate')}
               className="w-full bg-gradient-to-r from-[#FFF5F3] via-white to-[#FAF5FF] rounded-2xl border border-rose-200/90 p-4 text-left flex items-center gap-3 hover:border-rose-400 transition-colors"
@@ -195,9 +195,6 @@ const FeatureGrids: React.FC = () => {
                   <span className="text-[15px] font-bold text-slate-900">말랑 사주 메이트 궁합</span>
                   <span className="text-[10px] font-black px-1.5 py-[2px] rounded-md leading-none bg-rose-500 text-white">
                     신규
-                  </span>
-                  <span className="text-[10px] font-black px-1.5 py-[2px] rounded-md leading-none bg-rose-50 text-rose-600">
-                    990원
                   </span>
                 </div>
                 <p className="text-[12px] text-slate-500 font-medium mt-0.5 truncate">
@@ -252,9 +249,11 @@ const FeatureGrids: React.FC = () => {
                         >
                           <div className="flex items-center gap-2">
                             <span className="text-[14px] font-semibold text-slate-700">{sub.label}</span>
-                            <span className="text-[10px] bg-violet-100 text-violet-700 px-1.5 py-[2px] rounded-md font-black leading-none">
-                              {sub.price}
-                            </span>
+                            {sub.tag && (
+                              <span className="text-[10px] bg-violet-100 text-violet-700 px-1.5 py-[2px] rounded-md font-black leading-none">
+                                {sub.tag}
+                              </span>
+                            )}
                           </div>
                           <ChevronRight className="w-[15px] h-[15px] text-slate-300 flex-shrink-0" strokeWidth={2.5} />
                         </button>
@@ -282,7 +281,7 @@ const FeatureGrids: React.FC = () => {
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-[10px] text-indigo-300 font-black uppercase tracking-widest">프리미엄</span>
                     <span className="text-[10px] bg-amber-400 text-amber-900 px-1.5 py-[2px] rounded font-black leading-none">
-                      29,000원
+                      전문가 검수
                     </span>
                   </div>
                   <h3 className="text-[15px] font-black text-white leading-snug">
