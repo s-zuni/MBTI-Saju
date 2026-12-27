@@ -123,3 +123,5 @@ marketing_automation/assets/videos/*.mp4
 
 # Morning Shift Daily Reports
 reports/
+
+marketing_automation/data/naver_state.json
