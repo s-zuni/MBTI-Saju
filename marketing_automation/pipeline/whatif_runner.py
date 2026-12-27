@@ -344,6 +344,10 @@ OHENG_TRAITS: Dict[str, str] = {
 SITUATION_PROFILES = [
     (("짝사랑",), "짝사랑 온도",
      "첫눈에 반함 → 몰래 프로필 염탐 → 우연한 대화 → 위기(읽씹 n일째) → 고백 직전", "그 사람"),
+    (("전 애인", "전애인", "전남친", "전여친", "재회", "이별"), "재회 온도",
+     "밤늦게 울린 카톡 → 답장 썼다 지우기 → 안 만나겠다고 다짐 → 위기(연락 D+1, 집 앞 마주침) → 의외의 진심 반전", "전 애인"),
+    (("크리스마스",), "크리스마스 온도",
+     "11월 예약·계획 → 이브 밤 준비 → 크리스마스 당일 출발 → 위기(예약·일정 꼬임 D-day) → 뜻밖의 감동 반전", "상대"),
     (("결혼", "부부", "신혼"), "결혼 온도",
      "신혼집 → 첫 명절 → 경제권 회의 → 위기(결혼 n일째) → 화해", "배우자"),
     (("대통령", "당선", "취임"), "지지율 온도",
@@ -407,6 +411,27 @@ def _mbti_pair_note(x: Dict[str, Any], y: Dict[str, Any]) -> str:
     return ""
 
 
+# 조합별 '현실 고증' (웹 조사 기반: Truity·Psychology Junkie·16Personalities 등 일반 MBTI 가이드의 반복 패턴).
+# 글자별 일반 설명만으로는 막연한 이야기가 나오므로, 실제 연애에서 자주 겪는 행동 패턴을 사실·이정표로 직접 준다.
+# 2026-12-20 사용자 피드백: "이야기가 무슨 소리인지 모르겠다. 각 MBTI 현실적인 특징을 더 공부해서 다시".
+PAIR_REALITY: Dict[frozenset, Dict[str, str]] = {
+    frozenset({"INFJ", "ENTP"}): {
+        "facts": (
+            "[현실 고증 — 이 행동만 소재로 쓸 것] "
+            "INFJ: 약속과 계획을 중시해 일정을 미리 짜 두고, 관계가 어디로 가는지 확실히 알고 싶어 한다. "
+            "서운해도 바로 말하지 않고 '괜찮아'라며 조용해지거나 혼자 정리하러 들어간다(말 대신 침묵으로 신호를 보냄). "
+            "ENTP: 말하면서 생각을 정리하고, 재미로 반박하는 토론을 자주 건다(진심 아닌 장난). 계획은 열어 두고 즉흥을 좋아하며 루틴은 금방 지루해한다. "
+            "ENTP는 INFJ의 '괜찮아'를 진짜 괜찮은 줄 안다. "
+            "둘 다 N이라 밤새 상상·가치관 이야기를 하며 빠르게 가까워진다. "
+            "관계 요령: INFJ는 서운함을 말로 꺼내고, ENTP는 말을 멈추고 INFJ 얼굴을 한번 살핀다."
+        ),
+        "milestones": ("썸(밤새 통화, 대화가 너무 잘 통함) → 첫 데이트(ENTP가 장난으로 반박, INFJ는 웃지만 조용해짐) → "
+                       "백일 여행 준비(INFJ는 한 달 전부터 일정표) → 위기(여행 전날 ENTP가 '그냥 즉흥으로 가자'며 예약 취소, INFJ는 '괜찮아'라며 입을 닫음) → "
+                       "화해(ENTP가 처음으로 말을 멈추고 '괜찮은 거 아니지?'라고 묻고, 예약을 다시 잡음)"),
+    },
+}
+
+
 def is_whatif_topic(topic: str) -> bool:
     """주제 문구가 whatif 문법(쌍·단독·세상·기존 회전 후보 문구)으로 해석되는지."""
     t = (topic or "").replace(" ", "")
@@ -446,18 +471,26 @@ def _parse_free_topic(topic: str) -> Optional[Dict[str, Any]]:
         both_mbti = x["type"] == y["type"] == "mbti4"
         lines = [f"{x['label']}끼리", verb] if both_mbti and x["key"] == y["key"] else \
             [f"{x['label']}{_josa(x['label'], ('과', '와'))} {y['label']}{_josa(y['label'], ('이', '가'))}", verb]
+        real = PAIR_REALITY.get(frozenset({x["key"], y["key"]})) if both_mbti and "연애" in verb else None
         return {"kind": "mbti4", "a": x["key"], "b": y["key"], "lines": lines, "gaugeTitle": gauge, "revealKeys": [],
                 "heroName": x["name"], "partnerName": y["name"], "pairLabel": f"{x['name']}{'끼리' if x['key'] == y['key'] else '와 ' + y['name']}",
                 "heroPalette": x["palette"], "partnerPalette": pp,
-                "facts": f"{x['facts']} {y['facts']} {_mbti_pair_note(x, y)}".strip(),
-                "milestones": prof["milestones"], "lens": "MBTI로 보면" if both_mbti else "성향으로 보면", "sit": verb}
+                "facts": f"{x['facts']} {y['facts']} {_mbti_pair_note(x, y)} {(real or {}).get('facts', '')}".strip(),
+                "milestones": (real or {}).get("milestones") or prof["milestones"],
+                "lens": "MBTI로 보면" if both_mbti else "성향으로 보면", "sit": verb}
     ms = _SOLO_RE.match(topic)
     if ms:
         x = _subject(ms, "a")
         verb = ms.group("sit")
         prof = situation_profile(verb)
         role = prof["partner"]
-        return {"kind": "solo", "a": x["key"], "b": "", "lines": [f"{x['label']}{_josa(x['label'], ('이', '가'))}", verb],
+        subj_str = f"{x['label']}{_josa(x['label'], ('이', '가'))}"
+        if len(verb) > 14 and " " in verb:
+            first_word, rest = verb.split(" ", 1)
+            solo_lines = [f"{subj_str} {first_word}", rest]
+        else:
+            solo_lines = [subj_str, verb]
+        return {"kind": "solo", "a": x["key"], "b": "", "lines": solo_lines,
                 "gaugeTitle": prof["gauge"], "revealKeys": [], "heroName": x["name"], "partnerName": role,
                 "pairLabel": x["label"], "heroPalette": x["palette"], "partnerPalette": _CONTRAST[x["palette"]],
                 "facts": f"{x['facts']} (상대 '{role}'는 이 성향 때문에 휘둘리거나 놀라는 조연이다.)",
@@ -553,8 +586,8 @@ LENGTH_PROFILES: Dict[str, Dict[str, Any]] = {
     "short": {"label": "30초 안팎(20~40초)", "scenes": "씬 6~8개(장면당 완결된 한 문장)", "total": (85, 140), "chars": "85~140자",
               "min_scenes": 6, "min_beats": 2, "beat_range": "2개", "max_beats": 3, "max_raw": 8,
               "punch_txt": "최대 1번까지만", "max_punch": 1, "nums": "1~2개", "contrast": "1번", "chapters": "2개", "reveal": "1개"},
-    "long": {"label": "60초 안팎", "scenes": "씬 9~11개(장면당 완결된 한 문장)", "total": (150, 250), "chars": "170~240자",
-             "min_scenes": 9, "min_beats": 3, "beat_range": "3~4개", "max_beats": 6, "max_raw": 12,
+    "long": {"label": "60초 안팎", "scenes": "씬 9~11개(장면당 완결된 한 문장)", "total": (185, 250), "chars": "190~240자",
+             "min_scenes": 9, "min_beats": 3, "beat_range": "3~4개", "max_beats": 9, "max_raw": 16,
              "punch_txt": "최대 2번까지만", "max_punch": 2, "nums": "2~3개", "contrast": "1~2번", "chapters": "3개", "reveal": "1개"},
 }
 
@@ -844,6 +877,11 @@ def _story_edit_once(c: Dict[str, Any], plan: Dict[str, Any], audit: bool = Fals
 
 
 def _llm_plan(c: Dict[str, Any]) -> Dict[str, Any]:
+    # 검수를 마친 대본을 그대로 렌더하고 싶을 때: WHATIF_PLAN_FILE=<plan.json> (LLM 재생성·교정 건너뜀)
+    plan_file = os.getenv("WHATIF_PLAN_FILE", "").strip()
+    if plan_file and Path(plan_file).is_file():
+        print(f"  📄 저장된 대본 사용: {plan_file}")
+        return json.loads(Path(plan_file).read_text(encoding="utf-8"))
     return _story_edit(c, _llm_plan_raw(c))
 
 

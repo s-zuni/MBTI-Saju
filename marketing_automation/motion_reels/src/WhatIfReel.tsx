@@ -58,6 +58,10 @@ type ActiveT = {
   audioFile: string;
   duration: number;
   scenes: SceneT[];
+  /** "zh" 이면 중국어 편(샤오홍슈용): 간체 폰트 폴백, 자막 토큰 사이 간격 없음 */
+  lang?: string;
+  /** 하단 고지 문구 (기본: 한국어) */
+  disclaimer?: string;
 };
 
 const DATA = active as unknown as ActiveT;
@@ -70,6 +74,13 @@ const HERO: PaletteKey = DATA.hero.palette;
 const PARTNER: PaletteKey = DATA.partner.palette;
 /** 씬 사이 크로스페이드 길이(프레임). 하드컷 대신 부드럽게 이어 붙인다 (2026-12-17) */
 const XFADE = 9;
+const IS_ZH = DATA.lang === "zh";
+/** Pretendard 에는 간체 한자가 없어 중국어 편은 시스템 중국어 폰트로 폴백 */
+const FONT = IS_ZH ? "Pretendard, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif" : "Pretendard";
+const DISCLAIMER = DATA.disclaimer || "사주는 재미로 봐주세요 :)";
+const PUNCT_END = /[,.?!，。？！、…]$/;
+const PUNCT_ALL = /[\s,.?!，。？！、…]/g;
+const CLAUSE_MAX = IS_ZH ? 11 : 14;
 
 /* ---------- 공통 텍스트 ---------- */
 const Outlined: React.FC<{ text: string; size: number; color: string; y: number; stroke?: number }> = ({ text, size, color, y, stroke = 18 }) => (
@@ -77,7 +88,7 @@ const Outlined: React.FC<{ text: string; size: number; color: string; y: number;
     x={540}
     y={y}
     textAnchor="middle"
-    fontFamily="Pretendard"
+    fontFamily={FONT}
     fontWeight={900}
     fontSize={size}
     fill={color}
@@ -194,7 +205,7 @@ const PropArt: React.FC<{ kind: PropKind; f: number }> = ({ kind, f }) => {
           <rect x={25} y={30} width={150} height={46} rx={10} fill="#ff6b6b" stroke={INK} strokeWidth={sw} />
           <rect x={55} y={16} width={14} height={30} rx={6} fill={INK} />
           <rect x={131} y={16} width={14} height={30} rx={6} fill={INK} />
-          <text x={100} y={150} textAnchor="middle" fontFamily="Pretendard" fontWeight={900} fontSize={60} fill={INK}>
+          <text x={100} y={150} textAnchor="middle" fontFamily={FONT} fontWeight={900} fontSize={60} fill={INK}>
             D+7
           </text>
         </g>
@@ -210,7 +221,7 @@ const PropArt: React.FC<{ kind: PropKind; f: number }> = ({ kind, f }) => {
             </g>
           ))}
           <circle cx={160} cy={160} r={34} fill="#ffe066" stroke={INK} strokeWidth={sw} />
-          <text x={160} y={174} textAnchor="middle" fontFamily="Pretendard" fontWeight={900} fontSize={40} fill={INK}>
+          <text x={160} y={174} textAnchor="middle" fontFamily={FONT} fontWeight={900} fontSize={40} fill={INK}>
             10
           </text>
         </g>
@@ -261,11 +272,11 @@ const PropArt: React.FC<{ kind: PropKind; f: number }> = ({ kind, f }) => {
           <rect x={45} y={10} width={110} height={180} rx={18} fill={INK} />
           <rect x={55} y={28} width={90} height={140} rx={8} fill="#e7f5ff" />
           <rect x={62} y={110} width={58} height={34} rx={14} fill="#fff" stroke={INK} strokeWidth={4} />
-          <text x={91} y={136} textAnchor="middle" fontFamily="Pretendard" fontWeight={900} fontSize={26} fill={INK}>
+          <text x={91} y={136} textAnchor="middle" fontFamily={FONT} fontWeight={900} fontSize={26} fill={INK}>
             ㅇㅇ
           </text>
           <circle cx={150} cy={22} r={32} fill="#ff6b6b" stroke={INK} strokeWidth={6} />
-          <text x={150} y={33} textAnchor="middle" fontFamily="Pretendard" fontWeight={900} fontSize={30} fill="#fff">
+          <text x={150} y={33} textAnchor="middle" fontFamily={FONT} fontWeight={900} fontSize={30} fill="#fff">
             99+
           </text>
         </g>
@@ -279,7 +290,7 @@ const PropArt: React.FC<{ kind: PropKind; f: number }> = ({ kind, f }) => {
       );
     case "question":
       return (
-        <text x={100} y={175} textAnchor="middle" fontFamily="Pretendard" fontWeight={900} fontSize={190} fill="#ffe066" stroke={INK} strokeWidth={12} paintOrder="stroke">
+        <text x={100} y={175} textAnchor="middle" fontFamily={FONT} fontWeight={900} fontSize={190} fill="#ffe066" stroke={INK} strokeWidth={12} paintOrder="stroke">
           ?
         </text>
       );
@@ -505,10 +516,10 @@ const clauses = (words: Word[]) => {
   let chars = 0;
   words.forEach((w, i) => {
     cur.push(w);
-    chars += w.w.replace(/[\s,.?!]/g, "").length;
+    chars += w.w.replace(PUNCT_ALL, "").length;
     const next = words[i + 1];
-    const nextLen = next ? next.w.replace(/[\s,.?!]/g, "").length : 0;
-    if (/[,.?!]$/.test(w.w) || chars + nextLen > 14) {
+    const nextLen = next ? next.w.replace(PUNCT_ALL, "").length : 0;
+    if (PUNCT_END.test(w.w) || chars + nextLen > CLAUSE_MAX) {
       out.push(cur);
       cur = [];
       chars = 0;
@@ -530,7 +541,7 @@ const Subtitles: React.FC = () => {
   if (idx < 0) return null;
   const c = all[idx];
   return (
-    <div style={{ position: "absolute", left: 60, right: 60, top: 1480, display: "flex", justifyContent: "center", flexWrap: "wrap", columnGap: 18 }}>
+    <div style={{ position: "absolute", left: 60, right: 60, top: 1480, display: "flex", justifyContent: "center", flexWrap: "wrap", columnGap: IS_ZH ? 0 : 18 }}>
       {c.map((w, i) => {
         const started = t >= w.s - 0.02;
         if (!started) return null; // 레퍼런스처럼 말하는 순서대로 단어가 쌓인다
@@ -591,7 +602,7 @@ export const WhatIfReel: React.FC<{ cover?: boolean }> = ({ cover = false }) => 
   // 챕터는 다음 챕터가 나올 때까지 유지
   const chapterSpans = SCENES.map((s, i) => ({ s, i })).filter(({ s }) => s.chapter);
   return (
-    <AbsoluteFill style={{ background: "#dbe4ff", fontFamily: "Pretendard" }}>
+    <AbsoluteFill lang={IS_ZH ? "zh-Hans" : "ko"} style={{ background: "#dbe4ff", fontFamily: FONT }}>
       {SCENES.map((s, i) => {
         const from = secToF(s.start);
         const to = i + 1 < SCENES.length ? secToF(SCENES[i + 1].start) : total;
@@ -621,7 +632,7 @@ export const WhatIfReel: React.FC<{ cover?: boolean }> = ({ cover = false }) => 
       <div style={{ position: "absolute", right: 40, top: cover ? 1560 : 70, fontSize: 34, fontWeight: 900, color: "#fff", WebkitTextStroke: `8px ${INK}`, paintOrder: "stroke fill" }}>MBTIJU</div>
       {!cover && (
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 40, textAlign: "center", fontSize: 26, fontWeight: 700, color: "rgba(255,255,255,0.92)", textShadow: "0 2px 6px rgba(40,30,84,0.5)" }}>
-          사주는 재미로 봐주세요 :)
+          {DISCLAIMER}
         </div>
       )}
       {!cover && (

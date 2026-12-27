@@ -21,7 +21,7 @@
 
 ### 2.1 참고 스레드 #1 (`@hyun.doyun` 터지는 릴스 30가지 포맷) → **사주×MBTI 7대 골든 바이럴 포맷**으로 재설계
 
-원본의 30가지 일반 마케팅 포맷을 그대로 베끼지 않고, **2030 여성의 연애·인간관계·재물·자아탐구 심리와 사주 명리학(일간·십성·신살)**이 결합했을 때 폭발력이 가장 큰 **7대 핵심 포맷**으로 재창조하여 [`pipeline/topic_planner.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/topic_planner.py)에 탑재했습니다.
+원본의 30가지 일반 마케팅 포맷을 그대로 베끼지 않고, **2030 여성의 연애·인간관계·재물·자아탐구 심리와 사주 명리학(일간·십성·신살)**이 결합했을 때 폭발력이 가장 큰 **7대 핵심 포맷**으로 재창조하여 [`pipeline/topic_planner.py`](file:///C:/mbtiju/marketing_automation/pipeline/topic_planner.py)에 탑재했습니다.
 
 1. **`viral_checklist` (체크리스트형 — 저장률·공유율 1위)**
    - **원리**: 시청자가 화면을 보며 손가락을 접어 세어보게 만들어 시청 지속 시간을 강제로 100%까지 끌어올림.
@@ -80,7 +80,7 @@ flowchart TD
 ### 3.1 왜 구글 제미나이 Flow (`labs.google/fx/ko/tools/flow`) 브라우저 자동화인가?
 - 구글 클라우드(Vertex AI)에서 공식 Veo API(`veo-2.0-generate-001` / `veo-3.0`)를 유료 API로 호출하면 **초당 `$0.35~$0.50`**(5초 클립 1개당 약 2,500~3,500원, 릴스 1편당 1~2만 원)의 비용이 발생합니다.
 - 반면 구글 실험실의 **Google Flow (`https://labs.google/fx/ko/tools/flow`)** 웹 인터페이스는 구글 계정(또는 기존 Google AI Pro 구독 크레딧)으로 접속해 **API 추가 과금(0원) 없이 고화질 Veo 영상과 Imagen 이미지를 생성**할 수 있습니다.
-- 본 프로젝트에 새로 구현된 [`pipeline/flow_automation.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/flow_automation.py)는 **Playwright 영구 크롬 프로필(`assets/chrome_flow_profile`) 또는 CDP 연결**을 통해 사람 손 없이 구글 Flow에 접속하여 대본의 `visual_prompt`를 입력하고 생성된 영상을 다운로드합니다.
+- 본 프로젝트에 새로 구현된 [`pipeline/flow_automation.py`](file:///C:/mbtiju/marketing_automation/pipeline/flow_automation.py)는 **Playwright 영구 크롬 프로필(`assets/chrome_flow_profile`) 또는 CDP 연결**을 통해 사람 손 없이 구글 Flow에 접속하여 대본의 `visual_prompt`를 입력하고 생성된 영상을 다운로드합니다.
 
 ### 3.2 비용 0원 & 무중단 완주를 보장하는 3단계 영상 소스 폴백 구조
 구글 Flow 브라우저 자동화는 로컬 PC(화면/크롬 세션이 있는 환경)에서 최강이지만, Railway 같은 512MB 클라우드 컨테이너에서는 브라우저 구동이 무거울 수 있습니다. 따라서 **비용은 0원으로 유지하면서 로컬과 서버 양쪽에서 100% 돌아가는 3단 하이브리드 구조**를 구축했습니다.
@@ -124,8 +124,8 @@ flowchart TD
 ### 4.1 에이전트 스킬 (Agent Skills — `.claude/skills/`)
 | 스킬 이름 | 파일 경로 | 역할 및 활용 시점 |
 | :--- | :--- | :--- |
-| **`reels-composer`** | [`.claude/skills/reels-composer/SKILL.md`](file:///c:/Users/zxzx7/Desktop/insta_auto/.claude/skills/reels-composer/SKILL.md) | 릴스 1080x1920 프레임 규격, 한자 제거 규칙, 자막 줄바꿈, 투트랙 바이럴 기획, `-30dB` 무음 칼컷, 하이브리드 비디오 합성 마스터 스펙 |
-| **`google-flow-video`** | [`.claude/skills/google-flow-video/SKILL.md`](file:///c:/Users/zxzx7/Desktop/insta_auto/.claude/skills/google-flow-video/SKILL.md) | 구글 제미나이 Flow (`labs.google/fx/ko/tools/flow`) 브라우저 자동화 로그인/세션 관리 및 무료 HD 비디오 소스 추출 가이드 |
+| **`reels-composer`** | [`.claude/skills/reels-composer/SKILL.md`](file:///C:/mbtiju/marketing_automation/.claude/skills/reels-composer/SKILL.md) | 릴스 1080x1920 프레임 규격, 한자 제거 규칙, 자막 줄바꿈, 투트랙 바이럴 기획, `-30dB` 무음 칼컷, 하이브리드 비디오 합성 마스터 스펙 |
+| **`google-flow-video`** | [`.claude/skills/google-flow-video/SKILL.md`](file:///C:/mbtiju/marketing_automation/.claude/skills/google-flow-video/SKILL.md) | 구글 제미나이 Flow (`labs.google/fx/ko/tools/flow`) 브라우저 자동화 로그인/세션 관리 및 무료 HD 비디오 소스 추출 가이드 |
 | **`automation` (내장 스킬)** | Antigravity Builtin Skill | 매일 지정된 시각에 릴스 생성·검수·예약 발행을 수행하는 백그라운드 스케줄링 자동화 설계 시 활용 |
 
 ### 4.2 활용 가능한 MCP (Model Context Protocol) 서버
@@ -154,19 +154,19 @@ flowchart TD
 
 이번 리부트 기획과 함께 실제 파이프라인 코드까지 모두 업그레이드 완료했습니다.
 
-1. **[`pipeline/flow_automation.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/flow_automation.py) (신규 구축)**
+1. **[`pipeline/flow_automation.py`](file:///C:/mbtiju/marketing_automation/pipeline/flow_automation.py) (신규 구축)**
    - Google Gemini Flow (`labs.google/fx/ko/tools/flow`) Playwright 브라우저 자동화(`generate_with_google_flow_browser`, `launch_flow_login_session`)
    - Pexels 무료 HD 영상 API(`fetch_pexels_video`) 및 Pixabay 무료 HD 영상 API(`fetch_pixabay_video`) 자동 키워드 추출·다운로드
    - 공식 Veo API(`generate_with_veo_api`) 선택적 연동
-2. **[`pipeline/tts_engine.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/tts_engine.py) (업그레이드)**
+2. **[`pipeline/tts_engine.py`](file:///C:/mbtiju/marketing_automation/pipeline/tts_engine.py) (업그레이드)**
    - `trim_audio_silence_ffmpeg()` & `_apply_silence_trim_to_result()`: 모든 씬 보이스 파일에서 **`-30dB` 이하 무음 구간을 0.1초 단위로 자동 컷편집**하고, 단축된 길이에 맞춰 카라오케 자막 타이밍(`word_timings`)을 재계산
    - 쇼츠 텐션용 배속 업그레이드(`+16%` / `1.16x`) 및 `ELEVENLABS_API_KEY` 플러그인 지원
-3. **[`pipeline/sfx_gen.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/sfx_gen.py) (신규 구축)**
+3. **[`pipeline/sfx_gen.py`](file:///C:/mbtiju/marketing_automation/pipeline/sfx_gen.py) (신규 구축)**
    - 외부 유료 에셋 없이 Python 파형 합성으로 초반 3초 스크롤 정지용 `hook_pop.wav`, 전환용 `whoosh_soft.wav`, 반전 포인트용 `ding_reveal.wav` 자동 생성
-4. **[`pipeline/visual_gen.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/visual_gen.py) & [`pipeline/composer.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/composer.py) (하이브리드 비디오 엔진 업그레이드)**
+4. **[`pipeline/visual_gen.py`](file:///C:/mbtiju/marketing_automation/pipeline/visual_gen.py) & [`pipeline/composer.py`](file:///C:/mbtiju/marketing_automation/pipeline/composer.py) (하이브리드 비디오 엔진 업그레이드)**
    - 초반 훅 씬(`VIDEO_HOOK_SCENES=2`)에 실제 MP4 비디오 클립이 확보되면 영상 첫 프레임으로 배경/타이틀 프레임을 합성하고, `render_video_scene_clip()`으로 `1080x608` 중앙 영역에 실제 동영상을 오버레이 렌더링
    - 이미지 씬은 씬 1 고속 22% 펀치인 줌 + 홀짝 이즈인아웃 줌 + `0.24초` 초고속 디졸브(`xfade`) + SFX 오디오 믹싱 적용
-5. **[`pipeline/topic_planner.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/topic_planner.py), [`pipeline/mbti_saju_content.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/mbti_saju_content.py), [`pipeline/script_gen.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/script_gen.py), [`pipeline/cta.py`](file:///c:/Users/zxzx7/Desktop/insta_auto/pipeline/cta.py) (100만 바이럴 기획 & 3중 CTA 업그레이드)**
+5. **[`pipeline/topic_planner.py`](file:///C:/mbtiju/marketing_automation/pipeline/topic_planner.py), [`pipeline/mbti_saju_content.py`](file:///C:/mbtiju/marketing_automation/pipeline/mbti_saju_content.py), [`pipeline/script_gen.py`](file:///C:/mbtiju/marketing_automation/pipeline/script_gen.py), [`pipeline/cta.py`](file:///C:/mbtiju/marketing_automation/pipeline/cta.py) (100만 바이럴 기획 & 3중 CTA 업그레이드)**
    - 80% 대중 확장 바이럴 포맷(`viral_checklist`, `viral_fakeout`, `viral_pov`, `viral_mystery`, `viral_balance`) + 20% 사주 코어 포맷 투트랙 기획
    - 마지막 2씬에 **[친구 공유/저장 유도]** + **[댓글 `'사주'` 키워드 & 프로필 링크 동시 유도]** 자동 결합
 

@@ -747,6 +747,120 @@ def start_scheduler():
 # ─────────────────────────────────────────────────────────────
 # 7. 메인 폴링 루프
 # ─────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# 카카오톡 상담 접수 조회 / 입금 확인 → AI 초안 자동 생성
+# ─────────────────────────────────────────────────────────────
+def _consult_sb_headers():
+    sb_url = (os.getenv("SUPABASE_URL") or os.getenv("REACT_APP_SUPABASE_URL") or "").strip().rstrip("/")
+    sb_key = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    if not sb_url or not sb_key:
+        return None, None
+    return sb_url, {
+        "apikey": sb_key,
+        "Authorization": f"Bearer {sb_key}",
+        "Content-Type": "application/json",
+    }
+
+
+def _is_admin_chat(chat_id) -> bool:
+    if not DEFAULT_CHAT_ID:
+        return True
+    return str(chat_id) == str(DEFAULT_CHAT_ID)
+
+
+def _handle_consult_list(chat_id):
+    if not _is_admin_chat(chat_id):
+        tg_send("관리자 전용 명령어입니다.", chat_id=chat_id)
+        return
+    sb_url, headers = _consult_sb_headers()
+    if not sb_url or not headers:
+        tg_send("환경변수 <code>SUPABASE_URL</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code> 설정 후 사용 가능합니다.", chat_id=chat_id)
+        return
+    try:
+        r = requests.get(
+            f"{sb_url}/rest/v1/kakao_consultations",
+            headers=headers,
+            params={
+                "select": "receipt_code,product,price_paid,payment_status,customer_name,depositor_name,mbti,status,created_at",
+                "status": "eq.pending",
+                "order": "created_at.desc",
+                "limit": "10",
+            },
+            timeout=15,
+        )
+        if not r.ok:
+            tg_send(f"조회 실패: HTTP {r.status_code}", chat_id=chat_id)
+            return
+        rows = r.json() or []
+        if not rows:
+            tg_send("현재 대기 중인 카톡 상담 건이 없습니다.", chat_id=chat_id)
+            return
+        lines = ["📋 <b>[대기 중 카톡 상담]</b>", ""]
+        for row in rows:
+            pay = "입금확인" if row.get("payment_status") == "paid" else "입금대기"
+            lines.append(
+                f"• <code>{html.escape(str(row.get('receipt_code')))}</code> [{pay}] "
+                f"{html.escape(str(row.get('customer_name') or '-'))} (입금: {html.escape(str(row.get('depositor_name') or '-'))}) "
+                f"· {int(row.get('price_paid') or 0):,}원"
+            )
+        lines += ["", "입금 확인 + AI 초안 생성: <code>/paid 접수번호</code>"]
+        tg_send("\n".join(lines), chat_id=chat_id)
+    except Exception as e:
+        tg_send(f"상담 조회 오류: {html.escape(str(e)[:180])}", chat_id=chat_id)
+
+
+def _handle_consult_paid(receipt_code: str, chat_id):
+    if not _is_admin_chat(chat_id):
+        tg_send("관리자 전용 명령어입니다.", chat_id=chat_id)
+        return
+    sb_url, headers = _consult_sb_headers()
+    if not sb_url or not headers:
+        tg_send("환경변수 <code>SUPABASE_URL</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code> 설정 후 사용 가능합니다.", chat_id=chat_id)
+        return
+    try:
+        r = requests.get(
+            f"{sb_url}/rest/v1/kakao_consultations",
+            headers=headers,
+            params={"select": "id,receipt_code,customer_name,payment_status,ai_draft_answer", "receipt_code": f"eq.{receipt_code}", "limit": "1"},
+            timeout=15,
+        )
+        rows = r.json() if r.ok else []
+        if not rows:
+            tg_send(f"접수번호 <code>{html.escape(receipt_code)}</code> 건을 찾지 못했습니다.", chat_id=chat_id)
+            return
+        row = rows[0]
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        patch_res = requests.patch(
+            f"{sb_url}/rest/v1/kakao_consultations",
+            headers={**headers, "Prefer": "return=minimal"},
+            params={"id": f"eq.{row['id']}"},
+            json={"payment_status": "paid", "paid_at": now_iso},
+            timeout=15,
+        )
+        if not patch_res.ok:
+            tg_send(f"입금 상태 업데이트 실패: HTTP {patch_res.status_code}", chat_id=chat_id)
+            return
+
+        tg_send(f"✅ <code>{html.escape(receipt_code)}</code> ({html.escape(str(row.get('customer_name') or ''))}) 입금 확인 완료. AI 초안을 생성합니다...", chat_id=chat_id)
+
+        api_base = (os.getenv("CONSULT_API_BASE") or "https://www.mbtiju.com").strip().rstrip("/")
+        secret = (os.getenv("CONSULT_WEBHOOK_SECRET") or "").strip()
+        if not secret:
+            tg_send("ℹ️ <code>CONSULT_WEBHOOK_SECRET</code> 미설정 상태입니다. /admin 에서 초안이 자동 생성·표시되도록 열어 두었습니다.", chat_id=chat_id)
+            return
+
+        gen = requests.post(
+            f"{api_base}/api/generate-consultation-draft",
+            headers={"Content-Type": "application/json", "x-consult-secret": secret},
+            json={"kakao_consultation_id": row["id"], "send_telegram": True},
+            timeout=65,
+        )
+        if not gen.ok:
+            tg_send(f"⚠️ AI 초안 생성 API 실패 (HTTP {gen.status_code}): {html.escape(gen.text[:160])}", chat_id=chat_id)
+    except Exception as e:
+        tg_send(f"입금 확인 처리 오류: {html.escape(str(e)[:200])}", chat_id=chat_id)
+
+
 def run_bot():
     if not BOT_TOKEN:
         print("[ERROR] TELEGRAM_BOT_TOKEN 이 설정되지 않았습니다.")
@@ -803,6 +917,9 @@ def run_bot():
                             "/generate — 기획안 A/B안 즉시 생성\n"
                             "/topic 주제 — 직접 주제 지정 (릴스/캐러셀 선택)\n"
                             "/thread — Threads 타래 초안 수동 생성 (승인 후 게시)\n"
+                            "/blog [즉시|예약] — 네이버 블로그 시트 다음 2편(즉시1+예약1) 자동 작성\n"
+                            "/consult — 대기 중인 카톡 상담 목록 조회\n"
+                            "/paid 접수번호 — 입금 확인 처리 + AI 답변 초안 자동 생성·전송\n"
                             "/insights — 성과 리포트\n"
                             "/status — 현재 시스템 상태 확인",
                             chat_id=sender_chat
@@ -823,6 +940,38 @@ def run_bot():
 
                     elif txt.startswith("/thread"):
                         propose_threads_post(chat_id=sender_chat)
+
+                    elif txt.startswith("/blog"):
+                        arg = txt[len("/blog"):].strip()
+                        slot_arg = "즉시" if "즉시" in arg else ("예약" if "예약" in arg else "")
+                        label = f"[{slot_arg} 1편]" if slot_arg else "[즉시 1편 + 예약 1편]"
+                        tg_send(f"📝 네이버 블로그 {label} 작성을 시작합니다. (원고→그림→임시저장→시트 업데이트)", chat_id=sender_chat)
+
+                        def _run_blog_bg(_slot=slot_arg, _chat=sender_chat):
+                            if not PIPELINE_LOCK.acquire(blocking=False):
+                                tg_send("⏳ 다른 자동화 작업이 진행 중입니다. 완료 후 다시 `/blog` 를 입력해 주세요.", chat_id=_chat)
+                                return
+                            try:
+                                from pipeline.naver_blog_start import run_blog_batch
+
+                                run_blog_batch(slot=_slot, open_publish_drawer=bool(_slot == "예약" or not _slot))
+                            except Exception as _e:
+                                tg_send(f"❌ 네이버 블로그 실행 실패: {html.escape(str(_e)[:200])}", chat_id=_chat)
+                            finally:
+                                PIPELINE_LOCK.release()
+
+                        threading.Thread(target=_run_blog_bg, daemon=True).start()
+
+                    elif txt.startswith("/consult"):
+                        _handle_consult_list(sender_chat)
+
+                    elif txt.startswith("/paid"):
+                        parts = txt.split(None, 1)
+                        code = parts[1].strip().upper() if len(parts) > 1 else ""
+                        if not code:
+                            tg_send("사용법: <code>/paid K1225-01</code>", chat_id=sender_chat)
+                        else:
+                            threading.Thread(target=_handle_consult_paid, args=(code, sender_chat), daemon=True).start()
 
                     elif txt.startswith("/cancel"):
                         _del_setting(f"await_topic:{sender_chat}")

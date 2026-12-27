@@ -418,7 +418,7 @@ def create_deck(output_path="team_project_kickoff.pptx"):
     cmd_lines = [
         "# 1. 저장소 클론 및 가상환경 생성",
         "git clone <우리-팀-저장소-URL>",
-        "cd insta_auto",
+        "cd marketing_automation",
         "python -m venv .venv",
         ".\\.venv\\Scripts\\Activate.ps1",
         "",

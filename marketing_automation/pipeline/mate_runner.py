@@ -140,20 +140,21 @@ def run(preview: bool = False, publish: bool = True, hold: bool = False) -> Dict
 
     out_dir = MOTION_ROOT / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
-    cover_path = out_dir / "auto_mate_cover.jpg"
-    video_path = out_dir / "auto_mate_reel.mp4"
+    anim = os.getenv("MATE_ANIM") == "1"  # 실험: 복셀 대신 2D 애니메이션 컴포지션
+    cover_path = out_dir / ("auto_mate_anim_cover.jpg" if anim else "auto_mate_cover.jpg")
+    video_path = out_dir / ("auto_mate_anim_reel.mp4" if anim else "auto_mate_reel.mp4")
     gl = os.getenv("REMOTION_GL", "").strip() or ("swiftshader" if (sys.platform != "win32" or os.getenv("GITHUB_ACTIONS") == "true") else "angle")
     conc = os.getenv("REMOTION_CONCURRENCY", "").strip() or ("2" if os.getenv("GITHUB_ACTIONS") == "true" else "4")
     npx = _npx_bin()
     print("[3/5] 🎨 커버 + 본 영상 렌더...")
-    subprocess.run([npx, "remotion", "still", "src/index.ts", "MateQuizCover", str(cover_path),
+    subprocess.run([npx, "remotion", "still", "src/index.ts", "MateAnimCover" if anim else "MateQuizCover", str(cover_path),
                     "--image-format=jpeg", "--jpeg-quality=95", f"--gl={gl}"], cwd=str(MOTION_ROOT), check=True)
-    subprocess.run([npx, "remotion", "render", "src/index.ts", "MateQuizReel", str(video_path),
+    subprocess.run([npx, "remotion", "render", "src/index.ts", "MateAnimReel" if anim else "MateQuizReel", str(video_path),
                     f"--gl={gl}", f"--concurrency={conc}"], cwd=str(MOTION_ROOT), check=True)
     print("[4/5] 🔍 QA...")
     qa = _run_ffmpeg_qa(ffmpeg_bin, video_path)
     print(f"  📊 black={len(qa['black_segments'])}, mean={qa['mean_volume_db']}dB, max={qa['max_volume_db']}dB")
-    contact = out_dir / "auto_mate_contact.jpg"
+    contact = out_dir / ("auto_mate_anim_contact.jpg" if anim else "auto_mate_contact.jpg")
     fps = max(0.1, 12 / max(total, 1.0))
     subprocess.run([ffmpeg_bin, "-v", "error", "-y", "-i", str(video_path), "-vf", f"fps={fps:.4f},scale=270:-2,tile=4x3",
                     "-frames:v", "1", str(contact)], check=True)
