@@ -15,6 +15,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult } from '../utils/analytics';
 
@@ -354,6 +355,7 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                             <span>궁합 분석 시작하기</span>
                             <span className="text-xs text-[#E5E5E5]/70 font-bold tracking-widest">가입 없이 1회 단품 결제 · 즉시 분석</span>
                         </button>
+                        <InAppBrowserTip className="mt-3" />
                     </div>
                 ) : (
                     <div className="bg-[#F9F7F2] rounded-[48px] overflow-hidden">

@@ -1,4 +1,8 @@
 import { supabase } from '../supabaseClient';
+import { detectInAppBrowser, InAppBrowserType } from './inAppBrowser';
+
+export { detectInAppBrowser };
+export type { InAppBrowserType };
 
 // 가입 → 구매 퍼널 측정용 이벤트. 실패해도 사용자 흐름에 영향을 주지 않는다(fire-and-forget).
 export type FunnelEvent =
@@ -78,6 +82,7 @@ export interface UserPropertiesSnapshot {
 const ANON_KEY = 'mbtiju_anon_id';
 const ATTRIBUTION_KEY = 'mbtiju_session_attribution';
 const PURCHASED_KEY_PREFIX = 'mbtiju_ga_purchased_';
+const PAYFAIL_KEY_PREFIX = 'mbtiju_ga_payfail_';
 
 const BLOCKED_PII_KEYS = new Set([
     'name',
@@ -537,9 +542,21 @@ export const trackPaymentFail = (params: {
     serviceType?: string | null;
     amount?: number | null;
 }): void => {
+    if (isAdminPath()) return;
+    const orderId = params.orderId ? String(params.orderId).trim() : '';
+    if (orderId) {
+        try {
+            const dedupKey = `${PAYFAIL_KEY_PREFIX}${orderId}`;
+            if (sessionStorage.getItem(dedupKey)) return;
+            sessionStorage.setItem(dedupKey, '1');
+        } catch {
+            // sessionStorage unavailable
+        }
+    }
+
     const errorCode = params.errorCode || 'UNKNOWN_ERROR';
     pushToDataLayer('payment_fail', {
-        order_id: params.orderId || null,
+        order_id: orderId || null,
         error_code: errorCode,
         // 사용자가 결제창을 닫은 경우(PAY_PROCESS_CANCELED 등)와 실제 오류를 구분해 집계한다.
         fail_type: /CANCEL/i.test(errorCode) ? 'user_cancel' : 'error',
@@ -550,19 +567,26 @@ export const trackPaymentFail = (params: {
     });
 };
 
-const detectInAppBrowser = (): string => {
-    try {
-        const ua = navigator.userAgent || '';
-        if (/Instagram/i.test(ua)) return 'instagram';
-        if (/KAKAOTALK/i.test(ua)) return 'kakaotalk';
-        if (/NAVER\(inapp/i.test(ua)) return 'naver';
-        if (/FBAN|FBAV/i.test(ua)) return 'facebook';
-        if (/Threads/i.test(ua)) return 'threads';
-        if (/; wv\)/i.test(ua)) return 'android_webview';
-        return 'none';
-    } catch {
-        return 'unknown';
-    }
+export const trackOpenExternalBrowserClick = (params: {
+    from: 'payment_fail' | 'pre_checkout';
+    inAppBrowser?: InAppBrowserType;
+}): void => {
+    pushToDataLayer('open_external_browser_click', {
+        in_app_browser: params.inAppBrowser ?? detectInAppBrowser(),
+        from: params.from,
+    });
+};
+
+export const trackPaymentFailRetryClick = (params: {
+    errorCode?: string | null;
+    inAppBrowser?: InAppBrowserType;
+    serviceType?: string | null;
+}): void => {
+    pushToDataLayer('payment_fail_retry_click', {
+        error_code: params.errorCode || 'UNKNOWN_ERROR',
+        in_app_browser: params.inAppBrowser ?? detectInAppBrowser(),
+        service_type: params.serviceType || null,
+    });
 };
 
 export const trackGenerateLead = (params: {

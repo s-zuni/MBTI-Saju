@@ -9,6 +9,7 @@ import { SERVICE_COSTS } from '../config/creditConfig';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 import { safeCalculateSaju } from '../utils/sajuUtils';
 import { stripMarkdown } from '../utils/textUtils';
 import { useGuestProfile } from '../hooks/useGuestProfile';
@@ -301,6 +302,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                     <span>{isPaying ? '결제 창 여는 중...' : '결과 확인하기'}</span>
                                     <span className="text-xs text-stone-300 font-normal">회원가입 없이 1회 단품 결제 · 즉시 분석</span>
                                 </button>
+                                <InAppBrowserTip />
                             </form>
                         ) : (
                             <div className="space-y-6">

@@ -8,6 +8,7 @@ import { YEAR_END_EVENT, isYearEndEventActive } from '../config/eventConfig';
 import { usePromoPass, savePendingDeepPromo, formatRemainingPassTime } from '../utils/promoPass';
 import { generateImage } from '../utils/exportUtils';
 import Fortune2027ShareCard, { PreviewMetaInfo } from '../components/Fortune2027ShareCard';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 import { track, trackViewItem, trackBeginCheckout, trackGenerateLead, trackFileDownload, trackShare } from '../utils/analytics';
 import {
   DEEP_REPORT_ORIGINAL_PRICE,
@@ -771,6 +772,7 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
              {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : <span className="material-symbols-outlined">auto_awesome</span>}
              결제하고 리포트 신청하기
            </button>
+           <InAppBrowserTip className="mt-3" />
            <p className="text-center text-xs text-slate-500 mt-4 font-bold leading-relaxed flex flex-col items-center gap-1">
              <span className="inline-flex items-center gap-1">
                <Info className="w-4 h-4 shrink-0" />

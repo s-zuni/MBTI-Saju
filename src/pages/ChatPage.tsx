@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { SERVICE_COSTS } from '../config/creditConfig';
 import { useGuestProfile } from '../hooks/useGuestProfile';
 import GuestProfileCard from '../components/GuestProfileCard';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 import { consumePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 import { supabase } from '../supabaseClient';
 
@@ -345,6 +346,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ defaultService = 'general' }) => {
                         >
                             {isPaying ? '결제 창 여는 중...' : '5회권 결제하기'}
                         </button>
+                        <InAppBrowserTip className="mt-2" />
                     </div>
 
                     <div className="flex-1 overflow-y-auto">

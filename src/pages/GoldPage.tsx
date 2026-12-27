@@ -13,6 +13,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload } from '../utils/analytics';
 
@@ -472,6 +473,7 @@ const GoldPage: React.FC<{ session?: any }> = () => {
                                     >
                                         {isPaying ? '결제 창 여는 중...' : '재물 사주 분석하기'}
                                     </button>
+                                    <InAppBrowserTip />
                                     <p className="text-center text-xs text-slate-500 font-semibold">결제 직후 현재 화면에서 바로 분석 결과를 확인하실 수 있습니다.</p>
                                 </form>
                             </div>

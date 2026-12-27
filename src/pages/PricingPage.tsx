@@ -4,6 +4,7 @@ import { Sparkles, Check, Zap, AlertCircle, CreditCard, Compass, Heart, Trending
 import { SERVICE_COSTS, BundleServiceType } from '../config/creditConfig';
 import { startServicePayment } from '../utils/servicePayCheckout';
 import { track } from '../utils/analytics';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 
 const BUNDLE_PASS_CARDS: Array<{
     serviceType: BundleServiceType;
@@ -191,6 +192,7 @@ const PricingPage: React.FC<PricingPageProps> = () => {
                         );
                     })}
                 </div>
+                <InAppBrowserTip className="mt-4" />
             </div>
 
             {/* Price Groups */}

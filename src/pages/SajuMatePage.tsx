@@ -42,6 +42,7 @@ import SajuMateShareCard from '../components/SajuMateShareCard';
 import SajuMateCoupleShareCard from '../components/SajuMateCoupleShareCard';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 import {
   buildServiceRequestHeaders,
   isUsedReceiptError,
@@ -1111,6 +1112,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
                       </>
                     )}
                   </button>
+                  <InAppBrowserTip />
                   <p className="text-center text-[11px] text-slate-400 font-medium">
                     회원가입 · 정기구독 없이 단 1회 {SERVICE_COSTS.SAJU_MATE.toLocaleString()}원 결제 후 즉시 결과가 생성됩니다.
                   </p>

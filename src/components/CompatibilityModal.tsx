@@ -12,6 +12,7 @@ import GuestProfileCard from './GuestProfileCard';
 import FunnelBottomCta from './FunnelBottomCta';
 import ReportErrorBoundary from './common/ReportErrorBoundary';
 import StreamingStatusBanner from './common/StreamingStatusBanner';
+import InAppBrowserTip from './common/InAppBrowserTip';
 import { buildServiceRequestHeaders, peekPaidServiceTicket, removePaidServiceTicket, startServicePayment } from '../utils/servicePayCheckout';
 
 interface PrefillData {
@@ -425,6 +426,7 @@ const CompatibilityModalContent: React.FC<CompatibilityContentProps> = ({
                             ? '결제 창 여는 중...'
                             : (isPartnerMode ? '심층 궁합 분석하기' : '나의 이상 궁합 찾기')}
                     </button>
+                    <InAppBrowserTip className="mt-3" />
                     <p className="text-center text-[10px] text-slate-400 font-bold tracking-tight">결제 직후 현재 화면에서 바로 분석 결과를 확인하실 수 있습니다</p>
                 </form>
             )}

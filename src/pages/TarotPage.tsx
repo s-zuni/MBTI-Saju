@@ -13,6 +13,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload, trackShare } from '../utils/analytics';
 
@@ -349,7 +350,7 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                         })}
                                     </div>
                                     {selectedCards.length === getRequiredCardCount() && (
-                                        <div className="mb-10 w-full max-w-md animate-fade-up">
+                                        <div className="mb-10 w-full max-w-md space-y-3 animate-fade-up">
                                             <button
                                                 onClick={() => handleAnalyze(selectedCards)}
                                                 disabled={isPaying}
@@ -357,6 +358,7 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                             >
                                                 {isPaying ? '결제창 여는 중...' : '카드 해석 확인하기'}
                                             </button>
+                                            <InAppBrowserTip />
                                         </div>
                                     )}
                                     <div className="w-full max-w-5xl px-4 grid grid-cols-4 sm:grid-cols-6 md:grid-cols-10 gap-3">

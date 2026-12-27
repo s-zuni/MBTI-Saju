@@ -14,6 +14,7 @@ import GuestProfileCard from '../components/GuestProfileCard';
 import FunnelBottomCta from '../components/FunnelBottomCta';
 import ReportErrorBoundary from '../components/common/ReportErrorBoundary';
 import StreamingStatusBanner from '../components/common/StreamingStatusBanner';
+import InAppBrowserTip from '../components/common/InAppBrowserTip';
 import { buildServiceRequestHeaders, isUsedReceiptError, peekPaidServiceTicket, removePaidServiceTicketByReceipt, startServicePayment } from '../utils/servicePayCheckout';
 import { trackAiAnalysisResult, trackFileDownload, trackShare } from '../utils/analytics';
 
@@ -298,7 +299,7 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                     </div>
                                 )}
 
-                                <div className="pt-4">
+                                <div className="pt-4 space-y-3">
                                     <button 
                                         onClick={handleAnalyzeClick} 
                                         disabled={isPaying}
@@ -307,6 +308,7 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
                                         <span>{isPaying ? '결제 창 여는 중...' : '운명의 여행지 찾기'}</span>
                                         <span className="text-xs text-sky-200 font-normal">가입 없이 1회 단품 결제 · 즉시 분석</span>
                                     </button>
+                                    <InAppBrowserTip />
                                 </div>
                             </div>
                         ) : (

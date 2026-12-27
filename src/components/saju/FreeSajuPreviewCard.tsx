@@ -1,6 +1,7 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
 import SajuGrid from './SajuGrid';
+import InAppBrowserTip from '../common/InAppBrowserTip';
 import { SajuResult } from '../../utils/sajuUtils';
 
 interface FreeSajuPreviewCardProps {
@@ -289,6 +290,8 @@ const FreeSajuPreviewCard: React.FC<FreeSajuPreviewCardProps> = ({
               ? '결제 창으로 이동하고 있습니다...'
               : '분석 더보기'}
           </button>
+
+          <InAppBrowserTip />
 
           <p className="text-xs text-stone-500">
             회원가입 없이 1회 결제 후 바로 전체 리포트가 열립니다.
