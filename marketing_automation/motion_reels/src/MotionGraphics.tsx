@@ -18,7 +18,7 @@ export type MG =
   | { type: "stat"; of: number; n: number; label: string; caption: string }
   | { type: "counter"; to: number; unit: string; label: string }
   | { type: "bignum"; text: string }
-  | { type: "dday"; n: number }
+  | { type: "dday"; n: number; label?: string }
   | { type: "news"; text: string };
 
 const INK = "#281e54";
@@ -176,7 +176,7 @@ const DDay: React.FC<{ mg: Extract<MG, { type: "dday" }>; f: number }> = ({ mg, 
           transform: `rotate(${landed ? -3 : 0}deg)`,
         }}
       >
-        <div style={{ fontSize: 44, fontWeight: 900, color: "#868e96", textAlign: "center" }}>만난 지</div>
+        <div style={{ fontSize: 44, fontWeight: 900, color: "#868e96", textAlign: "center" }}>{mg.label || "만난 지"}</div>
         <div style={{ fontSize: 170, fontWeight: 900, color: landed ? "#e03131" : INK, fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>D+{n}</div>
       </div>
     </Panel>

@@ -641,33 +641,37 @@ def _prompt(c: Dict[str, Any]) -> str:
 
 [구조 — {lp['scenes']}, 내레이션 합계 공백 제외 {lp['chars']}. 이 분량을 넘기지 말 것]
 1. role="hook": 훅 그대로.
-2. role="beat" {lp['beat_range']}: 이정표 앞부분을 따라 두 사람 성향이 부딪히는 구체적 장면. beat에선 합·충·오행 같은 사주 용어 금지.
-3. role="crisis" 1개: 이정표의 위기를 'D-숫자' 표기와 함께 쓰되 반드시 완전한 문장으로(무슨 일이 생겼는지 이 한 문장에서 분명해야 함) + 한쪽의 짧은 대사. 제3자 해설 금지.
-4. role="beat" 1개: 위기에 대한 다른 쪽의 반응(웃기고 짠하게).
-5. role="move" 1개: 한 사람이 평소 성향과 정반대로 움직이는 서툰 행동 + 사물 하나. 감동 포인트.
+2. role="beat" {lp['beat_range']}: 이정표 앞부분을 따라 두 사람 성향이 부딪히는 구체적 장면(장면마다 배경 전환·표정·소품으로 무엇을 하는지 한눈에 보이게!). beat에선 합·충·오행 같은 사주 용어 금지.
+3. role="crisis" 1개: 이정표의 위기를 경과일/날짜와 함께 쓰되 반드시 완전한 문장으로(예: '보낸 지 3일째 밤', '헤어진 지 42일째', 'D+3' — 화면에 큰 D+n 날짜판이 자동 표시됨!). ddayLabel(예: '읽씹한 지', '헤어진 지', '냉전')을 함께 적으면 더 정확하다.
+4. role="beat" 1개: 위기 직후 한쪽의 짧은 대사를 반드시 큰따옴표("...")로 1번 인용(화면에 타자 점 3개 → 말풍선이 자동 팝업됨!). 대사 앞에 누가 말했는지 이름을 밝힌다.
+5. role="move" 1개: 한 사람이 평소 성향과 정반대로 움직이는 서툰 행동 + 핵심 포인트 chip 한 줄. 감동/공감 포인트.
 6. role="reveal" {lp['reveal']}: 첫 reveal은 "{lens}," 로 시작해 위 [사용 가능한 사실]의 괄호 속 쉬운 말(예: '서로 끌어당겨 묶이는 짝', '정면으로 부딪히는 짝',
    '키워주고 챙겨주는', '다잡고 제어하는', 글자 뜻 풀이 등)을 그대로 살려 밝히고, 앞 장면(위기·서툰 행동)과 연결해 납득시킨다.
    '천간합', '극한다', '생한다', '수/화' 같은 용어는 쓰지 말 것. 사실에 없는 내용 금지.
-7. role="verdict" 1개: "판정," 으로 시작하는 이 커플 한 줄 판정(음슴체, 이 커플만의 비유로. 예 형식만: "판정, ~하면 ~하는 사이. ~함.").
+7. role="verdict" 1개: "판정," 으로 시작하는 이 커플 한 줄 판정(음슴체, 뜻을 바로 이해할 수 있는 구체적 비유로. 애매한 수수께끼식 비유 금지).
 8. role="tag" 1개: {reel_bridge_hint(c.get('service_key', ''), c.get('kind', ''))} ({who} 기준, 자기 말로 자연스럽게 1문장. URL·가격·'프로필 링크' 언급 금지).
 
-[필드 규칙]
+[필드 규칙 — 스토리와 화면 전환이 한눈에 보이도록 (2026-12-29 확정 스타일)]
 1. text: 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지. 씬당 3~28자.
-2. 화면은 단순하게. prop(아래 목록)은 대사에 그 물건이 실제로 나오는 씬에만, 편 전체 2~3개. 맞는 물건이 없으면 prop을 비운다. 같은 prop 반복 금지.
+2. prop(아래 목록)은 hook을 제외한 대사와 맞는 씬에만 편 전체 2~4개(연속 씬 중복 금지, crisis/말풍선 씬엔 자동으로 숨겨짐).
    prop 목록: {", ".join(PROPS)}
-   chip("#" 포함 2~6자)은 crisis·move 씬에만.
-3. chapter(2~6자)는 {lp['chapters']} 씬에만: crisis 씬과 첫 reveal 씬(필수). 첫 씬에는 없음.
-4. backdrop: {", ".join(BACKDROPS)} 중. 이야기의 장소가 실제로 바뀔 때만 바꾼다(편 전체 2~3곳). 같은 장소가 이어지면 같은 배경을 그대로 쓴다.
-5. focus: "both" | "hero" | "partner" (한 사람만 크게 보여줄 때). 너무 자주 바꾸지 말 것.
-6. action/partnerAction: {", ".join(ACTIONS)} 중. effect: {", ".join(EFFECTS)} 중(꼭 필요한 씬만, 나머지는 "none").
-7. hero/partner의 sub는 "~ 같은 사주" 또는 성향 한마디(8자 이내), traits는 3자 이내 단어 3개.
-8. caption: 첫 줄은 훅 그대로, 2~3줄로 장면 요약(위기까지만, 결말은 숨김), "가능 vs 불가능, 댓글로 골라 주세요" 같은 토론 질문, 해시태그 3개 이하. URL·가격 금지.
+3. chip(요약 배지, '#' 기호 없이 2~11자 — 예: "그린라이트? 예의?", "MBTI x 사주 패턴")은 beat·move·reveal·verdict·tag 중 핵심 씬 2~4곳에만 배치한다(hook·말풍선·D+n 씬엔 넣지 않음).
+4. chapter(2~6자)는 3곳: crisis 씬(예: "3일째 밤"), 첫 reveal 씬(예: "진짜 이유"), tag 씬(예: "결론" 또는 상담 주제면 "1:1 상담"). 첫 씬에는 없음.
+5. backdrop: {", ".join(BACKDROPS)} 중. 장소·분위기 전환이 보이도록 편 전체 3~4곳을 번갈아 사용한다(hook과 beat1, 위기와 반전 등). 단, 쉼표로 이어지는 밑밥→펀치 씬은 같은 배경 유지.
+6. focus: "both" | "hero" | "partner" (감정 강조 씬에선 주인공 solo로 시선 집중 후 다시 both로 전환).
+7. action/partnerAction: {", ".join(ACTIONS)} 중 씬마다 생동감 있게(연속 2씬 이상 idle 금지). effect: {", ".join(EFFECTS)} 중 감정 포인트(question/dots/drop/exclaim/spark/heart)를 적극 활용.
+8. hero/partner의 sub는 "~ 같은 사주" 또는 성향 한마디(8자 이내), traits는 3자 이내 단어 3개.
+9. caption: 첫 줄은 훅 그대로, 2~3줄로 장면 요약(위기까지만, 결말은 숨김), "가능 vs 불가능, 댓글로 골라 주세요" 같은 토론 질문, 해시태그 3개 이하. URL·가격 금지.
 
 [출력 JSON]
 {{"story": "훅으로 시작해 끝까지 이어지는 전체 이야기", "hero": {{"sub": "...", "traits": ["..","..",".."]}}, "partner": {{"sub": "...", "traits": ["..","..",".."]}},
  "caption": "...",
- "scenes": [{{"role": "hook", "text": "{hook}", "backdrop": "cafe", "focus": "both", "action": "idle", "partnerAction": "idle", "effect": "none"}},
-            {{"role": "beat", "text": "...", "prop": "letter", "backdrop": "cafe", "focus": "both", "action": "point", "partnerAction": "surprise", "effect": "none"}}]}}"""
+ "scenes": [{{"role": "hook", "text": "{hook}", "backdrop": "cafe", "focus": "both", "action": "surprise", "partnerAction": "idle", "effect": "question"}},
+            {{"role": "beat", "text": "...", "prop": "phone", "backdrop": "mint", "focus": "hero", "action": "think", "partnerAction": "idle", "effect": "dots"}},
+            {{"role": "crisis", "text": "...", "chapter": "3일째 밤", "ddayLabel": "읽씹한 지", "backdrop": "cafe", "focus": "both", "action": "surprise", "partnerAction": "idle", "effect": "exclaim"}},
+            {{"role": "beat", "text": "...", "backdrop": "cafe", "focus": "both", "action": "lean", "partnerAction": "nod", "effect": "none"}},
+            {{"role": "reveal", "text": "...", "chapter": "진짜 이유", "chip": "MBTI x 사주 패턴", "backdrop": "ocean", "focus": "both", "action": "point", "partnerAction": "nod", "effect": "spark"}},
+            {{"role": "tag", "text": "...", "chapter": "결론", "chip": "내 흐름 확인", "backdrop": "cafe", "focus": "both", "action": "cheer", "partnerAction": "cheer", "effect": "heart"}}]}}"""
 
 
 _SAJU_TERMS = re.compile(r"천간|합|충|오행|극한|상극|상생|일간")
@@ -937,33 +941,27 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
             sid = f"beat{beat_n}"
         else:
             sid = role if role not in [x["id"] for x in scenes] else f"{role}{i}"
-        # 화면 단순화(2026-12-17): 소품은 편당 최대 3개·연속 씬 금지, 칩은 위기·서툰 행동 씬에만
+        # 2026-12-29 확정 스타일: hook엔 prop 금지(이름표 겹침 방지), 편당 최대 4개·연속 씬 금지
         prop = s.get("prop") if s.get("prop") in PROPS and s.get("prop") not in used_props else None
-        if prop and (role not in ("beat", "crisis", "move") or len(used_props) >= 3 or (scenes and scenes[-1].get("prop"))):
+        if prop and (role == "hook" or len(used_props) >= 4 or (scenes and scenes[-1].get("prop"))):
             prop = None
         if prop:
             used_props.add(prop)
         if role == "tag" and "댓글" not in text:
             text = _tag_text(c)
-        chip = sanitize_title(str(s.get("chip") or "")).strip() if role in ("crisis", "move") else ""
-        if chip and not chip.startswith("#"):
-            chip = "#" + chip
-        # 배경은 장소가 바뀔 때만: LLM이 바꿨더라도 챕터(위기·반전)가 아닌 씬은 2연속 이상 같은 배경이 이어지게 한다
+        # 깔끔한 요약 배지(강제 '#' 제거, 최대 12자, 편당 최대 4개, hook 제외)
+        raw_chip = sanitize_title(str(s.get("chip") or "")).strip().lstrip("#").strip()
+        chips_used = sum(1 for x in scenes if x.get("chip"))
+        chip = raw_chip[:12] if raw_chip and role != "hook" and chips_used < 4 else ""
+        # 배경 전환: 밑밥→펀치만 같은 장소 유지, 위기/반전/결론/새 챕터 또는 1씬 경과 후 전환 허용
         want_bg = s.get("backdrop") if s.get("backdrop") in BACKDROPS else None
         prev_bg = scenes[-1]["backdrop"] if scenes else None
-        run = 0  # 직전까지 같은 배경이 이어진 씬 수
-        for x in reversed(scenes):
-            if x["backdrop"] != prev_bg:
-                break
-            run += 1
         if not prev_bg:
             backdrop = want_bg or "cafe"
-        elif not want_bg or want_bg == prev_bg or scenes[-1]["text"].endswith(","):  # 밑밥→펀치는 같은 장소
+        elif not want_bg or want_bg == prev_bg or scenes[-1]["text"].endswith(","):
             backdrop = prev_bg
-        elif s.get("chapter") or role in ("crisis", "reveal") or run >= 2:
-            backdrop = want_bg
         else:
-            backdrop = prev_bg
+            backdrop = want_bg
         focus = s.get("focus")
         solo = c["heroPalette"] if focus == "hero" else c["partnerPalette"] if focus == "partner" else None
         if role == "hook":
@@ -973,12 +971,12 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
             for _ in range(_shots_for(text)):
                 cams.append(CAM_CYCLE[cam_i % len(CAM_CYCLE)])
                 cam_i += 1
-        scenes.append({
+        sc_obj: Dict[str, Any] = {
             "id": sid,
             "text": text,
-            # 챕터 제목은 위기·반전 두 곳에만 (화면 위 큰 글자가 자주 바뀌면 산만)
-            "chapter": sanitize_title(str(s.get("chapter") or "")).strip()[:8] or None if role in ("crisis", "reveal") else None,
-            "chip": chip[:9] or None,
+            # 챕터 제목: 위기·반전·마무리(tag) 3곳에 표시해 마지막 엔드카드까지 맥락이 선명하게 전환됨
+            "chapter": sanitize_title(str(s.get("chapter") or "")).strip()[:8] or None if role in ("crisis", "reveal", "tag") else None,
+            "chip": chip or None,
             "prop": prop if role != "hook" else None,
             "gauge": 36.5,  # 온도계 폐지(2026-12-17). 렌더러 타입 호환용 고정값
             "gaugeLabel": None,
@@ -991,20 +989,33 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
             # voxel TTS 함수가 쓰는 필드 (팔레트·무드)
             "palette": solo or c["heroPalette"],
             "partnerPalette": None if solo else c["partnerPalette"],
-        })
-    for sc in scenes:  # 반전 씬에는 챕터 제목이 꼭 있어야 레퍼런스처럼 '결말 챕터'가 선다
-        if sc["id"] == "reveal" and not sc.get("chapter"):  # 첫 reveal만 id가 "reveal"
-            sc["chapter"] = c.get("lens", "사주로 보면")
-    # 모션그래픽: 위기 날짜판(D+n)·대사 말풍선·펀치 숫자 (코드가 자동 배정)
-    from pipeline.whatif_mg import assign_mg, dday_of
+        }
+        if isinstance(s.get("mg"), dict):
+            sc_obj["mg"] = s["mg"]
+        if str(s.get("ddayLabel") or "").strip():
+            sc_obj["_ddayLabel"] = str(s["ddayLabel"]).strip()[:10]
+        scenes.append(sc_obj)
+    for sc in scenes:  # 반전·마무리 씬에 챕터 제목이 비어 있으면 기본 챕터로 채움
+        if sc["id"] == "reveal" and not sc.get("chapter"):
+            sc["chapter"] = "진짜 이유" if c.get("service_key") == "consult" else c.get("lens", "사주로 보면")
+        if sc["id"] == "tag" and not sc.get("chapter"):
+            sc["chapter"] = "1:1 상담" if c.get("service_key") == "consult" else "결론"
+    # 모션그래픽: 위기 날짜판(D+n + 자연스러운 label)·대사 말풍선·펀치 숫자 (코드가 자동 배정)
+    from pipeline.whatif_mg import assign_mg, dday_info
 
     extra = {}
     for sc in scenes:
-        if sc["id"] == "crisis" and dday_of(sc["text"]):
-            extra["crisis"] = {"type": "dday", "n": dday_of(sc["text"])}
+        custom_lbl = sc.pop("_ddayLabel", "")
+        if sc["id"] == "crisis" and not isinstance(sc.get("mg"), dict):
+            info = dday_info(sc["text"])
+            if info:
+                n, auto_lbl = info
+                extra["crisis"] = {"type": "dday", "n": n, "label": custom_lbl or auto_lbl}
     if not scenes or scenes[-1]["id"] != "tag":
         scenes.append({
-            "id": "tag", "text": _tag_text(c), "chip": None,
+            "id": "tag", "text": _tag_text(c),
+            "chapter": "1:1 상담" if c.get("service_key") == "consult" else "결론",
+            "chip": None,
             "gauge": 36.5, "gaugeLabel": None, "backdrop": scenes[-1]["backdrop"] if scenes else "garden", "cams": ["front"],
             "action": "cheer", "partnerAction": "nod", "effect": "heart",
             "palette": c["heroPalette"], "partnerPalette": c["partnerPalette"],
