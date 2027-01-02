@@ -118,6 +118,30 @@ def _guess_category(text: str) -> str:
     return "사주/운세"
 
 
+def _guess_format(text: str) -> str:
+    """Meta Muse 4대 포맷 추정: 분류형 / 서사형 / 신호확인 / 사주심화 / 기타."""
+    t = (text or "").strip()
+    first = _title(t)
+    mbti_matches = set(re.findall(r"\b[EI][NS][FT][JP]\b", t.upper()))
+    if any(k in first for k in ("확인", "신호", "테스트", "갈리는", "판정", "체크")) or ("=" in t and "/" in t):
+        return "신호확인"
+    if len(mbti_matches) >= 4:
+        return "분류형"
+    if len(mbti_matches) in (1, 2) and any(k in t for k in ("겉으론", "속으론", "손절", "진짜 이유", "반전", "착각")):
+        return "서사형"
+    if len(mbti_matches) == 1:
+        return "서사형"
+    if any(k in t for k in ("사주", "일간", "오행", "신살", "도화", "역마", "대운", "입춘", "정미년")):
+        return "사주심화"
+    return "기타"
+
+
+def _density_per_10k(metric_total: int, views_total: int) -> float:
+    if views_total <= 0:
+        return 0.0
+    return round((metric_total / views_total) * 10000.0, 2)
+
+
 def collect(days: int = 30) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for p in fetch_threads(days=days):
@@ -128,11 +152,13 @@ def collect(days: int = 30) -> List[Dict[str, Any]]:
             continue
         ts = datetime.datetime.fromisoformat(p["timestamp"].replace("+0000", "+00:00")).astimezone(KST)
         eng = ins["likes"] + ins["replies"] + ins["reposts"] + ins["quotes"] + ins["shares"]
+        text = p.get("text", "")
         rows.append({
             "id": p["id"],
             "ts": ts,
-            "title": _title(p.get("text", "")),
-            "category": _guess_category(p.get("text", "")),
+            "title": _title(text),
+            "category": _guess_category(text),
+            "format": _guess_format(text),
             "permalink": p.get("permalink", ""),
             **ins,
             "eng_rate": round(eng / ins["views"] * 100, 2) if ins["views"] else 0.0,
@@ -144,24 +170,55 @@ def collect(days: int = 30) -> List[Dict[str, Any]]:
     return rows
 
 
-def summarize(rows: List[Dict[str, Any]]) -> str:
+def summarize(rows: List[Dict[str, Any]], now: Optional[datetime.datetime] = None) -> str:
     if not rows:
         return "수집된 글이 없습니다."
+    now_dt = now or datetime.datetime.now(KST)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=KST)
+
     views = [r["views"] for r in rows]
+    total_views = sum(views)
+    total_likes = sum(r.get("likes", 0) for r in rows)
+    total_replies = sum(r.get("replies", 0) for r in rows)
+    total_reposts = sum(r.get("reposts", 0) for r in rows)
     med = statistics.median(views)
+
     lines = [
-        f"글 {len(rows)}개 | 조회 합계 {sum(views):,} | 중앙값 {med:,.0f} | 최고 {max(views):,}",
+        f"글 {len(rows)}개 | 조회 합계 {total_views:,} | 중앙값 {med:,.0f} | 최고 {max(views):,}",
+        "",
+        "[Muse 반응 밀도 (Views 10,000당)]",
+        f"Likes/10K    {_density_per_10k(total_likes, total_views):>6.2f}  (목표 >= 8.00 | 총 {total_likes:,})",
+        f"Replies/10K  {_density_per_10k(total_replies, total_views):>6.2f}  (목표 >= 1.00 | 총 {total_replies:,})",
+        f"Reposts/10K  {_density_per_10k(total_reposts, total_views):>6.2f}  (총 {total_reposts:,})",
         "",
         "[상위 5 — 중앙값 대비]",
     ]
     for r in sorted(rows, key=lambda r: r["views"], reverse=True)[:5]:
-        lines.append(f"{r['x_median']:>6}배 {r['views']:>8,}  {r['ts']:%m/%d %H시} [{r['category']}] {r['title']}")
+        fmt = r.get("format") or _guess_format(r.get("title", ""))
+        lines.append(f"{r['x_median']:>6}배 {r['views']:>8,}  {r['ts']:%m/%d %H시} [{fmt}] {r['title']}")
+
+    lines += ["", "[포맷별 조회 중앙값 & 10K 반응 밀도]"]
+    fmts: Dict[str, List[Dict[str, Any]]] = {}
+    for r in rows:
+        fmt = r.get("format") or _guess_format(r.get("title", ""))
+        fmts.setdefault(fmt, []).append(r)
+    for f_name, f_rows in sorted(fmts.items(), key=lambda kv: -statistics.median([x["views"] for x in kv[1]])):
+        fv = sum(x["views"] for x in f_rows)
+        fl = sum(x.get("likes", 0) for x in f_rows)
+        fr = sum(x.get("replies", 0) for x in f_rows)
+        f_med = statistics.median([x["views"] for x in f_rows])
+        lines.append(
+            f"{f_name:<6} 중앙값 {f_med:>7,.0f} | L/10K {_density_per_10k(fl, fv):>5.2f} | R/10K {_density_per_10k(fr, fv):>4.2f} (n={len(f_rows)})"
+        )
+
     lines += ["", "[카테고리별 조회 중앙값]"]
     cats: Dict[str, List[int]] = {}
     for r in rows:
         cats.setdefault(r["category"], []).append(r["views"])
     for c, v in sorted(cats.items(), key=lambda kv: -statistics.median(kv[1])):
         lines.append(f"{c:<8} {statistics.median(v):>8,.0f} (n={len(v)})")
+
     lines += ["", "[시간대별 조회 중앙값]"]
     slots: Dict[str, List[int]] = {}
     for r in rows:
@@ -170,6 +227,18 @@ def summarize(rows: List[Dict[str, Any]]) -> str:
         slots.setdefault(s, []).append(r["views"])
     for s, v in slots.items():
         lines.append(f"{s:<12} {statistics.median(v):>8,.0f} (n={len(v)})")
+
+    # 48시간 내 후속글 추천: 최근 48시간 내 게시물 중 중앙값 3.0배 이상 또는 5,000뷰 이상
+    followup_candidates = [
+        r for r in rows
+        if 0 <= (now_dt - r["ts"]).total_seconds() <= 48 * 3600
+        and (r.get("x_median", 0) >= 3.0 or r["views"] >= 5000)
+    ]
+    if followup_candidates:
+        lines += ["", "[48시간 내 후속글 추천]"]
+        for r in sorted(followup_candidates, key=lambda x: -x["views"])[:5]:
+            lines.append(f"• {r['views']:,}뷰 ({r.get('x_median', 0):.1f}배) [{r.get('format', '-')}] {r['title']}")
+
     return "\n".join(lines)
 
 

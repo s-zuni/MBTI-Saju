@@ -7,7 +7,9 @@ from unittest import mock
 
 from pipeline import cta
 from pipeline import threads_content as tc
+from pipeline import threads_insights as ti
 from pipeline import threads_publisher as tp
+from pipeline import threads_reply_responder as trr
 from pipeline import threads_runner as tr
 from pipeline import threads_sheet as ts
 from pipeline import threads_sheet_refill as tsr
@@ -180,15 +182,67 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         self.assertEqual(next_day2, 31)
         self.assertEqual(next_date2, datetime.date(2027, 1, 5))
 
-    def test_30day_blueprint_ratios_and_mate_slots(self):
+    def test_30day_blueprint_ratios_and_muse_format_mix(self):
         bp = tsr.build_30day_blueprint(start_day=31, start_date=datetime.date(2026, 12, 23), days=30)
         self.assertEqual(len(bp), 90)
-        self.assertEqual(Counter(x.category for x in bp), Counter({"사주": 54, "MBTI": 18, "운세": 18}))
-        # 링크 또는 사진 포함 글 = 27/90 (30.0% 이하 엄수)
-        link_or_img = sum(1 for x in bp if x.cta_mode == "direct" or x.attach_image)
-        self.assertLessEqual(link_or_img, 27)
-        self.assertEqual(link_or_img, 27)
-        self.assertEqual(sum(1 for x in bp if x.is_mate), 6)
+        self.assertEqual(
+            Counter(x.format_type for x in bp),
+            Counter({"분류형": 36, "서사형": 27, "신호확인": 18, "사주심화": 9}),
+        )
+        self.assertEqual(Counter(x.category for x in bp), Counter({"MBTI": 81, "사주": 9}))
+        # 링크 CTA = 27/90 (30.0%) — 오직 신호확인(18) + 사주심화(9)에만 배치
+        direct_rows = [x for x in bp if x.cta_mode == "direct"]
+        self.assertEqual(len(direct_rows), 27)
+        self.assertTrue(all(x.format_type in ("신호확인", "사주심화") for x in direct_rows))
+        self.assertTrue(all(x.cta_mode == "none" for x in bp if x.format_type in ("분류형", "서사형")))
+        self.assertTrue(all(not x.attach_image for x in bp))
+
+    def test_14day_experiment_blueprint_mix(self):
+        bp = tsr.build_14day_experiment_blueprint(
+            start_day=91,
+            start_date=datetime.date(2027, 1, 2),
+            start_slot="afternoon",
+        )
+        self.assertEqual(len(bp), 42)
+        self.assertEqual(bp[0].slot, "afternoon")
+        self.assertEqual(bp[0].scheduled_date, "2027-01-02")
+        self.assertEqual(bp[-1].scheduled_date, "2027-01-16")
+        self.assertEqual(bp[-1].slot, "morning")
+        self.assertEqual(
+            Counter(x.format_type for x in bp),
+            Counter({"분류형": 18, "서사형": 12, "신호확인": 9, "사주심화": 3}),
+        )
+        direct_rows = [x for x in bp if x.cta_mode == "direct"]
+        self.assertEqual(len(direct_rows), 12)
+        self.assertTrue(all(x.format_type in ("신호확인", "사주심화") for x in direct_rows))
+
+    def test_muse_cta_rules_block_link_on_classification_and_narrative(self):
+        for fmt in ("분류형", "서사형"):
+            ctype, text = tsr.build_v2_custom_cta(
+                "<착한 INFP가 갑자기 손절하는 이유>\n\n본문",
+                "MBTI", "MBTI", "direct", day_num=10, format_type=fmt,
+            )
+            self.assertEqual((ctype, text), ("없음", ""))
+
+        ctype_sig, text_sig = tsr.build_v2_custom_cta(
+            "<짝사랑 3일 안에 확인하는 법>\n\n본문",
+            "MBTI", "MBTI", "direct", day_num=10, format_type="신호확인",
+        )
+        self.assertIn("신호확인", ctype_sig)
+        self.assertIn("http", text_sig)
+        self.assertIn("무료 만세력", text_sig)
+        self.assertNotRegex(text_sig, r"\d[\d,]*\s*원")
+        self.assertFalse(tc._has_polite_ending([text_sig]))
+
+        ctype_sj, text_sj = tsr.build_v2_custom_cta(
+            "<처음엔 끌리다 반년 만에 싸우는 연애>\n\n본문",
+            "사주", "사주", "direct", day_num=10, format_type="사주심화",
+        )
+        self.assertIn("사주심화", ctype_sj)
+        self.assertIn("http", text_sj)
+        self.assertIn("미리보기", text_sj)
+        self.assertNotRegex(text_sj, r"\d[\d,]*\s*원")
+        self.assertFalse(tc._has_polite_ending([text_sj]))
 
     def test_free_focus_cta_has_no_price_and_proper_image_target(self):
         cases = [
@@ -224,39 +278,25 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         existing = ts.parse_scheduled_posts(SAMPLE_VALUES)
 
         def fake_llm(system_prompt, user_prompt, schema, temperature=0.9, model_name=None):
-            uniq_a = ["가을", "겨울", "봄밤", "새벽", "점심", "퇴근", "주말", "월초", "연말", "비오는"]
-            uniq_b = ["회의실", "지하철", "단톡방", "소개팅", "기념일", "이사날", "월급날", "야근길", "동창회", "휴가철"]
+            uniq_a = ["가을", "겨울", "봄밤", "새벽", "점심", "퇴근", "주말", "월초", "연말", "폭우"]
+            uniq_b = ["회의", "승강기", "단톡", "소개팅", "기념일", "이사", "월급", "야근", "동창", "공항"]
+            uniq_c = ["침묵", "단답", "질투", "잠수", "차단", "사과", "밀당", "약속", "선물"]
             items = []
-            idx_counter = 0
-            for m in re.finditer(r"- Day (\d+) \([^)]+\) \| slot=(morning|afternoon|evening) \| 카테고리=([^|]+) \| 태그=([^|]+)", user_prompt):
+            for m in re.finditer(r"- Day (\d+) \([^)]+\) \| slot=(morning|afternoon|evening) \|(?: 포맷=[^|]+ \|)? 카테고리=([^|]+) \| 태그=([^|]+)", user_prompt):
                 d = int(m.group(1))
                 sl = m.group(2)
-                tag = m.group(4).strip()
                 k = d * 3 + {"morning": 0, "afternoon": 1, "evening": 2}[sl]
-                a = uniq_a[k % len(uniq_a)]
-                b = uniq_b[(k // len(uniq_a)) % len(uniq_b)]
-                uniq_label = f"{a}{k} {b}{idx_counter}"
-                idx_counter += 1
-                if tag == "타로":
-                    items.append(
-                        tsr.GeneratedSlotItem(
-                            day_num=d,
-                            slot=sl,
-                            main_post=f"<{uniq_label} 타로 3택>\n\n첫 번째 상황 설명임.\n두 번째 상황 설명임.\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n\n1번 / 2번 / 3번 중 하나 골라봐",
-                            reply1="1번 고른 사람\n\n좋은 소식 올 흐름임",
-                            reply2="2번 고른 사람\n\n조금 기다려라\n\n3번 고른 사람\n\n먼저 연락해봐",
-                        )
+                syll = "".join(chr(0xAC00 + ((k * p + q) % 9000)) for p, q in ((137, 11), (251, 37), (389, 53)))
+                title = f"{uniq_a[k % len(uniq_a)]} {uniq_b[(k // 10) % len(uniq_b)]} {uniq_c[(k // 3) % len(uniq_c)]} {syll}"
+                items.append(
+                    tsr.GeneratedSlotItem(
+                        day_num=d,
+                        slot=sl,
+                        main_post=f"<{title}>\n\n일상 특징 3가지임\n1. 첫째 특징\n2. 둘째 특징\n3. 셋째 특징\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n너는 몇 번임?",
+                        reply1=f"추가 사례{k}: 먼저 연락 안 오면 보류로 보면 됨",
+                        reply2="",
                     )
-                else:
-                    items.append(
-                        tsr.GeneratedSlotItem(
-                            day_num=d,
-                            slot=sl,
-                            main_post=f"<{uniq_label} {tag} 팩폭>\n\n일상 특징 3가지임\n1. 첫째 특징\n2. 둘째 특징\n3. 셋째 특징\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n" + FILLER[:50] + "\n너도 해당됨?",
-                            reply1="",
-                            reply2="",
-                        )
-                    )
+                )
             return tsr.GeneratedBatchPlan(items=items)
 
         rows_values, s_day, e_day = tsr.generate_30day_sheet_rows(
@@ -271,13 +311,14 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         # 가격 언급 및 AI 분석 0건
         self.assertFalse(any(re.search(r"\d[\d,]*\s*원", r[9]) for r in rows_values))
         self.assertFalse(any("AI 분석" in r[9] for r in rows_values))
-        # 링크 또는 사진 포함 글 <= 30% (27/90 = 30.0%)
+        # 링크 또는 사진 포함 글 <= 30% (27/90 = 30.0%), 오직 신호확인+사주심화에만 링크
         link_or_img = sum(1 for r in rows_values if ("http" in r[9]) or bool(r[13]))
         self.assertLessEqual(link_or_img, 27)
         self.assertEqual(link_or_img, 27)
-        self.assertEqual(sum(1 for r in rows_values if r[14] == "본문"), 6)
-        self.assertEqual(sum(1 for r in rows_values if r[14] == "CTA"), 21)
-        self.assertEqual(sum(1 for r in rows_values if r[14] == ""), 63)
+        self.assertEqual(sum(1 for r in rows_values if r[10].startswith("직접-신호확인")), 18)
+        self.assertEqual(sum(1 for r in rows_values if r[10].startswith("직접-사주심화")), 9)
+        self.assertEqual(sum(1 for r in rows_values if r[10] == "없음"), 63)
+        self.assertTrue(all(r[8] == "" for r in rows_values))
         reparsed = ts.parse_scheduled_posts([SAMPLE_VALUES[0]] + rows_values)
         self.assertEqual(len(reparsed), 90)
 
@@ -306,6 +347,22 @@ class ThreadsSheetRefillTest(unittest.TestCase):
         self.assertIn("라벨형", tsr._tone_issue("<질투 상황 MBTI 비교>\n\n첫 줄임\n둘째 줄임"))
         self.assertIn("라벨형", tsr._tone_issue("<말랑 캐릭터 사주 매칭>\n\n첫 줄임\n둘째 줄임"))
         self.assertIn("낚시성", tsr._tone_issue("<연애 심리>\n\n첫 줄임\n해석은 아래에!"))
+        self.assertIn("사주 전문용어", tsr._tone_issue("<병화 사주와 계수 사주가 연애한다면?>\n\n첫 줄임\n둘째 줄임"))
+        self.assertIn("순위형", tsr._tone_issue("<손절 잘하는 사주 TOP 3>\n\n첫 줄임\n둘째 줄임"))
+        self.assertIn("순위형", tsr._tone_issue("<궁합 잘 맞는 MBTI 순위>\n\n첫 줄임\n둘째 줄임"))
+        self.assertEqual(tsr._title_muse_issue("<썸 상대 1순위인지 어장인지 약속 2번이면 갈리는 기준>"), "")
+        self.assertIn("고유명사", tsr._tone_issue("<화났을 때 먼저 터지는 말랑이>\n\n첫 줄임\n둘째 줄임"))
+        # 합법적인 시리즈 예고는 허용
+        teaser_ok = (
+            "<착한 INFP가 갑자기 손절하는 진짜 이유>\n\n"
+            "겉으론 다 받아주면서 속으로 점수 하나씩 깎고 있음\n"
+            "1. 선 넘는 말 한마디에 3일 동안 답장 속도 절반 됨\n"
+            "2. 서운한 거 말 안 해서 상대가 먼저 지침\n"
+            "3. 한계 오면 싸우지도 않고 조용히 차단 끝냄\n\n"
+            "너는 손절당한 쪽임, 조용히 끊는 쪽임?\n"
+            "내일은 INTJ 편으로 이어감"
+        )
+        self.assertEqual(tsr._tone_issue(teaser_ok), "")
 
     def test_near_duplicate_title_detection(self):
         existing = ["착해서 다 받아주는 게 아니라 사실 남한테 관심이 없는 사주 특징"]
@@ -438,3 +495,90 @@ class ThreadsImagePauseTest(unittest.TestCase):
             self.assertEqual(ts.resolve_post_images(post, 2), {})
         with mock.patch.dict("os.environ", {"THREADS_IMAGES_ENABLED": "1"}):
             self.assertEqual(ts.resolve_post_images(post, 2), {0: ["https://x/a.jpg"]})
+
+
+class ThreadsReplyAndNoCtaSafetyTest(unittest.TestCase):
+    def test_author_reply_only_post_never_calls_retarget_cta(self):
+        post = ts.ScheduledSheetPost(
+            row_number=300,
+            day_label="Day 91",
+            scheduled_date="2027-01-02",
+            slot="afternoon",
+            category="MBTI",
+            topic_tag="MBTI",
+            status="대기",
+            posts=["<읽씹 2시간째 MBTI 반응>\n\n본문 내용임", "참고로 I유형은 숫자 사라져도 답장 초안 쓰는 중일 때 많음"],
+            cta_kind="없음",
+            has_cta=False,
+            col_map={"status": 5, "published_at": 11, "permalink": 12},
+        )
+        with mock.patch.object(sys, "argv", ["threads_runner", "--slot", "afternoon", "--no-publish"]), \
+             mock.patch("pipeline.threads_publisher.get_recent_threads", return_value=[]), \
+             mock.patch("pipeline.threads_sheet.load_and_pick_scheduled_post", return_value=post), \
+             mock.patch("pipeline.cta.retarget_threads_cta") as mock_retarget, \
+             mock.patch.object(tr, "tg_notify"):
+            tr.main()
+            mock_retarget.assert_not_called()
+
+    def test_find_unanswered_replies_filters_owned_hidden_spam_and_replied(self):
+        now = datetime.datetime(2027, 1, 2, 12, 0, tzinfo=datetime.timezone.utc)
+        recent = [
+            {"id": "p1", "text": "<읽씹 반응>", "timestamp": "2027-01-02T04:00:00+0000", "permalink": "https://t/p1"},
+            {"id": "p_old", "text": "<오래된 글>", "timestamp": "2026-12-01T04:00:00+0000", "permalink": "https://t/old"},
+        ]
+
+        def fake_replies(pid):
+            if pid == "p1":
+                return [
+                    {"id": "r_me", "text": "작성자 첫 답글", "is_reply_owned_by_me": True, "hide_status": "NOT_HUSHED"},
+                    {"id": "r_hid", "text": "숨긴 댓글", "is_reply_owned_by_me": False, "hide_status": "HIDDEN"},
+                    {"id": "r_spam", "text": "무료리딩 https://spam.example", "is_reply_owned_by_me": False, "hide_status": "NOT_HUSHED"},
+                    {"id": "r_done", "text": "ISTP인데 맞음", "is_reply_owned_by_me": False, "hide_status": "NOT_HUSHED", "has_replies": True},
+                    {"id": "r_seen", "text": "이미 상태저장됨", "is_reply_owned_by_me": False, "hide_status": "NOT_HUSHED", "has_replies": False},
+                    {"id": "r_new", "text": "INFP인데 2시간 읽씹이면 바로 식음", "username": "user_a", "is_reply_owned_by_me": False, "hide_status": "NOT_HUSHED", "has_replies": False},
+                ]
+            if pid == "r_done":
+                return [{"id": "sub_me", "text": "ISTP는 말보다 행동으로 보여줌", "is_reply_owned_by_me": True}]
+            return []
+
+        targets = trr.find_unanswered_replies(
+            days=7,
+            max_replies=10,
+            replied_ids={"r_seen"},
+            now_utc=now,
+            recent_posts_fn=lambda limit=25: recent,
+            replies_fn=fake_replies,
+        )
+        self.assertEqual([t["reply_id"] for t in targets], ["r_new"])
+
+    def test_reply_responder_sanitize_and_validate(self):
+        cleaned = trr.sanitize_generated_reply("🔥 INFP는 원래 말 아끼다 한 번에 식어요 https://mbtiju.com #MBTI")
+        self.assertNotIn("🔥", cleaned)
+        self.assertNotIn("https://", cleaned)
+        self.assertNotIn("#MBTI", cleaned)
+        self.assertEqual(trr.validate_generated_reply(cleaned), "")
+        self.assertIn("단순 감사", trr.validate_generated_reply("맞아"))
+        self.assertIn("금지어", trr.validate_generated_reply("자세한 건 프로필 링크에서 봐"))
+        self.assertIn("가격", trr.validate_generated_reply("990원 내고 확인하면 됨"))
+
+    def test_insights_muse_density_and_48h_followup(self):
+        now = datetime.datetime(2027, 1, 2, 18, 0, tzinfo=ti.KST)
+        rows = [
+            {
+                "id": "1", "ts": now - datetime.timedelta(hours=10),
+                "title": "ISTP가 짝사랑하면 나오는 행동", "category": "MBTI", "format": "서사형",
+                "views": 10000, "likes": 120, "replies": 25, "reposts": 5, "x_median": 5.0,
+            },
+            {
+                "id": "2", "ts": now - datetime.timedelta(days=5),
+                "title": "정 떨어진 MBTI별 컷 방식", "category": "MBTI", "format": "분류형",
+                "views": 2000, "likes": 10, "replies": 2, "reposts": 1, "x_median": 1.0,
+            },
+        ]
+        summary = ti.summarize(rows, now=now)
+        self.assertIn("Likes/10K", summary)
+        self.assertIn("Replies/10K", summary)
+        self.assertIn("108.33", summary)  # (130 / 12000) * 10000
+        self.assertIn("22.50", summary)   # (27 / 12000) * 10000
+        self.assertIn("[48시간 내 후속글 추천]", summary)
+        self.assertIn("ISTP가 짝사랑하면 나오는 행동", summary)

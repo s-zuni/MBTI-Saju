@@ -87,7 +87,7 @@ def _notify_refill_result(res: dict, trigger_reason: str):
         f"• <b>사유:</b> {html.escape(trigger_reason)}\n"
         f"• <b>추가 범위:</b> Day {res.get('start_day')} ~ Day {res.get('end_day')} "
         f"({res.get('start_date')} ~ {res.get('end_date')})\n"
-        f"• <b>추가 건수:</b> {res.get('added_rows')}행 (직접 링크 30건 + 간접 유도 48건 + 무CTA 12건)"
+        f"• <b>추가 건수:</b> {res.get('added_rows')}행 (분류형 40% · 서사형 30% · 신호확인 20% · 사주심화 10% | 링크 CTA 30% 이하)"
     )
     tg_notify(msg)
 
@@ -240,6 +240,7 @@ def main():
             has_cta = True
         elif has_cta and len(posts) >= 2:
             # 게시 직전 CTA 답글(마지막 글)을 글 주제에 맞는 서비스 딥링크로 재조정 (이미지는 마지막 답글에 그대로 첨부)
+            # 분류형/서사형(has_cta=False)에 r1(작성자 첫 답글)만 있는 경우에는 절대 호출되지 않는다.
             from pipeline.cta import retarget_threads_cta
             try:
                 new_cta, decision = retarget_threads_cta(

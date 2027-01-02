@@ -124,6 +124,65 @@ def get_recent_threads(
         return []
 
 
+def get_thread_replies(
+    post_id: str,
+    user_id: Optional[str] = None,
+    access_token: Optional[str] = None,
+    limit: int = 50,
+) -> List[Dict[str, Any]]:
+    """특정 게시물/답글의 직계 답글 목록을 조회합니다 (독자 답글 자동응답용)."""
+    token = clean_token(access_token or os.getenv("THREADS_ACCESS_TOKEN", ""))
+    if not post_id or not token:
+        return []
+    try:
+        res = requests.get(
+            _url(f"{post_id}/replies"),
+            params={
+                "fields": "id,text,username,timestamp,hide_status,has_replies,is_reply_owned_by_me",
+                "limit": max(1, min(int(limit), 100)),
+                "access_token": token,
+            },
+            timeout=15,
+        )
+        if not res.ok:
+            print(f"[THREADS][WARN] 답글 목록 조회 실패({post_id}): HTTP {res.status_code}")
+            return []
+        data = res.json().get("data", [])
+        return data if isinstance(data, list) else []
+    except Exception as e:
+        print(f"[THREADS][WARN] 답글 목록 조회 예외({post_id}): {e}")
+        return []
+
+
+def get_thread_conversation(
+    post_id: str,
+    access_token: Optional[str] = None,
+    limit: int = 50,
+) -> List[Dict[str, Any]]:
+    """특정 게시물의 전체 대화 스레드(중첩 답글 포함)를 조회합니다."""
+    token = clean_token(access_token or os.getenv("THREADS_ACCESS_TOKEN", ""))
+    if not post_id or not token:
+        return []
+    try:
+        res = requests.get(
+            _url(f"{post_id}/conversation"),
+            params={
+                "fields": "id,text,username,timestamp,hide_status,has_replies,is_reply_owned_by_me,replied_to",
+                "limit": max(1, min(int(limit), 100)),
+                "access_token": token,
+            },
+            timeout=15,
+        )
+        if not res.ok:
+            print(f"[THREADS][WARN] 대화 목록 조회 실패({post_id}): HTTP {res.status_code}")
+            return []
+        data = res.json().get("data", [])
+        return data if isinstance(data, list) else []
+    except Exception as e:
+        print(f"[THREADS][WARN] 대화 목록 조회 예외({post_id}): {e}")
+        return []
+
+
 def _wait_container_ready(
     creation_id: str,
     access_token: str,
@@ -280,12 +339,20 @@ def publish_thread(
     user_id: Optional[str] = None,
     access_token: Optional[str] = None,
     post_images: Optional[Dict[int, List[str]]] = None,
+    reply_delay_sec: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """타래 게시: posts[0]=본문, 이후는 직전 글에 이어지는 답글.
+    """타래 게시: posts[0]=본문, 이후는 반드시 직전 글(reply_to_id=ids[-1])에 이어지는 진짜 답글.
     post_images: {post_index: [image_url, ...]} (0=본문, len(posts)-1=마지막 CTA 답글 등).
+    reply_delay_sec: 답글 사이 대기 시간(초). 미지정 시 THREADS_REPLY_DELAY_SEC(기본 5.0초).
     """
     if not posts:
         return {"error": "게시할 글이 없습니다."}
+    if reply_delay_sec is None:
+        try:
+            reply_delay_sec = float(os.getenv("THREADS_REPLY_DELAY_SEC", "5.0"))
+        except ValueError:
+            reply_delay_sec = 5.0
+    delay = max(0.0, float(reply_delay_sec))
     images_map = post_images or {}
     first = publish_text_to_threads(
         posts[0],
@@ -296,14 +363,19 @@ def publish_thread(
     )
     if "error" in first:
         return first
+    if not first.get("id"):
+        return {"error": "본문 게시물 ID가 비어 있어 답글을 안전하게 연결할 수 없습니다."}
     ids = [first["id"]]
     for i, text in enumerate(posts[1:], start=1):
-        time.sleep(2)
+        parent_id = ids[-1]
+        if not parent_id:
+            return {"ids": ids, "permalink": first.get("permalink", ""), "error": f"답글 {i}의 reply_to_id가 비어 있습니다."}
+        time.sleep(delay)
         r = publish_text_to_threads(
             text,
             user_id=user_id,
             access_token=access_token,
-            reply_to_id=ids[-1],
+            reply_to_id=parent_id,
             image_urls=images_map.get(i),
         )
         if "error" in r:
