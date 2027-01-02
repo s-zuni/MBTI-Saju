@@ -32,6 +32,7 @@ from pipeline.cta import (
     adapt_caption_for_youtube,
     classify_service,
     reel_bridge_hint,
+    reel_cta_strategy,
     reel_endcard_for_service,
 )
 from pipeline.insights import fetch_account_media, record_post
@@ -135,38 +136,34 @@ def _reveal_keys(a: str, b: str) -> List[str]:
     return ["다잡", "단련", "잡아"]
 
 
+# 2027-01-02 Meta Muse 실측 반영: 10개 단위 기본 포트폴리오 (5 짝사랑 : 3 커플/결혼 : 1 시의성 : 1 사주연결)
+# GAN_PAIRS 상수는 명시적 --topic 지정 시 호환용으로 유지한다.
+DEFAULT_5311_TOPICS: List[tuple] = [
+    ("ENTP가 짝사랑하면?", "crush", "짝사랑"),
+    ("INTJ와 ENFP가 커플이라면?", "couple", "커플궁합"),
+    ("ENTJ가 짝사랑하면?", "crush", "짝사랑"),
+    ("ENFJ가 짝사랑하면?", "crush", "짝사랑"),
+    ("ENTJ와 INFP가 결혼한다면?", "marriage", "커플궁합"),
+    ("ESTP가 짝사랑하면?", "crush", "짝사랑"),
+    ("INTJ가 새해 첫날 전 애인 연락을 받는다면?", "reunion", "시의성"),
+    ("ISTJ와 ESFP가 커플이라면?", "couple", "커플궁합"),
+    ("ESFP가 짝사랑하면?", "crush", "짝사랑"),
+    ("ISTP가 유독 한 사람한테만 약해지는 연애라면?", "saju", "사주연결"),
+]
+
+
 def _candidates(start_index: int) -> List[Dict[str, Any]]:
-    """오늘 날짜 기준 회전 순서의 후보 목록. 일간 조합 2편 : MBTI 1편 비율."""
+    """시트 대기 행이 없을 때 사용하는 기본 회전 목록(5:3:1:1 고성과 MBTI 중심)."""
     out: List[Dict[str, Any]] = []
-    gi = mi = 0
-    for k in range(len(GAN_PAIRS) + len(MBTI_PAIRS)):
-        if k % 3 == 2 and mi < len(MBTI_PAIRS):
-            a, b, verb, gauge = MBTI_PAIRS[mi]
-            mi += 1
-            if a == b:
-                lines = [f"MBTI가 {a}인 사람끼리", verb]
-            else:
-                lines = [f"MBTI {a}와 {b}가", verb]
-            out.append({
-                "kind": "mbti", "a": a, "b": b, "lines": lines, "gaugeTitle": gauge, "revealKeys": [],
-                "heroName": a, "partnerName": b, "pairLabel": f"{a}끼리" if a == b else f"{a}와 {b}",
-                "heroPalette": "fire", "partnerPalette": "water" if a == b else "wood",
-                "facts": f"{a}: {MBTI_MEANING[a]}. {b}: {MBTI_MEANING[b]}.",
-            })
-        elif gi < len(GAN_PAIRS):
-            a, b = GAN_PAIRS[gi]
-            verb, gauge = SITUATIONS[gi % len(SITUATIONS)]
-            gi += 1
-            ea, eb = GAN_INFO[a][0], GAN_INFO[b][0]
-            na, nb = f"{a}{GAN_SUFFIX[ea]}", f"{b}{GAN_SUFFIX[eb]}"
-            out.append({
-                "kind": "gan", "a": a, "b": b, "lines": [f"{na} 사주와 {nb} 사주가", verb], "gaugeTitle": gauge,
-                "revealKeys": _reveal_keys(a, b),
-                "heroName": na, "partnerName": nb, "pairLabel": f"{na} {nb}",
-                "heroPalette": ELEM_PALETTE[ea], "partnerPalette": ELEM_PALETTE[eb],
-                "facts": f"{na}: {GAN_INFO[a][1]} 같은 사주({ea}). {nb}: {GAN_INFO[b][1]} 같은 사주({eb}). " + _gan_relation(a, b),
-            })
+    for topic, svc, grp in DEFAULT_5311_TOPICS:
+        parsed = _parse_free_topic(topic)
+        if parsed:
+            parsed["service_key"] = svc
+            parsed["topic_group"] = grp
+            out.append(parsed)
     n = len(out)
+    if n == 0:
+        return []
     return [out[(start_index + i) % n] for i in range(n)]
 
 
@@ -178,12 +175,9 @@ def _recent_hooks() -> List[str]:
 
 
 def _series_today() -> str:
-    """시리즈 1(couple: 'A와 B가 ~한다면?')과 시리즈 2(world: '온 세상 사람이 ~라면?')를 하루씩 번갈아.
-    WHATIF_SERIES=couple|world 로 고정 가능."""
-    forced = os.getenv("WHATIF_SERIES", "auto").strip().lower()
-    if forced in ("couple", "world"):
-        return forced
-    return "world" if datetime.date.today().toordinal() % 2 == 1 else "couple"
+    """기본값은 고성과 상황극 시리즈('couple'). world 시리즈는 WHATIF_SERIES=world 명시 시에만 실행."""
+    forced = os.getenv("WHATIF_SERIES", "couple").strip().lower()
+    return "world" if forced == "world" else "couple"
 
 
 def pick_topic(topic: str = "") -> Dict[str, Any]:
@@ -486,8 +480,18 @@ def _parse_free_topic(topic: str) -> Optional[Dict[str, Any]]:
         role = prof["partner"]
         subj_str = f"{x['label']}{_josa(x['label'], ('이', '가'))}"
         if len(verb) > 14 and " " in verb:
-            first_word, rest = verb.split(" ", 1)
-            solo_lines = [f"{subj_str} {first_word}", rest]
+            full = f"{subj_str} {verb}"
+            words = full.split(" ")
+            mid = len(full) / 2
+            best_i, best_diff = 1, 999.0
+            acc = 0
+            for i in range(1, len(words)):
+                acc += len(words[i - 1]) + (1 if i > 1 else 0)
+                penalty = 2.0 if len(words[i - 1]) == 1 else 0.0
+                diff = abs(acc - mid) + penalty
+                if diff < best_diff:
+                    best_diff, best_i = diff, i
+            solo_lines = [" ".join(words[:best_i]), " ".join(words[best_i:])]
         else:
             solo_lines = [subj_str, verb]
         return {"kind": "solo", "a": x["key"], "b": "", "lines": solo_lines,
@@ -601,6 +605,25 @@ def _prompt(c: Dict[str, Any]) -> str:
     hook = " ".join(c["lines"])
     lens = c.get("lens", "사주로 보면")
     solo = c.get("kind") == "solo"
+    strategy = reel_cta_strategy(c.get("service_key", ""), c.get("kind", ""), hook, c.get("next_title", ""))
+    is_saju_bridge = (c.get("topic_group") == "사주연결") or bool(c.get("saju_bridge"))
+    saju_note = (
+        "\n[사주 연결 규칙 — 마지막 20% 안에서만]\n"
+        "- 첫 훅·초반·중반(사건·위기)은 100% MBTI 연애 상황으로 공감시키고 사주 용어를 쓰지 마세요.\n"
+        "- reveal 씬(마지막 20% 구간)에서만 '같은 MBTI라도 사주 기질(따뜻한/차분한 기운 등 쉬운 말)에 따라 반응이 갈린다'처럼 짧게 연결하세요.\n"
+        if is_saju_bridge
+        else ""
+    )
+    try:
+        from pipeline.reel_dedupe import recent_events_summary
+        recent_ev = recent_events_summary(10)
+    except Exception:
+        recent_ev = ""
+    dedupe_note = (
+        f"\n[최근 게시한 소재·사건 — 비슷한 핵심 사건/소품 반복 금지]\n{recent_ev}\n"
+        if recent_ev
+        else ""
+    )
     if solo:
         intro = (f"당신은 한국 2030 타깃 숏폼 상황극 작가입니다. MBTIJU 채널의 '만약에' 상황극 릴스({lp['label']}) 내레이션을 JSON으로 쓰세요.\n"
                  f"이 편의 주인공은 {c['heroName']} 한 명입니다. 이 유형의 성향이 '{c['lines'][-1]}' 상황에서 어떻게 드러나는지를 이정표 순서로 보여 주고, "
@@ -634,7 +657,7 @@ def _prompt(c: Dict[str, Any]) -> str:
 - 두 사람은 매번 정확한 이름 '{c['heroName']}', '{c['partnerName']}'로만 부른다. 한 글자로 줄이기(예: '{c['heroName'][0]}은', '{c['partnerName'][0]}이') 금지.
 - 금지 표현(다른 채널 문구): {" / ".join(COUPLE_BANNED)}.
 
-{STORY_RULES}
+{STORY_RULES}{saju_note}{dedupe_note}
 [작성 순서 — 반드시 이 순서로]
 먼저 위 이정표를 따라 이 영상 전체를 "story" 필드에 한 편의 이야기(해요체, 공백 제외 {lp['chars']}, 훅으로 시작)로 끝까지 써 본다. 소리 내어 읽었을 때 끊김·비약·뜻 모를 말이 없어야 한다.
 그다음 scenes는 그 story를 문장 순서대로 잘라 만든다(문장을 새로 지어내거나 순서를 바꾸지 말 것). 씬은 부드럽게 이어지므로, 씬이 바뀌어도 이야기가 그대로 흘러가야 한다.
@@ -649,19 +672,24 @@ def _prompt(c: Dict[str, Any]) -> str:
    '키워주고 챙겨주는', '다잡고 제어하는', 글자 뜻 풀이 등)을 그대로 살려 밝히고, 앞 장면(위기·서툰 행동)과 연결해 납득시킨다.
    '천간합', '극한다', '생한다', '수/화' 같은 용어는 쓰지 말 것. 사실에 없는 내용 금지.
 7. role="verdict" 1개: "판정," 으로 시작하는 이 커플 한 줄 판정(음슴체, 뜻을 바로 이해할 수 있는 구체적 비유로. 애매한 수수께끼식 비유 금지).
-8. role="tag" 1개: {reel_bridge_hint(c.get('service_key', ''), c.get('kind', ''))} ({who} 기준, 자기 말로 자연스럽게 1문장. URL·가격·'프로필 링크' 언급 금지).
+8. role="tag" 1개 (목적별 단일 CTA — '{strategy['goal']}'): {strategy['tag_instruction']} (한 문장, URL·가격 언급 금지).
 
 [필드 규칙 — 스토리와 화면 전환이 한눈에 보이도록 (2026-12-29 확정 스타일)]
 1. text: 한자 금지. URL·가격·'프로필 링크'·'크레딧'·'회원가입' 금지. 씬당 3~28자.
 2. prop(아래 목록)은 hook을 제외한 대사와 맞는 씬에만 편 전체 2~4개(연속 씬 중복 금지, crisis/말풍선 씬엔 자동으로 숨겨짐).
    prop 목록: {", ".join(PROPS)}
 3. chip(요약 배지, '#' 기호 없이 2~11자 — 예: "그린라이트? 예의?", "MBTI x 사주 패턴")은 beat·move·reveal·verdict·tag 중 핵심 씬 2~4곳에만 배치한다(hook·말풍선·D+n 씬엔 넣지 않음).
-4. chapter(2~6자)는 3곳: crisis 씬(예: "3일째 밤"), 첫 reveal 씬(예: "진짜 이유"), tag 씬(예: "결론" 또는 상담 주제면 "1:1 상담"). 첫 씬에는 없음.
+4. chapter(2~6자)는 3곳: crisis 씬(예: "3일째 밤"), 첫 reveal 씬(예: "진짜 이유"), tag 씬("{strategy['chapter']}"). 첫 씬에는 없음.
 5. backdrop: {", ".join(BACKDROPS)} 중. 장소·분위기 전환이 보이도록 편 전체 3~4곳을 번갈아 사용한다(hook과 beat1, 위기와 반전 등). 단, 쉼표로 이어지는 밑밥→펀치 씬은 같은 배경 유지.
 6. focus: "both" | "hero" | "partner" (감정 강조 씬에선 주인공 solo로 시선 집중 후 다시 both로 전환).
 7. action/partnerAction: {", ".join(ACTIONS)} 중 씬마다 생동감 있게(연속 2씬 이상 idle 금지). effect: {", ".join(EFFECTS)} 중 감정 포인트(question/dots/drop/exclaim/spark/heart)를 적극 활용.
 8. hero/partner의 sub는 "~ 같은 사주" 또는 성향 한마디(8자 이내), traits는 3자 이내 단어 3개.
-9. caption: 첫 줄은 훅 그대로, 2~3줄로 장면 요약(위기까지만, 결말은 숨김), "가능 vs 불가능, 댓글로 골라 주세요" 같은 토론 질문, 해시태그 3개 이하. URL·가격 금지.
+9. caption (반드시 아래 순서):
+   (1) 첫 줄은 훅 그대로
+   (2) 사건 요약 2~3줄 (대본을 그대로 복사하지 말고, 위기까지만 보여주고 결말은 숨김)
+   (3) 시청자가 자기 상황에 대입할 수 있는 구체적 질문 1줄 (기계적인 '가능 vs 불가능' 반복 금지!)
+   (4) 프로필 링크 안내 정확히 1줄: "회원가입 없이 무료 만세력 원국표와 사주·MBTI 미리보기는 프로필 링크에서 바로 확인할 수 있어요."
+   (5) 해시태그 정확히 3개 (URL·가격 금지).
 
 [출력 JSON]
 {{"story": "훅으로 시작해 끝까지 이어지는 전체 이야기", "hero": {{"sub": "...", "traits": ["..","..",".."]}}, "partner": {{"sub": "...", "traits": ["..","..",".."]}},
@@ -918,6 +946,7 @@ def _shots_for(text: str) -> int:
 
 def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
     hook = " ".join(c["lines"])
+    strategy = reel_cta_strategy(c.get("service_key", ""), c.get("kind", ""), hook, c.get("next_title", ""))
     raw = [s for s in plan["scenes"] if isinstance(s, dict)]
     scenes: List[Dict[str, Any]] = []
     used_props: set = set()
@@ -947,8 +976,23 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
             prop = None
         if prop:
             used_props.add(prop)
-        if role == "tag" and "댓글" not in text:
-            text = _tag_text(c)
+        if role == "tag":
+            goal = strategy["goal"]
+            nt = (c.get("next_title") or "").strip()
+            nt_mbti = re.search(r"([IE][NS][TF][JP])", nt)
+            if goal == "follow":
+                has_follow = "팔로우" in text
+                has_valid_next = (not nt) or (nt.rstrip("?") in text) or (bool(nt_mbti) and nt_mbti.group(1) in text)
+                if not (has_follow and has_valid_next):
+                    text = strategy["tag_fallback"]
+            elif goal == "shares":
+                if not any(k in text for k in ("보내", "공유")):
+                    text = strategy["tag_fallback"]
+            elif goal == "saves":
+                if "저장" not in text:
+                    text = strategy["tag_fallback"]
+            elif not text:
+                text = strategy["tag_fallback"]
         # 깔끔한 요약 배지(강제 '#' 제거, 최대 12자, 편당 최대 4개, hook 제외)
         raw_chip = sanitize_title(str(s.get("chip") or "")).strip().lstrip("#").strip()
         chips_used = sum(1 for x in scenes if x.get("chip"))
@@ -999,7 +1043,7 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
         if sc["id"] == "reveal" and not sc.get("chapter"):
             sc["chapter"] = "진짜 이유" if c.get("service_key") == "consult" else c.get("lens", "사주로 보면")
         if sc["id"] == "tag" and not sc.get("chapter"):
-            sc["chapter"] = "1:1 상담" if c.get("service_key") == "consult" else "결론"
+            sc["chapter"] = strategy["chapter"]
     # 모션그래픽: 위기 날짜판(D+n + 자연스러운 label)·대사 말풍선·펀치 숫자 (코드가 자동 배정)
     from pipeline.whatif_mg import assign_mg, dday_info
 
@@ -1013,8 +1057,8 @@ def _normalize(c: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
                 extra["crisis"] = {"type": "dday", "n": n, "label": custom_lbl or auto_lbl}
     if not scenes or scenes[-1]["id"] != "tag":
         scenes.append({
-            "id": "tag", "text": _tag_text(c),
-            "chapter": "1:1 상담" if c.get("service_key") == "consult" else "결론",
+            "id": "tag", "text": strategy["tag_fallback"],
+            "chapter": strategy["chapter"],
             "chip": None,
             "gauge": 36.5, "gaugeLabel": None, "backdrop": scenes[-1]["backdrop"] if scenes else "garden", "cams": ["front"],
             "action": "cheer", "partnerAction": "nod", "effect": "heart",
@@ -1064,6 +1108,8 @@ def run_whatif_pipeline(
     sheet_row: Optional[Any] = None,
     service_key: str = "",
     episode_id: str = "",
+    next_title: str = "",
+    series_badge: str = "",
 ) -> Dict[str, Any]:
     ffmpeg_bin = get_ffmpeg_path() or "ffmpeg"
     c = pick_topic(topic)
@@ -1072,9 +1118,13 @@ def run_whatif_pipeline(
         print("  ⚠️ '온 세상/X만 있는 세상' 포맷은 구조상 60초급입니다. 쇼트 자동 트랙에서는 롱폼 탭으로 옮기세요. (이번엔 long 프로필로 진행)")
         c["length"] = "long"
     hook = " ".join(c["lines"])
-    svc_key = (service_key or (getattr(sheet_row, "service_key", "") if sheet_row is not None else "") or classify_service(hook)).strip()
+    svc_key = (service_key or (getattr(sheet_row, "service_key", "") if sheet_row is not None else "") or c.get("service_key") or classify_service(hook)).strip()
     ep_id = (episode_id or (getattr(sheet_row, "episode_id", "") if sheet_row is not None else "")).strip()
+    topic_grp = (getattr(sheet_row, "topic_group", "") if sheet_row is not None else "") or c.get("topic_group") or ""
     c["service_key"] = svc_key
+    c["topic_group"] = topic_grp
+    c["next_title"] = (next_title or "").strip()
+    cta_strategy = reel_cta_strategy(svc_key, c["kind"], hook, c["next_title"])
     print("\n" + "=" * 65)
     print(f"🎭 [WHATIF] 상황극 릴스 엔진 시작: {hook} (서비스 연결: {svc_key})")
     print("=" * 65)
@@ -1113,7 +1163,8 @@ def run_whatif_pipeline(
         "id": f"whatif_{c['kind']}_{c['a']}{c['b']}",
         "title": hook,
         "titleLines": c["lines"],
-        "endCard": reel_endcard_for_service(svc_key, kind=c["kind"], is_world=world),
+        "endCard": cta_strategy["endcard"] if not world else reel_endcard_for_service(svc_key, kind=c["kind"], is_world=True),
+        **({"seriesBadge": series_badge.strip()[:16]} if series_badge and series_badge.strip() else {}),
         **(world_cast(c, plan) if world else {
             "hero": _cast(c, plan, "hero", g_hero),
             "partner": _cast(c, plan, "partner", g_partner),
@@ -1193,8 +1244,10 @@ def run_whatif_pipeline(
                 record_post(
                     insta_result["id"], "reel", series="whatif_world" if world else "whatif", topic=hook, title=hook, hook=hook,
                     permalink=insta_result.get("link", ""),
-                    variant={"engine": "whatif", "format": "whatif_world_v1" if world else "whatif_skit_v2", "kind": c["kind"], "pair": f"{c['a']}{c['b']}",
-                             "duration_s": total, "scenes": len(scenes), "hook_formula": "what_if", "length": c["length"]},
+                    variant={"engine": "whatif", "format": "whatif_world_v1" if world else "whatif_skit_v4_muse", "kind": c["kind"], "pair": f"{c['a']}{c['b']}",
+                             "duration_s": total, "scenes": len(scenes), "hook_formula": "what_if", "length": c["length"],
+                             "cta_goal": cta_strategy["goal"], "topic_group": topic_grp,
+                             "next_title": c["next_title"], "series_badge": series_badge.strip()},
                 )
         else:
             insta_result = {"error": vid.get("error", "Cloudinary 업로드 실패")}

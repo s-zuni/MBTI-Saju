@@ -326,6 +326,28 @@ def main():
         if args.engine == "whatif":
             from pipeline.whatif_runner import run_whatif_pipeline
 
+            next_title = ""
+            series_badge = ""
+            if sheet_row is not None:
+                try:
+                    from pipeline.reels_sheet import count_published_matching, peek_next_reel_row
+
+                    tab_nm = _sheet_tab_name(args)
+                    is_crush = "짝사랑" in title or (sheet_row.service_key or "").strip().lower() == "crush"
+                    nxt = peek_next_reel_row(
+                        sheet_row.row_number,
+                        sheet_id=args.sheet_id or None,
+                        tab_name=tab_nm,
+                        prefer_keyword="짝사랑" if is_crush else "",
+                    )
+                    if nxt is not None:
+                        next_title = (nxt.topic_input or nxt.hook_title or "").strip()
+                    if is_crush:
+                        ep_num = count_published_matching("짝사랑", sheet_id=args.sheet_id or None, tab_name=tab_nm) + 1
+                        series_badge = f"짝사랑 {ep_num:02d}"
+                except Exception as e:  # noqa: BLE001
+                    print(f"  [WARN] 다음 편 예고/시리즈 번호 조회 실패(생략): {e}")
+
             res = run_whatif_pipeline(
                 topic=topic,
                 upload_gdrive=publish,
@@ -337,6 +359,8 @@ def main():
                 sheet_row=sheet_row,
                 service_key=(sheet_row.service_key if sheet_row is not None else ""),
                 episode_id=(sheet_row.episode_id if sheet_row is not None else ""),
+                next_title=next_title,
+                series_badge=series_badge,
             )
         elif args.engine == "voxel_3d":
             from pipeline.voxel_3d_runner import run_voxel_3d_pipeline
@@ -384,7 +408,14 @@ def main():
                 from pipeline.reel_dedupe import record_published
                 from pipeline.reels_sheet import get_kst_timestamp_str
 
-                record_published(sheet_row, _sheet_tab_name(args), insta_link, yt_link, get_kst_timestamp_str())
+                record_published(
+                    sheet_row,
+                    _sheet_tab_name(args),
+                    insta_link,
+                    yt_link,
+                    get_kst_timestamp_str(),
+                    event_key=title[:80],
+                )
             except Exception as e:  # noqa: BLE001
                 print(f"[DEDUPE][WARN] 게시 기록 저장 실패: {e}")
 

@@ -86,7 +86,7 @@ def _clean_caption_ig(caption: str, hook_title: str) -> str:
     if not cleaned:
         cleaned = f"{hook_title}\n\n사주와 MBTI로 풀어보면 의외로 이유가 선명해져요."
     if "프로필 링크" not in cleaned:
-        cleaned += "\n\n내 사주와 MBTI 타이밍은 프로필 링크에서 회원가입 없이 바로 무료 확인할 수 있어요."
+        cleaned += "\n\n회원가입 없이 무료 만세력 원국표와 사주·MBTI 미리보기는 프로필 링크에서 바로 확인할 수 있어요."
     uniq_tags: List[str] = []
     for t in tags:
         if t not in uniq_tags:

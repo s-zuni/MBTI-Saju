@@ -273,6 +273,54 @@ def pick_next_reel_row(
     return pending[0]
 
 
+def peek_next_reel_row(
+    after_row_number: int,
+    sheet_id: Optional[str] = None,
+    tab_name: Optional[str] = None,
+    prefer_keyword: str = "",
+) -> Optional[ScheduledReelRow]:
+    """after_row_number 이후의 다음 대기 행을 조회한다(다음 편 예고용, 거짓 예고 방지).
+
+    prefer_keyword가 지정되면 해당 단어가 제목(topic_input/hook_title)에 포함된 첫 대기 행을 반환한다.
+    """
+    rows = load_reel_rows(sheet_id=sheet_id, tab_name=tab_name)
+    if not rows:
+        return None
+    pending_after = [
+        r for r in rows
+        if r.row_number > after_row_number
+        and (r.status or "").strip().lower() not in _DONE_STATUSES
+        and (r.status or "").strip().lower() not in _SKIP_STATUSES
+    ]
+    if not pending_after:
+        return None
+    kw = (prefer_keyword or "").strip()
+    if kw:
+        for r in pending_after:
+            txt = f"{r.topic_input} {r.hook_title}"
+            if kw in txt:
+                return r
+        return None
+    return pending_after[0]
+
+
+def count_published_matching(
+    keyword: str,
+    sheet_id: Optional[str] = None,
+    tab_name: Optional[str] = None,
+) -> int:
+    """게시완료 상태 행 중 keyword가 제목에 포함된 편 수를 반환한다(시리즈 번호 계산용)."""
+    kw = (keyword or "").strip()
+    if not kw:
+        return 0
+    rows = load_reel_rows(sheet_id=sheet_id, tab_name=tab_name)
+    return sum(
+        1 for r in rows
+        if (r.status or "").strip().lower() in _DONE_STATUSES
+        and kw in f"{r.topic_input} {r.hook_title}"
+    )
+
+
 def mark_reel_row_published(
     row: ScheduledReelRow,
     insta_link: str = "",

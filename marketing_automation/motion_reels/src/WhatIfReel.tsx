@@ -62,6 +62,8 @@ type ActiveT = {
   lang?: string;
   /** 하단 고지 문구 (기본: 한국어) */
   disclaimer?: string;
+  /** 선택적 시리즈 번호 배지 (예: "짝사랑 08") */
+  seriesBadge?: string;
 };
 
 const DATA = active as unknown as ActiveT;
@@ -114,10 +116,40 @@ const TopTitle: React.FC<{ until: number; cover: boolean }> = ({ until, cover })
   // 첫 프레임부터 완성된 상태(= 커버). 끝날 때만 살짝 줄어들며 퇴장
   const out = cover ? 0 : interpolate(f, [until - 6, until], [0, 1], clamp);
   return (
-    <svg width={1080} height={340} style={{ position: "absolute", left: 0, top: cover ? COVER_TITLE_TOP : 110, opacity: 1 - out, transform: `scale(${1 - out * 0.15})` }}>
-      <Outlined text={TITLE_LINES[0]} size={fit(TITLE_LINES[0], cover ? 104 : 92, cover ? 10 : 11)} color="#ffffff" y={110} />
-      <Outlined text={TITLE_LINES[1] || ""} size={fit(TITLE_LINES[1] || "", cover ? 128 : 112, cover ? 9 : 11)} color="#ffe066" y={cover ? 262 : 250} />
-    </svg>
+    <>
+      {DATA.seriesBadge && (
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: cover ? 255 : 42,
+            display: "flex",
+            justifyContent: "center",
+            opacity: 1 - out,
+          }}
+        >
+          <div
+            style={{
+              background: INK,
+              color: "#ffe066",
+              borderRadius: 999,
+              padding: "6px 24px 8px",
+              fontSize: 30,
+              fontWeight: 900,
+              letterSpacing: 1,
+              boxShadow: "0 4px 12px rgba(40,30,84,0.28)",
+            }}
+          >
+            {DATA.seriesBadge}
+          </div>
+        </div>
+      )}
+      <svg width={1080} height={340} style={{ position: "absolute", left: 0, top: cover ? COVER_TITLE_TOP : 110, opacity: 1 - out, transform: `scale(${1 - out * 0.15})` }}>
+        <Outlined text={TITLE_LINES[0]} size={fit(TITLE_LINES[0], cover ? 104 : 92, cover ? 10 : 11)} color="#ffffff" y={110} />
+        <Outlined text={TITLE_LINES[1] || ""} size={fit(TITLE_LINES[1] || "", cover ? 128 : 112, cover ? 9 : 11)} color="#ffe066" y={cover ? 262 : 250} />
+      </svg>
+    </>
   );
 };
 

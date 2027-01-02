@@ -49,17 +49,44 @@ def load_log() -> List[Dict[str, Any]]:
         return []
 
 
-def record_published(row: Any, tab: str, insta_link: str = "", youtube_link: str = "", when: str = "") -> None:
+def record_published(
+    row: Any,
+    tab: str,
+    insta_link: str = "",
+    youtube_link: str = "",
+    when: str = "",
+    event_key: str = "",
+) -> None:
     log = load_log()
-    log.append({
+    entry: Dict[str, Any] = {
         "id": _row_id(row, tab),
         "keys": row_keys(row),
         "insta": insta_link,
         "youtube": youtube_link,
         "at": when,
-    })
+    }
+    if event_key:
+        entry["event_key"] = str(event_key).strip()[:120]
+    log.append(entry)
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     LOG_PATH.write_text(json.dumps(log[-_KEEP:], ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def recent_events_summary(limit: int = 12) -> str:
+    """최근 게시 기록의 제목·핵심 사건 목록을 프롬프트용 짧은 불릿 문자열로 반환(소재·사건 중복 방지)."""
+    log = load_log()[-max(1, limit):]
+    if not log:
+        return ""
+    lines: List[str] = []
+    for e in reversed(log):
+        ev = str(e.get("event_key") or "").strip()
+        keys = [str(k).strip() for k in (e.get("keys") or []) if str(k).strip()]
+        label = ev or (keys[0] if keys else "")
+        if label and label not in lines:
+            lines.append(label)
+    if not lines:
+        return ""
+    return "\n".join(f"- {ln}" for ln in lines[:limit])
 
 
 def _recent_instagram_captions(limit: int = 40) -> List[Dict[str, str]]:

@@ -731,6 +731,116 @@ def reel_bridge_hint(service_key: str = "", kind: str = "") -> str:
     return _REEL_BRIDGE_HINTS["couple"]
 
 
+def _short_next_label(next_title: str) -> str:
+    t = re.sub(r"\s+", " ", (next_title or "").strip()).rstrip("?")
+    m = re.search(r"([IE][NS][TF][JP])", t)
+    if "짝사랑" in t and m:
+        return f"{m.group(1)} 짝사랑"
+    return t[:11]
+
+
+def reel_cta_strategy(
+    service_key: str = "",
+    kind: str = "",
+    topic: str = "",
+    next_title: str = "",
+) -> Dict[str, str]:
+    """목적별 단일 CTA 전략 (2027-01-02 Meta Muse 실측 분석 반영).
+
+    반환: {'goal': follow|shares|saves|bio_link, 'chapter', 'tag_instruction', 'tag_fallback', 'endcard'}
+    - 댓글 CTA 기본값 폐지 (실측 Comments 72 vs Shares 3,473 / Saves 1,857).
+    - 한 콘텐츠에 목적별 단일 CTA만 사용한다.
+    """
+    key = (service_key or "").strip().lower()
+    t = (topic or "").strip()
+    nt = (next_title or "").strip()
+
+    # A. 단일 MBTI 짝사랑 콘텐츠 -> 팔로우 전환 (실제 다음 대기 편이 있을 때만 편명 예고)
+    if kind == "solo" and (key == "crush" or "짝사랑" in t):
+        if nt:
+            short_nt = _short_next_label(nt)
+            return {
+                "goal": "follow",
+                "chapter": "다음 편",
+                "tag_instruction": (
+                    f"다음 편이 '{nt}'임을 정확히 예고하고, 놓치지 않으려면 팔로우하라고 한 문장으로 유도 "
+                    "(댓글·공유·프로필 링크 중복 요구 금지, 다른 MBTI 지어내기 금지)"
+                ),
+                "tag_fallback": f"다음 편은 {nt} 편이에요. 놓치기 싫으면 팔로우해 두세요.",
+                "endcard": f"다음 편: {short_nt} · 팔로우"[:24],
+            }
+        return {
+            "goal": "follow",
+            "chapter": "다음 편",
+            "tag_instruction": (
+                "다음 짝사랑 유형 편을 예고하며 놓치지 않으려면 팔로우하라고 한 문장으로 유도 "
+                "(임의의 MBTI를 지어내지 말고, 댓글·공유 중복 요구 금지)"
+            ),
+            "tag_fallback": "다음 짝사랑 유형 편도 곧 올라와요. 놓치기 싫으면 팔로우해 두세요.",
+            "endcard": "다음 짝사랑 편 예고 · 팔로우",
+        }
+
+    # D-1. 사주 연결 실험 / 3년 리포트 -> 무료 만세력·미리보기(bio_link) 우선
+    if key in ("saju", "premium"):
+        return {
+            "goal": "bio_link",
+            "chapter": "무료 확인",
+            "tag_instruction": (
+                "MBTI와 사주가 겹칠 때의 차이를 떠올리게 하며 저장을 유도 "
+                "(영상 본문에서 프로필 링크 클릭을 반복 요구하지 말 것)"
+            ),
+            "tag_fallback": "내 사주와 MBTI가 어떻게 겹치는지, 헷갈릴 때 다시 보려면 저장해 두세요.",
+            "endcard": "무료 만세력·사주 미리보기 · 프로필 링크",
+        }
+
+    # B. 커플·결혼 궁합 콘텐츠 -> Shares 극대화
+    if key in ("couple", "marriage", "married") or kind in ("mbti4", "mbti") or any(
+        w in t for w in ("커플", "결혼", "연애", "동거", "부부")
+    ):
+        return {
+            "goal": "shares",
+            "chapter": "같이 보기",
+            "tag_instruction": (
+                "상대방과 함께 확인할 구체적 포인트를 짚으며, 연인이나 친구에게 보내서 같이 골라보라고 공유를 유도 "
+                "(단순 '공유해주세요'나 기계적 '가능 vs 불가능' 댓글 금지)"
+            ),
+            "tag_fallback": "우리 커플은 어느 쪽인지, 상대에게 보내서 같이 확인해 보세요.",
+            "endcard": "우리 둘 사주·MBTI 미리보기 · 프로필 링크",
+        }
+
+    # C. 시의성 연애 사건 / 재회 / 신호·체크리스트형 -> Saves 극대화
+    if key in ("reunion", "consult") or any(
+        w in t
+        for w in (
+            "전 애인", "전애인", "재회", "이별", "기념일", "명절",
+            "설날", "설 연휴", "발렌타인", "연말", "새해", "신호", "특징", "순간",
+        )
+    ):
+        is_consult = key == "consult"
+        return {
+            "goal": "saves",
+            "chapter": "1:1 상담" if is_consult else "저장 추천",
+            "tag_instruction": (
+                "헷갈릴 때 다시 꺼내 볼 구체적 이유를 짚으며 저장을 유도 "
+                "(댓글·공유 중복 요구 금지)"
+            ),
+            "tag_fallback": "헷갈릴 때 다시 꺼내 보려면 저장해 두세요.",
+            "endcard": "내 고민 카톡 1:1 상담 · 프로필 링크" if is_consult else "내 사주·MBTI 미리보기 · 프로필 링크",
+        }
+
+    # D. 기본 (사주 연결 / 기타)
+    return {
+        "goal": "bio_link",
+        "chapter": "무료 확인",
+        "tag_instruction": (
+            "MBTI와 사주가 겹칠 때의 차이를 떠올리게 하며 저장을 유도 "
+            "(영상 본문에서 프로필 링크 클릭을 반복 요구하지 말 것)"
+        ),
+        "tag_fallback": "내 사주와 MBTI가 어떻게 겹치는지, 헷갈릴 때 다시 보려면 저장해 두세요.",
+        "endcard": "무료 만세력·사주 미리보기 · 프로필 링크",
+    }
+
+
 def _share_ratio() -> float:
     """공유 CTA를 붙일 확률(0~1). A/B 실험용으로 SHARE_CTA_RATIO 환경변수(기본 1.0 = 항상)로 조절한다."""
     try:
