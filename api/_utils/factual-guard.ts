@@ -1,4 +1,5 @@
 import type { PreciseSajuData } from '../types';
+import { getKoreanGanjiYear } from './prompts';
 
 /**
  * 결정론적 사실 데이터(MBTI · 사주 원국 · 오행 개수 · 현재 연도) 앵커링 및
@@ -299,8 +300,8 @@ export function buildPairFactualLockBlock(params: {
 }
 
 const ANY_MBTI_RE = /(?<![A-Za-z])(ISTJ|ISFJ|INFJ|INTJ|ISTP|ISFP|INFP|INTP|ESTP|ESFP|ENFP|ENTP|ESTJ|ESFJ|ENFJ|ENTJ)(?![A-Za-z])/g;
-const PAST_CURRENT_YEAR_RE = /(올해\s*)202[345]년/g;
-const PAST_YEAR_FORTUNE_RE = /202[345]년(\s*(?:병오년|운세|상반기|하반기|에는|은|의\s*운세|기준))/g;
+const YEAR_LABEL_RE = /(올해\s*)(202\d)년(\s*(?:갑진|을사|병오|정미|무신|기유|경술|신해|임자|계축)년)?/g;
+const YEAR_FORTUNE_RE = /(202\d)년(\s*(?:(갑진|을사|병오|정미|무신|기유|경술|신해|임자|계축)년|(?:운세|상반기|하반기|에는|은|의\s*운세|기준)))/g;
 
 export interface FactualGuardOptions {
   /** 단일 사용자 모드에서 확정된 MBTI (예: 'ENTP'). 설정 시 다른 15개 MBTI 코드 오출력을 자동 교정 */
@@ -329,8 +330,22 @@ export function sanitizeFactualText(text: string, options: FactualGuardOptions):
   }
 
   const targetYear = options.currentYear || new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear();
-  out = out.replace(PAST_CURRENT_YEAR_RE, `$1${targetYear}년`);
-  out = out.replace(PAST_YEAR_FORTUNE_RE, `${targetYear}년$1`);
+  const targetGanjiPlain = getKoreanGanjiYear(targetYear).replace(/\(.*?\)/g, '');
+
+  // '올해 2026년 병오년'처럼 targetYear 이전 과거 연도를 '올해'로 오표기한 경우 연도와 간지를 함께 교정한다.
+  out = out.replace(YEAR_LABEL_RE, (full, prefix, yStr, ganjiSuffix) => {
+    const y = Number(yStr);
+    if (y >= targetYear) return full;
+    return `${prefix}${targetYear}년${ganjiSuffix ? ` ${targetGanjiPlain}` : ''}`;
+  });
+  out = out.replace(YEAR_FORTUNE_RE, (full, yStr, suffix, ganjiWord) => {
+    const y = Number(yStr);
+    if (y >= targetYear || y < 2023) return full;
+    if (ganjiWord) {
+      return `${targetYear}년 ${targetGanjiPlain}`;
+    }
+    return `${targetYear}년${suffix}`;
+  });
 
   return out;
 }

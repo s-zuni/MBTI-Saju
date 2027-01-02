@@ -2,9 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
 import { Loader2, Search, Sparkles, ChevronDown, ChevronUp, Copy, X, Download, Mail, MessageCircle, RefreshCw, FileText, Plus } from 'lucide-react';
 import { DEEP_REPORT_TYPE_LABEL } from '../../config/deepReportConfig';
-import { generateReactPDF } from '../../utils/pdfGenerator';
-import { DeepReportReactPDF } from '../../components/pdf/DeepReportReactPDF';
-import { generateDocx } from '../../utils/docxGenerator';
 import { calculateSaju, parseBirthInfo } from '../../utils/sajuUtils';
 
 interface DeepReportRequest {
@@ -211,6 +208,10 @@ const AdminDeepReports: React.FC = () => {
     try {
       const filename = `프리미엄_심층리포트_${getDisplayName(reportModal.currentReq!)}_${new Date().toISOString().split('T')[0]}.pdf`;
       
+      const [{ generateReactPDF }, { DeepReportReactPDF }] = await Promise.all([
+        import('../../utils/pdfGenerator'),
+        import('../../components/pdf/DeepReportReactPDF'),
+      ]);
       const component = (
         <DeepReportReactPDF 
           sajuData={reportModal.sajuData} 
@@ -236,6 +237,7 @@ const AdminDeepReports: React.FC = () => {
     setIsExporting(true);
 
     try {
+      const { generateDocx } = await import('../../utils/docxGenerator');
       await generateDocx(
         reportModal.sajuData,
         reportModal.sajuData,

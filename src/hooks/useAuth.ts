@@ -59,20 +59,13 @@ const fetchOrCreateProfile = async (currentSession: Session) => {
                     birth_date: user.user_metadata.birth_date || null,
                     birth_time: user.user_metadata.birth_time || null,
                     tier: 'free',
-                    credits: 10,
+                    credits: 0,
                     updated_at: new Date().toISOString(),
                 })
                 .select()
                 .single();
             if (upsertError) throw upsertError;
             currentProfile = newProfile;
-        } else if (currentProfile.credits === 0 && !currentProfile.birth_date && !currentProfile.mbti) {
-            // Case where a trigger might have created a shell profile with 0 credits
-            const { error: updateError } = await supabase
-                .from('profiles')
-                .update({ credits: 10 })
-                .eq('id', user.id);
-            if (updateError) console.warn('Welcome credit update skipped:', updateError);
         }
     } catch (error) {
         console.error('Profile init error:', error);

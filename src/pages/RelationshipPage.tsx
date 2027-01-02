@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Download, ChevronLeft, CreditCard, Calendar, AlertCircle } from 'lucide-react';
-import { generateReportImage } from '../utils/exportUtils';
-import { generatePDF } from '../utils/pdfGenerator';
 import { experimental_useObject as useObject } from '@ai-sdk/react';
 import { loveSajuSchema } from '../config/schemas';
 import { SERVICE_COSTS } from '../config/creditConfig';
@@ -404,6 +402,7 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
     const handleSaveImage = async () => {
         if (!resultCardRef.current || !result) return;
         try {
+            const { generateReportImage } = await import('../utils/exportUtils');
             await generateReportImage(resultCardRef.current, `MBTIJU_연애궁합_${activeTab}_${Date.now()}`, {
                 reportTitle: relLabelMap[activeTab],
                 reportSubtitle: `${profile.name || '이용자'} & ${targetName.trim() || '상대방'}`,
@@ -420,6 +419,7 @@ const RelationshipPage: React.FC<{ session?: any }> = () => {
     const handleSavePDF = async () => {
         if (!resultCardRef.current || !result) return;
         try {
+            const { generatePDF } = await import('../utils/pdfGenerator');
             await generatePDF(resultCardRef.current, `MBTIJU_연애궁합_${activeTab}_${Date.now()}`, {
                 reportTitle: relLabelMap[activeTab],
                 reportSubtitle: `${profile.name || '이용자'} & ${targetName.trim() || '상대방'}`,

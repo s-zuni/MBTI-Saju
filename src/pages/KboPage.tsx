@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, Instagram, ChevronLeft, CreditCard } from 'lucide-react';
-import { generateImage } from '../utils/exportUtils';
 import { experimental_useObject as useObject } from '@ai-sdk/react';
 import { kboSchema } from '../config/schemas';
 import { SERVICE_COSTS } from '../config/creditConfig';
@@ -270,6 +269,7 @@ const KboPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         setIsSharing(true);
         try {
             const fileName = `MBTIJU_KBO_Story_${new Date().getTime()}`;
+            const { generateImage } = await import('../utils/exportUtils');
             const done = await generateImage(shareRef.current, fileName, 2, {
                 title: 'KBO 팬궁합 | MBTIJU',
                 text: 'MBTIJU에서 확인한 나의 KBO 구단 궁합 결과입니다.',

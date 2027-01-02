@@ -79,7 +79,7 @@ export function buildYearFortuneContext(ctx: FortuneCtx, yf: YearFortune, fromIn
 ${luckLines(yf).join('\n')}
   - ★ 분야별 점수(코드 계산, 임의 변경 금지): ${scoreLine(yf.scores)}
   - 점수 근거: ${yf.reasons.length ? yf.reasons.join(' / ') : '특별히 크게 작용하는 요인 없이 평이'}
-  - 좋은 달(월운 점수 상위): ${best.length ? best.map(m => `양력 ${m}월경`).join(', ') : '뚜렷하지 않음'} / 조심할 달: ${caution.length ? caution.map(m => `양력 ${m}월경`).join(', ') : '뚜렷하지 않음'}
+  - 좋은 달(월운 점수 상위): ${best.length ? best.map(m => m === 1 ? '이듬해 양력 1월경' : `양력 ${m}월경`).join(', ') : '뚜렷하지 않음'} / 조심할 달: ${caution.length ? caution.map(m => m === 1 ? '이듬해 양력 1월경' : `양력 ${m}월경`).join(', ') : '뚜렷하지 않음'}
   - 원국·대운과의 합충형파해·삼합·방합: ${yf.relations.length ? '\n    · ' + yf.relations.map(r => r.text).join('\n    · ') : '해당 없음(특별한 충·합 없이 비교적 평탄)'}
 ${extra.length ? `  - 추가 신호: ${extra.join(' / ')}\n` : ''}  - 월운(절기월 12개, 시기 판단의 근거로 사용할 것. 절입일은 일자 기준 근사):
 ${monthLines(yf, fromIndex).join('\n')}`;

@@ -5,52 +5,49 @@ import Navbar from './components/Navbar';
 import HeroSection from './components/HeroSection';
 import Footer from './components/Footer';
 import FeatureGrids from './components/FeatureGrids';
-import ReviewCollectionPage from './pages/ReviewCollectionPage';
 import BottomNav from './components/BottomNav';
 import SplashScreen from './components/SplashScreen';
-import MyPage from './pages/MyPage';
-import ChatPage from './pages/ChatPage';
-import FortunePage from './pages/FortunePage';
-import TermsPage from './pages/TermsPage';
-import PrivacyPage from './pages/PrivacyPage';
-import RelationshipPage from './pages/RelationshipPage';
-import GoldPage from './pages/GoldPage';
-import DeepReportLandingPage from './pages/DeepReportLandingPage';
-import { useSubscription } from './hooks/useSubscription';
 import { useCredits } from './hooks/useCredits';
 
-import PricingPage from './pages/PricingPage';
-import UsageHistoryPage from './pages/UsageHistoryPage';
 import PaymentSuccess from './pages/PaymentSuccess';
 import PaymentFail from './pages/PaymentFail';
-import SupportPage from './pages/SupportPage';
-import AdminLoginPage from './pages/admin/AdminLoginPage';
-import AdminLayout from './components/admin/AdminLayout';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import UserManagement from './pages/admin/UserManagement';
-import PaymentManagement from './pages/admin/PaymentManagement';
-import PlanManagement from './pages/admin/PlanManagement';
-import AdminReviews from './pages/admin/AdminReviews';
-import AdminDeepReports from './pages/admin/AdminDeepReports';
 import { useAuth } from './hooks/useAuth';
 import { useModalStore } from './hooks/useModalStore';
 import { useInactivityLogout } from './hooks/useInactivityLogout';
 import AuthCallback from './components/auth/AuthCallback';
-// Lazy load modals for better initial performance
 import FreePreview from './components/FreePreview';
 import KakaoConsultCard from './components/KakaoConsultCard';
 import ActiveBundleBar from './components/ActiveBundleBar';
 import { useGuestProfile } from './hooks/useGuestProfile';
 import { trackOnce, trackPageView, captureSessionAttribution, syncUserProperties } from './utils/analytics';
+
+// Non-home routes & modals lazy-loaded to keep initial main bundle small
+const ReviewCollectionPage = lazy(() => import('./pages/ReviewCollectionPage'));
+const MyPage = lazy(() => import('./pages/MyPage'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
+const FortunePage = lazy(() => import('./pages/FortunePage'));
+const TermsPage = lazy(() => import('./pages/TermsPage'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const RelationshipPage = lazy(() => import('./pages/RelationshipPage'));
+const GoldPage = lazy(() => import('./pages/GoldPage'));
+const DeepReportLandingPage = lazy(() => import('./pages/DeepReportLandingPage'));
+const PricingPage = lazy(() => import('./pages/PricingPage'));
+const UsageHistoryPage = lazy(() => import('./pages/UsageHistoryPage'));
+const SupportPage = lazy(() => import('./pages/SupportPage'));
+const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
+const AdminLayout = lazy(() => import('./components/admin/AdminLayout'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const UserManagement = lazy(() => import('./pages/admin/UserManagement'));
+const PaymentManagement = lazy(() => import('./pages/admin/PaymentManagement'));
+const PlanManagement = lazy(() => import('./pages/admin/PlanManagement'));
+const AdminReviews = lazy(() => import('./pages/admin/AdminReviews'));
+const AdminDeepReports = lazy(() => import('./pages/admin/AdminDeepReports'));
 const AnalysisModal = lazy(() => import('./components/AnalysisModal'));
 const MbtiSajuModal = lazy(() => import('./components/MbtiSajuModal'));
 const DeepReportApplyPage = lazy(() => import('./pages/DeepReportApplyPage'));
-const RecommendationModal = lazy(() => import('./components/RecommendationModal'));
 const CompatibilityModal = lazy(() => import('./components/CompatibilityModal'));
-const CreditPurchaseModal = lazy(() => import('./components/CreditPurchaseModal'));
 const AdminInquiries = lazy(() => import('./pages/admin/AdminInquiries'));
 const AdminConsultations = lazy(() => import('./pages/admin/AdminConsultations'));
-const OnboardingModal = lazy(() => import('./components/OnboardingModal'));
 
 const ReviewsSection = lazy(() => import('./components/ReviewsSection'));
 const PopupModal = lazy(() => import('./components/PopupModal'));
@@ -86,7 +83,6 @@ function App() {
 
 
 
-  const { tier } = useSubscription(session);
   const creditHook = useCredits(session);
   const { credits, refreshCredits, purchaseCredits, useCredits: consumeCredits, loading: isCreditsLoading } = creditHook;
   const [showPremiumBanner, setShowPremiumBanner] = useState(true);
@@ -114,7 +110,6 @@ function App() {
         checkSufficientCredits={creditHook.checkSufficientCredits}
         getCost={creditHook.getCost}
         debugInfo={creditHook.debugInfo}
-        tier={tier}
 
         showPremiumBanner={showPremiumBanner}
         setShowPremiumBanner={setShowPremiumBanner}
@@ -190,13 +185,6 @@ function AppContent({
       window.history.replaceState({}, document.title, '/');
     }
   }, [location.pathname, location.search, openModal]);
-
-  const handleCloseOnboarding = () => {
-    if (session?.user) {
-      localStorage.setItem(`hasSeenOnboarding_${session.user.id}`, 'true');
-    }
-    closeModal('onboarding');
-  };
 
   const isZhSubdomain = typeof window !== 'undefined' && (
     window.location.hostname.startsWith('zh.') ||
@@ -442,11 +430,6 @@ function AppContent({
                 onOpenDeepReport={(reportType) => navigate(reportType ? `/premium/apply?type=${reportType}` : '/premium/apply')}
               />
 
-              <RecommendationModal
-                isOpen={modals?.recommendation?.isOpen || false}
-                onClose={() => closeModal('recommendation')}
-                initialTab={modals?.recommendation?.mode}
-              />
               <CompatibilityModal
                 isOpen={modals?.compatibility?.isOpen || false}
                 onClose={() => closeModal('compatibility')}
@@ -458,25 +441,6 @@ function AppContent({
                 refreshCredits={refreshCredits}
                 credits={credits}
                 session={session}
-              />
-
-              <CreditPurchaseModal
-                isOpen={modals?.creditPurchase?.isOpen || false}
-                onClose={() => closeModal('creditPurchase')}
-                userEmail={session?.user?.email}
-                currentCredits={credits}
-                requiredCredits={modals?.creditPurchase?.data?.requiredCredits}
-                resumePlanId={modals?.creditPurchase?.data?.resumePlanId}
-                onSuccess={async (planId, pricePaid, creditAmount, paymentId) => {
-                  await purchaseCredits(planId, pricePaid, creditAmount, paymentId);
-                }}
-              />
-
-              <OnboardingModal
-                isOpen={modals?.onboarding?.isOpen || false}
-                onClose={handleCloseOnboarding}
-                onCheckPlans={() => openModal('creditPurchase')}
-                userName={session?.user?.user_metadata?.full_name}
               />
 
               <PopupModal />

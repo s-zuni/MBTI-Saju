@@ -43,19 +43,30 @@ export function getYearGanji(year: number): string {
 
 const dateKey = (month: number, day: number) => month * 100 + day;
 
+/** Vercel(UTC) 등 서버 타임존과 무관하게 KST(UTC+9) 기준 연·월·일을 반환한다. */
+export function getKstDateParts(now: Date = new Date()): { year: number; month: number; day: number } {
+    const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+    return {
+        year: kst.getUTCFullYear(),
+        month: kst.getUTCMonth() + 1,
+        day: kst.getUTCDate(),
+    };
+}
+
 /**
  * 사주상 '올해'. 한 해는 입춘(양력 2월 초)에 바뀌므로, 입춘 전(1월~2월 초)에는 아직 작년이다.
  */
 export function getReportBaseYear(now: Date = new Date()): number {
-    const y = now.getFullYear();
+    const { year: y, month, day } = getKstDateParts(now);
     const ipchun = getMonthTerm(y, 1);
-    return dateKey(now.getMonth() + 1, now.getDate()) < dateKey(ipchun.month, ipchun.day) ? y - 1 : y;
+    return dateKey(month, day) < dateKey(ipchun.month, ipchun.day) ? y - 1 : y;
 }
 
 /** 지금이 속한 절기월 번호(1~12). baseYear 는 getReportBaseYear 결과. */
 export function getCurrentTermIndex(now: Date = new Date()): number {
     const base = getReportBaseYear(now);
-    const nowKey = now.getFullYear() * 10000 + dateKey(now.getMonth() + 1, now.getDate());
+    const { year: y, month, day } = getKstDateParts(now);
+    const nowKey = y * 10000 + dateKey(month, day);
     for (let i = 12; i >= 1; i--) {
         const t = getMonthTerm(base, i);
         if (nowKey >= t.year * 10000 + dateKey(t.month, t.day)) return i;

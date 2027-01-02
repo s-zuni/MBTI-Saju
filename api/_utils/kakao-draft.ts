@@ -25,7 +25,7 @@ export async function generateConsultationDraftText(
         try {
             const saju = getPreciseSajuData({
                 birthDate: profileData.birth_date,
-                birthTime: profileData.birth_time || '12:00',
+                birthTime: profileData.birth_time || undefined,
                 gender: profileData.gender ?? undefined,
                 isLunar: !!profileData.is_lunar,
             });

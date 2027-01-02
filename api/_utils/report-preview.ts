@@ -34,12 +34,12 @@ export interface ScorePreview {
 export class PreviewInputError extends Error {}
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const ELEMENT_KO_TO_KEY: Record<string, 'wood' | 'fire' | 'earth' | 'metal' | 'water'> = {
-    목: 'wood',
-    화: 'fire',
-    토: 'earth',
-    금: 'metal',
-    수: 'water',
+const ELEMENT_KEY_TO_KO: Record<'wood' | 'fire' | 'earth' | 'metal' | 'water', '목' | '화' | '토' | '금' | '수'> = {
+    wood: '목',
+    fire: '화',
+    earth: '토',
+    metal: '금',
+    water: '수',
 };
 
 const HANJA_STEM_TO_FULL_KO: Record<string, string> = {
@@ -59,7 +59,8 @@ export function buildScorePreview(input: { birthInfo?: unknown; gender?: unknown
     if (!m) throw new PreviewInputError('생년월일 형식이 올바르지 않습니다.');
     const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
     const probe = new Date(Date.UTC(y, mo - 1, d));
-    if (y < 1900 || y > now.getFullYear() || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) {
+    const kstNowYear = new Date(now.getTime() + 9 * 60 * 60 * 1000).getUTCFullYear();
+    if (y < 1900 || y > kstNowYear || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) {
         throw new PreviewInputError('생년월일을 다시 확인해 주세요.');
     }
 
@@ -91,11 +92,17 @@ export function buildScorePreview(input: { birthInfo?: unknown; gender?: unknown
         'wealth'
     );
 
-    const rawYongshin = String(ctx.strength?.yongshin?.[0] || '').trim().charAt(0);
-    const yongshinKo: '목' | '화' | '토' | '금' | '수' =
-        rawYongshin === '목' || rawYongshin === '화' || rawYongshin === '토' || rawYongshin === '금' || rawYongshin === '수'
-            ? rawYongshin
-            : '수';
+    // ctx.strength.yongshin은 영문 키('wood'|'fire'|'earth'|'metal'|'water') 배열이다.
+    // 중화 사주(yongshin이 빈 배열)는 원국 오행 중 가장 적은 오행을 보완 오행으로 선택한다.
+    const elementOrder: Array<'wood' | 'fire' | 'earth' | 'metal' | 'water'> = ['wood', 'fire', 'earth', 'metal', 'water'];
+    const firstYongshin = ctx.strength?.yongshin?.[0];
+    const yongshinKey: 'wood' | 'fire' | 'earth' | 'metal' | 'water' =
+        firstYongshin && firstYongshin in ELEMENT_KEY_TO_KO
+            ? firstYongshin
+            : elementOrder.reduce((minKey, key) =>
+                (saju.elementRatio[key] ?? 0) < (saju.elementRatio[minKey] ?? 0) ? key : minKey,
+            'wood');
+    const yongshinKo = ELEMENT_KEY_TO_KO[yongshinKey];
     const dmHanjaStem = String(saju?.dayMaster?.chinese || '').charAt(0);
     const dmFullKo = HANJA_STEM_TO_FULL_KO[dmHanjaStem] || String(saju?.dayMaster?.korean || '갑목');
     const dmFullHanja = String(saju?.dayMaster?.chinese || dmHanjaStem || '甲木');
@@ -106,7 +113,7 @@ export function buildScorePreview(input: { birthInfo?: unknown; gender?: unknown
             dayMasterKo: dmFullKo,
             dayMasterHanja: dmFullHanja,
             yongshinKo,
-            yongshinKey: ELEMENT_KO_TO_KEY[yongshinKo] ?? 'water',
+            yongshinKey,
             bestYear: bestFuture ? bestFuture.year : cur.year,
             peakCategory,
         },

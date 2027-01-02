@@ -71,6 +71,7 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
     partnerInfo: {
       includePartner: resolvedInitialType === 'couple_dual',
       name: '',
+      gender: '',
       birthDate: '',
       birthTime: '',
       birthTimeLabel: '',
@@ -285,7 +286,8 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
         source_channel: 'web',
         partner_info: partnerRequired ? {
           name: formData.partnerInfo.name,
-          birth_info: `${formData.partnerInfo.birthDate} ${formData.partnerInfo.birthTime}`,
+          gender: formData.partnerInfo.gender || undefined,
+          birth_info: `${formData.partnerInfo.birthDate} ${formData.partnerInfo.birthTimeLabel || formData.partnerInfo.birthTime}`,
           mbti: formData.partnerInfo.mbti,
           relationship: formData.partnerInfo.relationship === 'custom' ? formData.partnerInfo.relationshipCustom : formData.partnerInfo.relationship
         } : null
@@ -675,16 +677,30 @@ const DeepReportApplyPage: React.FC<DeepReportApplyPageProps> = ({ session }) =>
                         </div>
                       </div>
 
-                      <div className="space-y-2">
-                        <label className="text-xs font-black text-slate-500">상대방 MBTI (선택)</label>
-                        <input 
-                          type="text" 
-                          value={formData.partnerInfo.mbti}
-                          onChange={e => setFormData(prev => ({...prev, partnerInfo: {...prev.partnerInfo, mbti: e.target.value.toUpperCase()}}))}
-                          className="w-full bg-white border border-slate-200 px-4 py-2.5 rounded-xl text-sm outline-none focus:ring-2 focus:ring-violet-500 uppercase"
-                          placeholder="예: INFJ"
-                          maxLength={4}
-                        />
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <label className="text-xs font-black text-slate-500">상대방 성별 (대운 계산용)</label>
+                          <select
+                            value={formData.partnerInfo.gender}
+                            onChange={e => setFormData(prev => ({...prev, partnerInfo: {...prev.partnerInfo, gender: e.target.value}}))}
+                            className="w-full bg-white border border-slate-200 px-4 py-2.5 rounded-xl text-sm outline-none focus:ring-2 focus:ring-violet-500"
+                          >
+                            <option value="">성별 선택</option>
+                            <option value="female">여성</option>
+                            <option value="male">남성</option>
+                          </select>
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-xs font-black text-slate-500">상대방 MBTI (선택)</label>
+                          <input 
+                            type="text" 
+                            value={formData.partnerInfo.mbti}
+                            onChange={e => setFormData(prev => ({...prev, partnerInfo: {...prev.partnerInfo, mbti: e.target.value.toUpperCase()}}))}
+                            className="w-full bg-white border border-slate-200 px-4 py-2.5 rounded-xl text-sm outline-none focus:ring-2 focus:ring-violet-500 uppercase"
+                            placeholder="예: INFJ"
+                            maxLength={4}
+                          />
+                        </div>
                       </div>
                    </div>
                  )}

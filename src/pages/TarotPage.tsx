@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, Sparkles, Shuffle, ArrowRight, Moon, Instagram } from 'lucide-react';
-import { generateImage } from '../utils/exportUtils';
 import TarotShareCard from '../components/TarotShareCard';
 import { TarotCard, TAROT_DECK } from '../data/tarotDeck';
 import SpreadSelector, { SpreadType } from '../components/tarot/SpreadSelector';
@@ -241,6 +240,7 @@ const TarotPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         setIsSharing(true);
         try {
             const fileName = `MBTIJU_Tarot_Story_${new Date().getTime()}`;
+            const { generateImage } = await import('../utils/exportUtils');
             const done = await generateImage(shareRef.current, fileName, 2, {
                 title: '신비타로 리딩 결과 | MBTIJU',
                 text: 'MBTIJU에서 확인한 나의 타로 리딩 결과입니다.',

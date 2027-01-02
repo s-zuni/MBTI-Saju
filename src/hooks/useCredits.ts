@@ -244,20 +244,23 @@ export const useCredits = (session: Session | null): UseCreditsReturn => {
     }, [session, refreshCredits]);
 
     useEffect(() => {
+        if (!session?.user?.id) {
+            setLoading(false);
+            return;
+        }
+
         if (isInitialized) {
             refreshCredits(true);
         }
 
         // TOKEN_REFRESHED 이벤트 구독: 토큰 갱신 시 자동 크레딧 재조회
         const unsubscribeTokenRefresh = onTokenRefreshed(() => {
-            console.log('[useCredits] Token refreshed event received, re-fetching credits...');
             isRefreshing.current = false; // 중복 방지 플래그 리셋
             refreshCredits(true);
         });
 
         // Window focus listener to refresh credits (important for Safari/mobile coming back from background)
         const handleFocus = () => {
-            console.log('Window focused, refreshing credits...');
             isRefreshing.current = false;
             refreshCredits(true);
         };
@@ -267,7 +270,7 @@ export const useCredits = (session: Session | null): UseCreditsReturn => {
             window.removeEventListener('focus', handleFocus);
             unsubscribeTokenRefresh();
         };
-    }, [isInitialized, refreshCredits]);
+    }, [session?.user?.id, isInitialized, refreshCredits]);
 
     // FIFO 크레딧 사용 (RPC 전환)
     const useCreditsFunc = useCallback(async (serviceType: ServiceType): Promise<boolean> => {

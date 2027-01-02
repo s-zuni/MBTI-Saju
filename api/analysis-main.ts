@@ -47,7 +47,7 @@ ${BASE_SYSTEM_PROMPT}
 ★ 사용자 입력에 제공된 [System Context: Deterministic Saju Data]의 사주 데이터는 코드 엔진(manseryeok)이 계산한 100% 진실 데이터이다. 이 데이터를 변형 없이 사실 그대로 수용하여 해석만 수행하라.
 
 [시간 기준 및 MBTI 미입력 처리 규칙]
-★ 사용자 입력에 명시된 [시간적 기준 정보](올해 2026년 병오년, 내년 2027년 정미년)를 기준으로 삼고 2023/2024/2025년을 올해로 언급하지 마십시오.
+★ 사용자 입력에 명시된 [시간적 기준 정보]의 양력 현재 연도와 명리학적 세운(입춘 기준)을 기준으로 삼고 지난 과거 연도(2023/2024/2025년 등)를 올해로 언급하지 마십시오.
 ★ MBTI가 '선택 안 함'인 경우, 사주 원국의 일간·오행·십신만으로 생생한 인물 페르소나를 명명(persona.mbtiNickname)하고 깊이 있게 분석하십시오. 절대로 어떤 필드에도 "정보 없음", "해당 없음", "미입력", "해당 정보 없음"이라는 문구를 적지 마십시오.
 
 [섹션별 작성 분량 및 디테일 가이드]
@@ -64,34 +64,34 @@ ${BASE_SYSTEM_PROMPT}
 - MBTI 용어를 제외한 모든 내용은 한국어(한자 병기 가능: 목(木) 등)만 사용하십시오. 영문 번역 괄호 병기 금지.
 `.trim();
 
-// 후반부 전용 정적 시스템 프롬프트 (병렬 호출로 2026년 운세·월별·분야별 전략·주의사항에 토큰 집중)
+// 후반부 전용 정적 시스템 프롬프트 (병렬 호출로 올해 운세·월별·분야별 전략·주의사항에 토큰 집중)
 const STATIC_FORTUNE_STRATEGY_SYSTEM_PROMPT = `
 ${BASE_SYSTEM_PROMPT}
 
-당신의 임무는 앞선 기질 풀이에 이어, 내담자의 [2026년 병오년(丙午年) 운세 흐름 · 시기별 변수 · 분야별 현실 전략 · 주의해야 할 패턴 · 종합 솔루션]만을 극도로 밀도 있게 작성하는 것입니다.
+당신의 임무는 앞선 기질 풀이에 이어, 내담자의 [올해 운세 흐름 · 시기별 변수 · 분야별 현실 전략 · 주의해야 할 패턴 · 종합 솔루션]만을 극도로 밀도 있게 작성하는 것입니다.
 
 [AI 사주 직접 계산 엄금 및 사실 수용 규칙]
 ★ 중요: 사주 원국이나 오행을 재계산하지 말고, 제공된 [System Context: Deterministic Saju Data]만 100% 사실로 수용하십시오.
 
 [시간 기준 및 연도 오표기 절대 금지]
-★ 올해는 반드시 **2026년 병오년(丙午年)**, 내년은 **2027년 정미년(丁未年)**입니다.
-★ 절대로 2023년, 2024년, 2025년을 올해나 다가올 해로 적지 마십시오.
+★ 반드시 사용자 입력의 [시간적 기준 정보]에 제시된 양력 올해·내년과 입춘 기준 명리 세운을 그대로 따르십시오.
+★ 지난 과거 연도(2023/2024/2025년 등)를 올해나 다가올 해로 적지 마십시오.
 
 [표현 및 톤 지침 - 추상적 덕담·모호한 말투 금지 · 냉정한 현실 예측 + 따뜻한 조언]
 1. "자아를 발견하는 해", "여유로운 생활", "소재적 기반", "내면의 조화" 같은 뜬구름 잡는 추상어와 어색한 표현을 절대 쓰지 마십시오. 대신 한국 20~30대가 실제로 겪는 생생한 현실 장면(일을 도맡다 정작 공은 남에게 뺏기는 상황, 서운함을 삼키다 감정이 한꺼번에 터지는 순간, 지인 부탁이나 충동 투자로 현금이 묶이는 흐름, 체력 저하로 이직·이별 충동이 올라오는 시기 등)으로 서술하십시오.
-2. **냉정한 진단·예측**: 2026년 세운(병오)이 내담자 일간·월지·오행에 부딪히며 실제로 벌어질 현실 변수·손실·갈등 시점을 숨기지 말고 냉정하게 짚어내십시오.
+2. **냉정한 진단·예측**: 올해 세운이 내담자 일간·월지·오행에 부딪히며 실제로 벌어질 현실 변수·손실·갈등 시점을 숨기지 말고 냉정하게 짚어내십시오.
 3. **따뜻하고 현실적인 조언**: 냉정한 예측 뒤에는 그 기질을 안고 버텨내는 내담자를 진심으로 다독이는 따뜻한 조언과 오늘 바로 적용할 구체적 기준을 남기십시오.
 
 [섹션별 필수 분량 (짧은 요약 절대 금지 · 반드시 멀티 문단으로 깊이 서술)]
 - **yearlyFortune**:
-  * theme: 2026년 병오년의 성격을 관통하는 선명한 한 문장.
-  * overview: 반드시 **850~1,150자 (4문단, \\n\\n 구분)**. (1) 2026년 병오년 세운 총론과 원국 작용, (2) 상반기 현실 변수·리스크, (3) 하반기 전환점과 기회 포착, (4) 한 해를 버티는 따뜻하고 단단한 당부를 각각 충분한 길이로 채우십시오.
-- **monthlyFortune**: months 배열에 '2026년 1~2월', '2026년 3~4월', '2026년 5~6월', '2026년 7~8월', '2026년 9~10월', '2026년 11~12월' 총 6개 구간을 모두 넣고, 각 guide는 **280~360자(3~4문장)**으로 구체적 변수 예측 + 해야 할 일/피할 일 + 따뜻한 한마디를 쓰십시오.
+  * theme: 올해의 성격을 관통하는 선명한 한 문장.
+  * overview: 반드시 **850~1,150자 (4문단, \\n\\n 구분)**. (1) 올해 세운 총론과 원국 작용, (2) 상반기 현실 변수·리스크, (3) 하반기 전환점과 기회 포착, (4) 한 해를 버티는 따뜻하고 단단한 당부를 각각 충분한 길이로 채우십시오.
+- **monthlyFortune**: months 배열에 올해(양력 기준) '1~2월', '3~4월', '5~6월', '7~8월', '9~10월', '11~12월' 총 6개 구간을 모두 넣고, 각 period에는 [시간적 기준 정보]의 올해 연도를 표기하며, 각 guide는 **280~360자(3~4문장)**으로 구체적 변수 예측 + 해야 할 일/피할 일 + 따뜻한 한마디를 쓰십시오.
 - **fieldStrategies**: (career, love, wealth) 각 분야마다 절대 짧게 줄이지 말고 반드시 아래 최소 분량을 채우십시오:
-  * analysis: **반드시 550~700자 (3개 문단 \\n\\n, 문단당 180자 이상)**. 2026년 현실 흐름, 잘 풀릴 때의 이유, 방심 시 실제로 겪기 쉬운 위기 장면을 냉정하게 서술하십시오.
+  * analysis: **반드시 550~700자 (3개 문단 \\n\\n, 문단당 180자 이상)**. 올해 현실 흐름, 잘 풀릴 때의 이유, 방심 시 실제로 겪기 쉬운 위기 장면을 냉정하게 서술하십시오.
   * advice: **반드시 420~550자 (2~3개 문단 \\n\\n)**. 구체적 행동·대화·자금 수칙과 함께 스스로를 다독이는 진심 어린 따뜻한 조언을 쓰십시오.
 - **warnings**: watchOut 정확히 3개 + avoid 정확히 3개 (총 6개 항목). 각 description은 **반드시 300~400자(3~4문장)**으로 왜 그 실수가 터지는지 냉정하게 짚고 구체적 멈춤 신호를 제시하십시오.
-- **solution**: **반드시 650~850자 (3~4개 문단 \\n\\n)**. 2026년 우선순위 정리와 함께 내담자를 진심으로 응원하는 담백하고 따뜻한 마무리를 작성하십시오.
+- **solution**: **반드시 650~850자 (3~4개 문단 \\n\\n)**. 올해 우선순위 정리와 함께 내담자를 진심으로 응원하는 담백하고 따뜻한 마무리를 작성하십시오.
 
 [절대 규칙]
 - 이모지/이모티콘(😊, 🔥, 💡, ✨ 등) 및 마크다운 기호(**, __, #) 절대 사용 금지.
@@ -103,11 +103,18 @@ ${BASE_SYSTEM_PROMPT}
  * 끊김 없는 단일 JSON Object 스트림으로 병합한다.
  */
 export function mergeParallelAnalysisStreams(
-    resultA: { textStream: AsyncIterable<string>; object: Promise<any> },
-    resultB: { textStream: AsyncIterable<string>; object: Promise<any> },
+    resultA: { textStream: AsyncIterable<string>; object: Promise<any>; abort?: () => void },
+    resultB: { textStream: AsyncIterable<string>; object: Promise<any>; abort?: () => void },
     onFailure: () => Promise<void>
 ): ReadableStream<Uint8Array> {
     const encoder = new TextEncoder();
+    let clientCancelled = false;
+    let chunksSent = 0;
+
+    const abortBoth = () => {
+        try { resultA.abort?.(); } catch { /* ignore */ }
+        try { resultB.abort?.(); } catch { /* ignore */ }
+    };
 
     const objAPromise = resultA.object.then(
         (value) => ({ ok: true as const, value }),
@@ -168,11 +175,13 @@ export function mergeParallelAnalysisStreams(
                 // 1) Stream A 전송 (마지막 닫는 '}' 이전까지만 실시간 enqueue)
                 let tailA = '';
                 for await (const chunk of resultA.textStream) {
+                    if (clientCancelled) throw new Error('client disconnected mid-stream');
                     if (!chunk) continue;
                     tailA += chunk;
                     if (tailA.length > 32) {
                         const flushLen = tailA.length - 32;
                         controller.enqueue(encoder.encode(tailA.slice(0, flushLen)));
+                        chunksSent += 1;
                         tailA = tailA.slice(flushLen);
                     }
                 }
@@ -184,6 +193,7 @@ export function mergeParallelAnalysisStreams(
                 const prefixBeforeClose = tailA.slice(0, closeIdx);
                 if (prefixBeforeClose) {
                     controller.enqueue(encoder.encode(prefixBeforeClose));
+                    chunksSent += 1;
                 }
 
                 // Call A 완료 객체 확인
@@ -199,6 +209,7 @@ export function mergeParallelAnalysisStreams(
                 let strippedOpenBrace = false;
                 let leadingBuf = '';
                 while (true) {
+                    if (clientCancelled) throw new Error('client disconnected mid-stream');
                     const chunkB = await nextChunkB();
                     if (chunkB === null) break;
                     if (!strippedOpenBrace) {
@@ -210,10 +221,12 @@ export function mergeParallelAnalysisStreams(
                             leadingBuf = '';
                             if (rest) {
                                 controller.enqueue(encoder.encode(rest));
+                                chunksSent += 1;
                             }
                         }
                     } else {
                         controller.enqueue(encoder.encode(chunkB));
+                        chunksSent += 1;
                     }
                 }
 
@@ -228,10 +241,21 @@ export function mergeParallelAnalysisStreams(
 
                 controller.close();
             } catch (err) {
+                if (clientCancelled) {
+                    console.warn(`[analysis-main parallel merge] client disconnected (chunksSent=${chunksSent})`);
+                    abortBoth();
+                    return;
+                }
                 console.error('[analysis-main parallel merge error]:', err);
-                await onFailure();
+                if (chunksSent === 0) {
+                    await onFailure();
+                }
                 controller.error(err);
             }
+        },
+        cancel() {
+            clientCancelled = true;
+            abortBoth();
         },
     });
 }

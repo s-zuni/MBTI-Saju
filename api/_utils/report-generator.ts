@@ -32,7 +32,7 @@ export interface DeepReportInput {
     gender?: string;
     reportType?: string;        // 'MBTI 사주 심층 리포트' | '사주 전용 심층 리포트'
     specialRequest?: string;
-    partnerInfo?: { name?: string; birth_info?: string; mbti?: string; relationship?: string } | null;
+    partnerInfo?: { name?: string; birth_info?: string; mbti?: string; gender?: string; relationship?: string } | null;
     locale?: 'ko' | 'zh';
 }
 
@@ -474,7 +474,7 @@ export async function generateDeepReport(input: DeepReportInput, now: Date = new
     const { birthDate, birthTime } = parseBirthInfo(input.birthInfo);
     const birthYear = Number(birthDate.replace(/[-./]/g, '').substring(0, 4)) || 1990;
 
-    const isZh = input.locale === 'zh' || (input.reportType || '').includes('八字') || (input.reportType || '').includes('繁體') || (input.specialRequest || '').includes('繁體中文');
+    const isZh = input.locale === 'zh' || (input.reportType || '').includes('八字') || (input.reportType || '').includes('繁體');
     const saju = getPreciseSajuData({
         birthDate,
         ...(birthTime ? { birthTime } : {}),
@@ -501,7 +501,7 @@ export async function generateDeepReport(input: DeepReportInput, now: Date = new
     addSajuFacts(facts, saju, birthYear);
     if (includeMbti && input.mbti) addMbtiFacts(facts, input.mbti);
     [...years, ...pastYears, currentYear].forEach(y => addYearFacts(facts, y.year));
-    facts.years.add(now.getFullYear());
+    facts.years.add(currentYear.year);
 
     const partner = input.partnerInfo && input.partnerInfo.name ? input.partnerInfo : null;
     let partnerOverlap: ReturnType<typeof buildPartnerOverlap> = [];
@@ -512,8 +512,13 @@ export async function generateDeepReport(input: DeepReportInput, now: Date = new
         try {
             const pb = parseBirthInfo(partner.birth_info);
             const pYear = Number(pb.birthDate.replace(/[-./]/g, '').substring(0, 4)) || 0;
-            const pSaju = getPreciseSajuData({ birthDate: pb.birthDate, ...(pb.birthTime ? { birthTime: pb.birthTime } : {}) });
-            const pCtx = buildFortuneCtx(pSaju, pYear);
+            const pSaju = getPreciseSajuData({
+                birthDate: pb.birthDate,
+                ...(pb.birthTime ? { birthTime: pb.birthTime } : {}),
+                ...(partner.gender ? { gender: partner.gender } : {}),
+                ...(isZh ? { longitude: 120.0 } : {}),
+            });
+            const pCtx = buildFortuneCtx(pSaju, pYear, partner.gender);
             partnerOverlap = buildPartnerOverlap(yfs, years.map(y => computeYearFortune(pCtx, y.year)));
             addSajuFacts(facts, pSaju, pYear);
         } catch (e) {
@@ -522,17 +527,17 @@ export async function generateDeepReport(input: DeepReportInput, now: Date = new
     }
 
     const partnerText = partner
-        ? `\n[상대방 정보]\n이름: ${partner.name}, 생년월일시: ${partner.birth_info}, MBTI: ${partner.mbti || '모름'}, 관계: ${partner.relationship}`
+        ? `\n[상대방 정보]\n이름: ${partner.name}, 생년월일시: ${partner.birth_info}${partner.gender ? `, 성별: ${partner.gender}` : ''}, MBTI: ${partner.mbti || '모름'}, 관계: ${partner.relationship}`
         : '';
 
     const baseQuery0 = `[분석 대상자 정보]
 이름: ${input.name || '내담자'}${includeMbti ? `, MBTI: ${input.mbti}` : ''}, 생년월일시: ${input.birthInfo}${input.gender ? `, 성별: ${input.gender}` : ''}
 고객 요청사항: ${(input.specialRequest || '').trim() || '없음'}${partnerText}
-분석 기간: 올해(${now.getFullYear()}년)를 제외한 ${years.map(y => `${y.year}년 ${y.ganji}`).join(', ')}
+분석 기간: 올해(명리 입춘 기준 ${currentYear.year}년 ${currentYear.ganji})를 제외한 ${years.map(y => `${y.year}년 ${y.ganji}`).join(', ')}
 
 ${buildRichSajuContext(saju)}
 ${buildStrengthContext(ctx)}
-★ ${buildLuckSummary(saju, birthYear, now.getFullYear())}`;
+★ ${buildLuckSummary(saju, birthYear, currentYear.year)}`;
 
     const system = buildSystemPrompt(includeMbti, isZh);
 

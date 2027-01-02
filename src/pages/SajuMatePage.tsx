@@ -33,7 +33,6 @@ import {
 } from '../config/sajuMateConfig';
 import { safeCalculateSaju } from '../utils/sajuUtils';
 import { stripMarkdown } from '../utils/textUtils';
-import { generateImage } from '../utils/exportUtils';
 import { useGuestProfile } from '../hooks/useGuestProfile';
 import GuestProfileCard from '../components/GuestProfileCard';
 import SajuGrid from '../components/saju/SajuGrid';
@@ -312,6 +311,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
     setIsDownloadingCoupleCard(true);
     track('saju_mate_couple_card_download', { stage: 'free_preview' });
     try {
+      const { generateImage } = await import('../utils/exportUtils');
       const done = await generateImage(
         coupleShareRef.current,
         `MBTIJU_MateChemistry_${Date.now()}`,
@@ -632,6 +632,7 @@ const SajuMatePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded = false }
     setIsSharing(true);
     track('saju_mate_story_download');
     try {
+      const { generateImage } = await import('../utils/exportUtils');
       const done = await generateImage(shareRef.current, `MBTIJU_SajuMate_${Date.now()}`, 2, {
         title: '말랑 사주 메이트 궁합 | MBTIJU',
         text: `${displayName}님의 말랑 사주 메이트 궁합 결과입니다!`,

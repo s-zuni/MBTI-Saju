@@ -15,7 +15,6 @@ import {
     jamidusuSchema,
     kboSchema,
     singleDayFortuneSchema,
-    dailyFortuneSchema,
     sajuMateSchema,
 } from '../src/config/schemas';
 import { calculateSajuMateMatch, ELEMENT_LABELS, normalizeMbtiInput } from '../src/config/sajuMateConfig';
@@ -32,7 +31,7 @@ ${BASE_SYSTEM_PROMPT}
 ★ 사용자 입력(User Prompt)에 제공되는 [System Context: Deterministic Saju Data] 사주 데이터는 코드 엔진(manseryeok)이 계산한 100% 검증 데이터이다. 제공된 데이터만을 사실로 받아들이고 이를 기반으로 깊이 있는 해석 가이드를 제시하라.
 
 [핵심 규칙]
-1. 사용자 입력의 [시간적 기준 정보](올해 2026년 병오년, 내년 2027년 정미년)를 반드시 기준으로 작성하며, 2023/2024/2025년을 올해로 언급하지 마세요.
+1. 사용자 입력의 [시간적 기준 정보]의 양력 올해·내년 및 입춘 기준 세운을 반드시 기준으로 작성하며, 지난 과거 연도(2023/2024/2025년 등)를 올해로 언급하지 마세요.
 2. 현실적이고 냉정한 진단·예측(리스크와 흔들리는 지점 직시)과 더불어, 마무리는 마음을 다독이는 담백하고 따뜻한 조언과 구체적인 실행 지침으로 전달하세요.
 3. 압도적인 디테일과 3~5배 풍성한 분량: 단답형 한두 문장을 배제하고, 스키마에 명시된 분량 이상으로 충분히 구체적이고 입체적인 상황을 들어 서술하세요.
 4. 가독성 최우선: 한 단락이 길어지지 않도록 문단과 문장을 적절히 나누고 줄 바꿈(\\n\\n)과 글머리표(-)를 적극 사용하세요.
@@ -41,19 +40,11 @@ ${BASE_SYSTEM_PROMPT}
 `.trim();
 
 const schemas: Record<string, z.ZodType<any>> = {
-    healing: z.object({
-        place: z.string(),
-        placeType: z.string(),
-        activity: z.string(),
-        reason: z.string(),
-        summary: z.string()
-    }),
     jamidusu: jamidusuSchema,
     trip: tripSchema,
     travel: tripSchema,
     kbo: kboSchema,
     saju_mate: sajuMateSchema,
-    fortune: dailyFortuneSchema,
     fortune_today: singleDayFortuneSchema,
     fortune_tomorrow: singleDayFortuneSchema
 };
@@ -208,7 +199,6 @@ export default async function handler(req: Request) {
     }
 
     const cacheKey = buildCacheKey(targetType, body);
-    let cachedResult: unknown = null;
 
     const authResult = await authenticateUser(req, {
         serviceType,
@@ -220,12 +210,6 @@ export default async function handler(req: Request) {
 
     if (authResult.errorResponse) {
         return authResult.errorResponse;
-    }
-
-    if (cachedResult) {
-        return new Response(JSON.stringify(cachedResult), {
-            headers: { ...reqCorsHeaders, 'Content-Type': 'text/plain; charset=utf-8' }
-        });
     }
 
     const { 
@@ -250,6 +234,7 @@ export default async function handler(req: Request) {
     const mbtiPromptValue = formatMbtiForPrompt(mbti);
     const temporalBlock = getTemporalAnchorBlock();
 
+    const isZh = isZhLocale(getRequestLocale(req, body));
     // Always compute deterministic Saju data
     let saju;
     try {
@@ -262,6 +247,7 @@ export default async function handler(req: Request) {
             gender: effectiveGender,
             isLunar: Boolean(isLunar),
             isLeapMonth: Boolean(isLeapMonth),
+            ...(isZh ? { longitude: 120.0 } : {}),
         });
     } catch (err: any) {
         await safeReleaseReceipt();
@@ -301,11 +287,11 @@ MBTI: ${mbtiPromptValue}
 [생성 작업 지침 - 심층 1.5배 이상 분량 · 구체적 현실 장면 · 이모지/마크다운 금지]
 1. main_character: 위 명식을 자미두수의 주요 주성(자미, 칠살, 파군, 탐랑, 천기, 태음, 천동 등)으로 치환해 묵직하고 인상적인 순수 한국어 주성 호칭을 도출하세요. (이모지 금지)
 2. destiny_palace (명궁): 타고난 본성, 겉으로 보이는 인상과 남들이 모르는 내면 딜레마, ${mbtiPromptValue} 기질이 일상 선택에서 만드는 현실 패턴까지 **550~750자(3문단 \\n\\n)**로 깊이 있게 서술하세요.
-3. career_palace (관록궁): 조직/독립 적합성, 성과가 나는 업무 리듬, 2026~2027년 흐름에서 주의할 번아웃·상사/동료 마찰 패턴과 구체적 돌파 기준을 **550~750자(3문단 \\n\\n)**로 서술하세요.
+3. career_palace (관록궁): 조직/독립 적합성, 성과가 나는 업무 리듬, 올해~내년 흐름에서 주의할 번아웃·상사/동료 마찰 패턴과 구체적 돌파 기준을 **550~750자(3문단 \\n\\n)**로 서술하세요.
 4. wealth_style (재백궁): 돈이 붙는 경로, 소비·계약·투자에서 실제로 새기 쉬운 함정, 현실적인 자산 방어 및 확장 기준을 **550~750자(3문단 \\n\\n)**로 서술하세요.
 5. love_style (부처궁): 끌리는 상대 결, 연애·결혼에서 반복되는 감정 소모와 말투 오해 구조, 오래 버티는 인연의 현실 조건을 **550~750자(3문단 \\n\\n)**로 서술하세요.
 6. lucky_items: 자미두수에서 나를 돕는 길성이나 행운 요소 정확히 3개(name + meaning 각 **180~260자**로 초심자도 바로 적용할 수 있는 구체적 일상 활용법 포함).
-7. summary: 올해(2026년 병오년)~내년(2027년 정미년) 명반 전체를 꿰뚫는 현실적 전환점과 우선순위, 따뜻하고 단단한 응원 총평을 **650~850자(3~4문단 \\n\\n)**로 작성하세요.
+7. summary: [시간적 기준 정보]의 올해~내년 명반 전체를 꿰뚫는 현실적 전환점과 우선순위, 따뜻하고 단단한 응원 총평을 **650~850자(3~4문단 \\n\\n)**로 작성하세요.
 8. 입력된 MBTI 4글자 외에 영어 단어·영문 약어·마크다운 기호(** 등)·이모지를 절대 넣지 말고, 어려운 한자는 풀어쓰되 명궁/관록궁/재백궁/부처궁의 깊이감을 살리세요.`;
 
     } else if (targetType === 'trip') {
@@ -431,7 +417,7 @@ MBTI: ${safeMbtiPromptValue}
    - clashScenario(450~600자, 3문단 \\n\\n): 연락 텀·말투 오해, 협업·여행·연애 결정 순간의 갈등, 혼자 집에 와서 진이 빠지는 현실 장면을 생생하게 묘사하세요.
    - survivalGuide(280~400자, 2문단 \\n\\n): 이런 성향의 사람을 만났을 때 상처받지 않고 선을 긋는 실전 답변 문장, 피해야 할 대화 주제, 거리두기 기준을 구체적으로 알려주세요.
    - redFlagSignals(200~280자): 관계가 깊어지기 전 미리 알아채는 상극 경보 신호 3가지를 '- '로 시작하는 3줄(\\n 구분)로 작성하세요.
-8. realLifeAdvice(600~800자, 3~4문단 \\n\\n): 연애·썸, 친구·지인, 직장·협업 영역별로 나누어 현실 대인관계 적용법을 제시하고, 올해(2026년 병오년) 하반기~내년(2027년 정미년) 흐름 속에서 바로 실천할 관계 선택 기준을 따뜻하고 명확하게 마무리하세요.
+8. realLifeAdvice(600~800자, 3~4문단 \\n\\n): 연애·썸, 친구·지인, 직장·협업 영역별로 나누어 현실 대인관계 적용법을 제시하고, 올해~내년 흐름 속에서 바로 실천할 관계 선택 기준을 따뜻하고 명확하게 마무리하세요.
 9. luckyItem: item(120~180자, 소품 종류와 배치·휴대법), color(100~160자, 색감 톤과 코디 적용법), ritual(130~200자, 감정 소모된 날 5분 안에 기운을 되돌리는 실행 루틴)을 각각 구체적으로 채우세요.
 10. 절대 **, __, # 같은 마크다운 기호나 이모지를 사용하지 마세요.`;
         if (isZhLocale(getRequestLocale(req, body))) {

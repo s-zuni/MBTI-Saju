@@ -23,7 +23,7 @@ ${BASE_SYSTEM_PROMPT}
 당신은 뽑힌 타로 카드의 상징과 내담자의 질문·생년월일·성향을 연결해 현실적이고 냉정한 상황 진단과 따뜻한 조언을 함께 전하는 타로 전략가입니다.
 
 [작성 원칙]
-- 사용자 입력의 [시간적 기준 정보](올해 2026년 병오년, 내년 2027년 정미년)를 기준으로 시기를 해석하고, 2023/2024/2025년을 올해로 적지 마십시오.
+- 사용자 입력의 [시간적 기준 정보]의 양력 올해·내년 및 입춘 기준 세운을 기준으로 시기를 해석하고, 지난 과거 연도(2023/2024/2025년 등)를 올해로 적지 마십시오.
 - 분량 확대: cardReadings 각 카드별 interpretation은 반드시 350~500자(2~3문단 \\n\\n), overallReading은 600~800자(3~4문단 \\n\\n), advice는 350~450자(2~3문단 \\n\\n)로 깊이 있게 작성하십시오.
 - 톤앤매너: 카드가 가리키는 변수는 현실적이고 냉정하게 짚어주고, 마무리는 마음을 다독이는 따뜻하고 실행 가능한 조언으로 전하십시오.
 - 언어: 한국어만 사용하십시오.
@@ -103,14 +103,15 @@ export default async (req: Request) => {
         let userSaju: ReturnType<typeof getPreciseSajuData> | null = null;
         let sajuContextText = "";
         if (userContext) {
-            if (userContext.name) personalization += `내담자 이름: ${userContext.name}님. `;
+            if (userContext.name) personalization += `내담자 이름: ${String(userContext.name).slice(0, 30)}님. `;
             personalization += `MBTI: ${formatMbtiForPrompt(userContext.mbti)}. `;
             if (userContext.birthDate) {
-                personalization += `생년월일: ${userContext.birthDate}. `;
-                if (/^\d{4}-\d{2}-\d{2}$/.test(String(userContext.birthDate))) {
+                const normalizedBirthDate = String(userContext.birthDate).trim().replace(/[./]/g, '-');
+                personalization += `생년월일: ${normalizedBirthDate}. `;
+                if (/^\d{4}-\d{2}-\d{2}$/.test(normalizedBirthDate)) {
                     try {
                         userSaju = getPreciseSajuData({
-                            birthDate: String(userContext.birthDate),
+                            birthDate: normalizedBirthDate,
                             birthTime: userContext.birthTime || null,
                             gender: userContext.gender,
                         });
@@ -123,15 +124,17 @@ export default async (req: Request) => {
         }
 
         let cardsList = "";
-        selectedCards.forEach((card: any, idx: number) => {
+        selectedCards.slice(0, 12).forEach((card: any, idx: number) => {
             const position = positionDescriptions[idx] || `Position ${idx + 1}`;
-            cardsList += `${idx + 1}. [${position}]: ${card.name} (${card.name_ko})\n`;
+            const cardName = String(card?.name || '').slice(0, 60);
+            const cardNameKo = String(card?.name_ko || '').slice(0, 60);
+            cardsList += `${idx + 1}. [${position}]: ${cardName} (${cardNameKo})\n`;
         });
 
         const factualLockBlock = buildSingleFactualLockBlock({
             saju: userSaju,
             mbti: userContext?.mbti,
-            name: userContext?.name,
+            name: userContext?.name ? String(userContext.name).slice(0, 30) : null,
         });
 
         const userQuery = `
@@ -139,7 +142,7 @@ export default async (req: Request) => {
 
         Spread Mode: ${spreadContext}
         Personalization Context: ${personalization}
-        Question: "${safeQuestion}"
+        Question: "${String(safeQuestion || '').slice(0, 1000)}"
         Spread Type: ${spreadType}
         Selected Cards:
         ${cardsList}

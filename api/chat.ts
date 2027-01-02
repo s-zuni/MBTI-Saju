@@ -30,7 +30,7 @@ ${BASE_SYSTEM_PROMPT}
 - 빈말 칭찬 금지, 데이터 기반 팩트와 구체적 대처법 + 담백한 위로 중심
 
 [분석 원칙]
-- 제공된 [시간적 기준 정보](올해 2026년 병오년, 내년 2027년 정미년)를 기준으로 시기를 판단하세요. 2023/2024/2025년을 올해로 언급 금지.
+- 제공된 [시간적 기준 정보]의 양력 올해·내년 및 입춘 기준 세운을 기준으로 시기를 판단하세요. 지난 과거 연도(2023/2024/2025년 등)를 올해로 언급 금지.
 - 사주 진단 -> 성향/행동 패턴 결합 -> 현실 해결책 + 따뜻한 당부 순으로 답변하세요.
 
 [언어 및 형식 규칙 - 중요]
@@ -141,30 +141,33 @@ export default async (req: Request) => {
             name,
         });
 
+        const safeName = String(name || '사용자').slice(0, 30);
+        const safePastContext = pastContext ? String(pastContext).slice(0, 2000) : '';
         const userContextBlock = `${getTemporalAnchorBlock()}
 
 [상담자 프로필 및 사주 데이터]
-- 성함: ${name || '사용자'}
+- 성함: ${safeName}
 - MBTI: ${formatMbtiForPrompt(mbti)}
 - 성별: ${gender || '알 수 없음'}
 - 생년월일시: ${birthDate} ${birthTime || ''}
 
 ${sajuInfo}
 ${factualLockBlock}
-${pastContext ? `\n[이전 상담 요약]\n${pastContext}\n` : ''}`.trim();
+${safePastContext ? `\n[이전 상담 요약]\n${safePastContext}\n` : ''}`.trim();
 
         // Manual conversion to CoreMessage format to avoid 'parts' related TypeError in v6 SDK
         const extractTextContent = (c: any): string => {
-            if (typeof c === 'string') return c;
+            if (typeof c === 'string') return c.slice(0, 1500);
             if (Array.isArray(c)) {
-                return c.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('');
+                return c.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('').slice(0, 1500);
             }
-            return c ? String(c) : '';
+            return c ? String(c).slice(0, 1500) : '';
         };
 
+        // 클라이언트에서 보낸 system 역할 메시지는 프롬프트 인젝션 방지를 위해 user로 강등한다.
         const coreMessages = Array.isArray(messages)
             ? messages.slice(-10).map((m: any) => ({
-                role: (m.role === 'assistant' || m.role === 'system' ? m.role : 'user') as 'user' | 'assistant' | 'system',
+                role: (m.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
                 content: extractTextContent(m.content ?? m.parts),
             }))
             : [];
@@ -191,7 +194,7 @@ ${pastContext ? `\n[이전 상담 요약]\n${pastContext}\n` : ''}`.trim();
             system: STATIC_CHAT_SYSTEM_PROMPT,
             messages: coreMessages,
             temperature: 0.4,
-            maxOutputTokens: 4096,
+            maxOutputTokens: 8192,
             label: 'chat',
             onFailure: safeReleaseReceipt,
         });

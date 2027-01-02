@@ -9,6 +9,9 @@
  * to maximize cache hit rates and reduce API costs by 50%.
  */
 
+import { getReportBaseYear, getKstDateParts } from './report-years';
+import { getMonthTerm } from './report-terms';
+
 const CHEONGAN_GANJI = [
   { ko: '경', hj: '庚' },
   { ko: '신', hj: '辛' },
@@ -48,18 +51,23 @@ export function getKoreanGanjiYear(year: number): string {
   return `${stem.ko}${branch.ko}년(${stem.hj}${branch.hj}年)`;
 }
 
-export function getTemporalAnchorBlock(): string {
-  const kst = getKstNow();
-  const year = kst.getUTCFullYear();
-  const month = kst.getUTCMonth() + 1;
-  const day = kst.getUTCDate();
-  const currentGanji = getKoreanGanjiYear(year);
-  const nextGanji = getKoreanGanjiYear(year + 1);
+export function getTemporalAnchorBlock(now: Date = new Date()): string {
+  const { year: solarYear, month, day } = getKstDateParts(now);
+  const sajuYear = getReportBaseYear(now);
+  const ipchun = getMonthTerm(solarYear, 1);
+  const isBeforeIpchun = sajuYear < solarYear;
+  const sajuYearGanji = getKoreanGanjiYear(sajuYear);
+  const nextSolarGanji = getKoreanGanjiYear(solarYear + 1);
+  const solarGanji = getKoreanGanjiYear(solarYear);
+
   return `[시간적 기준 정보 (절대 준수)]
-- 현재 KST 기준 날짜: ${year}년 ${month}월 ${day}일
-- 올해 세운: ${year}년 ${currentGanji}
-- 내년 세운: ${year + 1}년 ${nextGanji}
-- 과거 연도(2023년, 2024년, 2025년 등)를 절대로 올해나 다가오는 해로 언급하지 마십시오.`;
+- 현재 KST 양력 날짜: ${solarYear}년 ${month}월 ${day}일
+- 올해(양력 기준): ${solarYear}년 ${solarGanji} / 내년: ${solarYear + 1}년 ${nextSolarGanji}${
+    isBeforeIpchun
+      ? `\n- ※ 명리학적 세운(입춘 기준): ${ipchun.month}월 ${ipchun.day}일 입춘 이전이므로 만세력 연주·세운은 아직 ${sajuYear}년 ${sajuYearGanji}입니다. 양력 '올해(${solarYear}년)'와 입춘 전 명리 연주(${sajuYearGanji})가 겹치는 기간이므로 날짜는 양력 ${solarYear}년 기준으로, 제공된 만세력 간지는 그대로 존중해 혼동 없이 해석하십시오.`
+      : `\n- 명리학적 세운(입춘 기준): ${sajuYear}년 ${sajuYearGanji}`
+  }
+- 지난 과거 연도(2023년, 2024년, 2025년 등)를 올해나 다가오는 해로 언급하지 마십시오.`;
 }
 
 export function formatMbtiForPrompt(mbti?: string | null): string {
@@ -81,14 +89,14 @@ export const TONE_AND_MANNER = `[톤앤매너 규칙 (Tone & Manner)]
    - 2023년, 2024년, 2025년 등 지나간 연도를 '올해'로 착각해 서술하는 것을 엄격히 금지합니다.
    - 이모티콘/이모지(😊, 🔥, 💡, ✨, 📅 등)와 마크다운 강조 기호(**, __, # 등)를 본문에 절대 쓰지 마십시오.
 2. 지향하는 톤 (What to Embrace):
-   - [현실적이고 냉정한 진단·예측]: 사주의 흐름과 세운(올해 ${getKstNow().getUTCFullYear()}년 ${getKoreanGanjiYear(getKstNow().getUTCFullYear())}, 내년 ${getKstNow().getUTCFullYear() + 1}년 ${getKoreanGanjiYear(getKstNow().getUTCFullYear() + 1)})은 객관적 사실과 구체적 변수(직장 내 마찰, 자금 누수, 감정 소모, 흔들리는 시기)를 숨기지 않고 냉정하게 짚어주십시오.
+   - [현실적이고 냉정한 진단·예측]: 사주의 흐름과 세운(사용자 입력의 [시간적 기준 정보] 기준 올해·내년)은 객관적 사실과 구체적 변수(직장 내 마찰, 자금 누수, 감정 소모, 흔들리는 시기)를 숨기지 않고 냉정하게 짚어주십시오.
    - [담백하고 따뜻한 조언]: 냉정한 팩트를 짚은 뒤에는 그 기질을 안고 버텨온 내담자의 마음을 헤아리는 진심 어린 따뜻한 조언과 오늘 바로 적용할 수 있는 구체적 행동 처방을 제시하십시오.
    - [에디토리얼 문체]: 이모지 없이 정갈한 한국어 문장과 충분한 문단 줄바꿈(\\n\\n)으로 깊이감 있게 서술하십시오.`;
 
 export const THREE_STEP_ANALYSIS_LOGIC = `[사주 + MBTI 융합 분석 3단계 공식]
 모든 분석과 답변은 아래 3단계 논리 구조를 바탕으로 전개해야 합니다:
 - Step 1: 사주(운명) 진단 (Fact & Weather)
-  * 제공된 사주 JSON 데이터(일간, 오행 비율, 십신, 신살, 대운/세운 등)를 바탕으로 올해(${getKstNow().getUTCFullYear()}년)와 다가올 운의 흐름을 냉정한 사실과 예측으로 분석하십시오.
+  * 제공된 사주 JSON 데이터(일간, 오행 비율, 십신, 신살, 대운/세운 등)를 바탕으로 [시간적 기준 정보]의 올해와 다가올 운의 흐름을 냉정한 사실과 예측으로 분석하십시오.
   * AI가 사주 원국을 임의로 재계산하지 않고, 시스템에 의해 사전 계산된 진태양시 기반의 만세력 데이터를 사실 그대로 수용하여 해석하십시오.
 - Step 2: 성향 결합 (Psychology & Friction)
   * MBTI가 제공된 경우 해당 MBTI 심리 기능(주기능/부기능, 내향/외향, 직관/감각, 사고/감정, 판단/인식)과 사주 기운이 만나 생기는 현실적 강점과 무의식적 발목(맹점)을 구체적 일상 상황으로 서술하십시오.

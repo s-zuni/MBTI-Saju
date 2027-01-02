@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, ChevronLeft, CreditCard } from 'lucide-react';
-import { generateReportImage } from '../utils/exportUtils';
-import { generatePDF } from '../utils/pdfGenerator';
 import { experimental_useObject as useObject } from '@ai-sdk/react';
 import { jamidusuSchema } from '../config/schemas';
 import { SERVICE_COSTS } from '../config/creditConfig';
@@ -186,6 +184,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
     const handleSaveImage = async () => {
         if (!resultCardRef.current || !result) return;
         try {
+            const { generateReportImage } = await import('../utils/exportUtils');
             await generateReportImage(resultCardRef.current, `MBTIJU_자미두수_명반_${Date.now()}`, {
                 reportTitle: '자미두수 12궁 수호별 명반 리포트',
                 reportSubtitle: `${profile.name || '이용자'}${profile.mbti ? ` · ${profile.mbti}` : ''}`,
@@ -202,6 +201,7 @@ const JamidusuPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
     const handleSavePDF = async () => {
         if (!resultCardRef.current || !result) return;
         try {
+            const { generatePDF } = await import('../utils/pdfGenerator');
             await generatePDF(resultCardRef.current, `MBTIJU_자미두수_명반_${Date.now()}`, {
                 reportTitle: '자미두수 12궁 수호별 명반 리포트',
                 reportSubtitle: `${profile.name || '이용자'}${profile.mbti ? ` · ${profile.mbti}` : ''}`,

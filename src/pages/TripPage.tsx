@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plane, Globe, CalendarDays, PenLine, ChevronLeft, CreditCard, Loader2, Instagram } from 'lucide-react';
-import { generateImage } from '../utils/exportUtils';
 import TripShareCard from '../components/TripShareCard';
 import { stripMarkdown } from '../utils/textUtils';
 import { experimental_useObject as useObject } from '@ai-sdk/react';
@@ -175,6 +174,7 @@ const TripPage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) => {
         setIsSharing(true);
         try {
             const fileName = `MBTIJU_Trip_Story_${new Date().getTime()}`;
+            const { generateImage } = await import('../utils/exportUtils');
             const done = await generateImage(shareRef.current, fileName, 2, {
                 title: '행운의 여행지 추천 | MBTIJU',
                 text: 'MBTIJU에서 확인한 나의 사주 맞춤 여행지입니다.',

@@ -3,7 +3,7 @@ import { z } from 'zod';
 // MbtiSaju Core Analysis
 export const analysisSchema = z.object({
     reportTitle: z.string().describe("리포트 전체를 관통하는 묵직하고 인상적인 순수 한국어 제목 한 문장"),
-    keywords: z.string().describe("핵심 키워드 5개 쉼표 구분 (예: '외유내강, 2026 전환기, 재물 누수 주의, 실전 결단, 내면 균형')"),
+    keywords: z.string().describe("핵심 키워드 5개 쉼표 구분 (예: '외유내강, 전환기, 재물 누수 주의, 실전 결단, 내면 균형')"),
     fusionNickname: z.string().describe("내담자의 사주 일주/일간과 성향을 결합한 상징적 호칭"),
     nature: z.object({
         dayPillarSummary: z.string().describe("일주(日柱)가 말해주는 타고난 삶의 기질과 핵심 서사를 300~420자(2문단, \\n\\n)로 구체적 서술"),
@@ -50,16 +50,16 @@ export const analysisSchema = z.object({
 // MbtiSaju Yearly Fortune
 export const yearlyFortuneSchema = z.object({
     yearlyFortune: z.object({
-        theme: z.string().describe("올해 2026년 병오년(丙午年)의 핵심 흐름을 짚는 선명한 테마 한 문장 (2023/2024/2025년 언급 금지)"),
-        overview: z.string().describe("올해 2026년 병오년(丙午年) 기준 전체 운세 흐름 총론 (반드시 850~1,150자, 4문단 \\n\\n 구분). (1) 2026년 세운이 원국에 들어오며 생기는 냉정한 변화와 현실 예측, (2) 상반기 변수와 실수 주의점, (3) 하반기 전환점·재물/관계 기회, (4) 흔들릴 때 마음을 다잡는 진심 어린 따뜻한 조언 포함. 절대로 2023년이나 2024년을 올해로 적지 말 것."),
-        keywords: z.array(z.string()).describe("2026년 핵심 운세 키워드 4~5개 (해시태그용 짧은 단어)")
+        theme: z.string().describe("제공된 [시간적 기준 정보]의 올해 핵심 흐름을 짚는 선명한 테마 한 문장 (과거 연도 언급 금지)"),
+        overview: z.string().describe("[시간적 기준 정보]의 올해 기준 전체 운세 흐름 총론 (반드시 850~1,150자, 4문단 \\n\\n 구분). (1) 올해 세운이 원국에 들어오며 생기는 냉정한 변화와 현실 예측, (2) 상반기 변수와 실수 주의점, (3) 하반기 전환점·재물/관계 기회, (4) 흔들릴 때 마음을 다잡는 진심 어린 따뜻한 조언 포함."),
+        keywords: z.array(z.string()).describe("올해 핵심 운세 키워드 4~5개 (해시태그용 짧은 단어)")
     }),
     monthlyFortune: z.object({
         months: z.array(z.object({
-            period: z.string().describe("2026년 시기 구분 (예: '2026년 1~2월', '3~4월', '5~6월', '7~8월', '9~10월', '11~12월' 순서로 6개 구간 전부 작성)"),
+            period: z.string().describe("[시간적 기준 정보]의 올해 연도 기준 시기 구분 (예: 'YYYY년 1~2월', '3~4월', '5~6월', '7~8월', '9~10월', '11~12월' 순서로 6개 구간 전부 작성)"),
             energy: z.string().describe("해당 시기 기운과 핵심 변수를 요약한 제목 한 줄"),
             guide: z.string().describe("해당 시기 일·재물·관계에서 실제로 일어날 수 있는 흐름의 냉정한 예측, 해야 할 일/피해야 할 행동, 그리고 따뜻한 조언 (280~360자)")
-        })).describe("2026년 한 해 전체를 다루는 6개 구간별 월간 흐름")
+        })).describe("올해 한 해 전체를 다루는 6개 구간별 월간 흐름")
     })
 });
 
@@ -68,31 +68,31 @@ export const strategySchema = z.object({
     fieldStrategies: z.object({
         career: z.object({
             subtitle: z.string().describe("커리어·일 분야 핵심 전략 제목"),
-            analysis: z.string().describe("2026년 기준 직장·사업·이직·성취 면에서의 현실적인 강점과 부딪힐 수 있는 구조적 리스크를 냉정하게 분석 (550~700자, 3문단 \\n\\n)"),
+            analysis: z.string().describe("올해 기준 직장·사업·이직·성취 면에서의 현실적인 강점과 부딪힐 수 있는 구조적 리스크를 냉정하게 분석 (550~700자, 3문단 \\n\\n)"),
             advice: z.string().describe("당장 실행할 커리어 행동 전략(보고, 협상, 포트폴리오, 타이밍)과 지칠 때 방향을 잃지 않도록 돕는 따뜻한 조언 (420~550자, 2~3문단 \\n\\n)")
         }),
         love: z.object({
             subtitle: z.string().describe("연애·인간관계 분야 핵심 전략 제목"),
-            analysis: z.string().describe("2026년 연애·대인관계에서 반복되기 쉬운 감정 패턴, 상대가 오해하거나 지치는 지점을 냉철하게 짚는 분석 (550~700자, 3문단 \\n\\n)"),
+            analysis: z.string().describe("올해 연애·대인관계에서 반복되기 쉬운 감정 패턴, 상대가 오해하거나 지치는 지점을 냉철하게 짚는 분석 (550~700자, 3문단 \\n\\n)"),
             advice: z.string().describe("관계를 망치지 않는 거리 조절법·대화법과 자기 마음을 지키는 따뜻한 관계 조언 (420~550자, 2~3문단 \\n\\n)")
         }),
         wealth: z.object({
             subtitle: z.string().describe("재물·자산 관리 분야 핵심 전략 제목"),
-            analysis: z.string().describe("2026년 돈이 모이는 경로와 반대로 감정 소비·충동 투자·주변 인연으로 새어 나가는 패턴을 냉정하게 짚는 분석 (550~700자, 3문단 \\n\\n)"),
+            analysis: z.string().describe("올해 돈이 모이는 경로와 반대로 감정 소비·충동 투자·주변 인연으로 새어 나가는 패턴을 냉정하게 짚는 분석 (550~700자, 3문단 \\n\\n)"),
             advice: z.string().describe("구체적 자금 방어선·저축/투자 기준 및 조급함을 내려놓게 돕는 따뜻한 재물 조언 (420~550자, 2~3문단 \\n\\n)")
         })
     }),
     warnings: z.object({
         watchOut: z.array(z.object({
             title: z.string().describe("주의해야 할 흐름 제목"),
-            description: z.string().describe("2026년 흐름 속에서 무심코 방심하다 흔들리기 쉬운 상황과 그 이유, 선제적 점검 기준 (300~400자)")
+            description: z.string().describe("올해 흐름 속에서 무심코 방심하다 흔들리기 쉬운 상황과 그 이유, 선제적 점검 기준 (300~400자)")
         })).describe("주의해야 할 흐름 3가지"),
         avoid: z.array(z.object({
             title: z.string().describe("반드시 피해야 할 패턴 제목"),
             description: z.string().describe("이 사주·성향 조합이 가장 큰 손실이나 후회를 겪는 치명적 선택 패턴과 멈춰 서야 할 구체적 신호 (300~400자)")
         })).describe("반드시 피해야 할 패턴 3가지")
     }),
-    solution: z.string().describe("리포트 전체를 마무리하는 2026년 종합 솔루션 (650~850자, 3~4문단 \\n\\n). 현실적 우선순위 정리와 함께 내담자의 몫을 다정하고 단단하게 응원하는 따뜻한 마무리를 담을 것.")
+    solution: z.string().describe("리포트 전체를 마무리하는 올해 종합 솔루션 (650~850자, 3~4문단 \\n\\n). 현실적 우선순위 정리와 함께 내담자의 몫을 다정하고 단단하게 응원하는 따뜻한 마무리를 담을 것.")
 });
 
 // Consolidated Yearly Fortune + Field Strategies schema for parallel half-B streaming
@@ -175,14 +175,14 @@ export const kboSchema = z.object({
 export const jamidusuSchema = z.object({
     main_character: z.string().describe("나의 메인 자미두수 주성 호칭 (예: '판을 읽고 끝내 중심을 세우는 자미성(紫微星)', 순수 한국어, 이모지 금지)"),
     destiny_palace: z.string().describe("명궁(命宮) 분석: 타고난 본성, 겉으로 보이는 이미지와 남들이 모르는 내면 딜레마, 성향·MBTI가 만드는 일상 선택 패턴을 550~750자(3문단 \\n\\n)로 깊이 있게 서술"),
-    career_palace: z.string().describe("관록궁(官祿宮) 분석: 조직/독립 적합성, 성과가 나는 업무 리듬, 2026~2027년 흐름에서 주의할 번아웃·상사/동료 마찰 패턴과 돌파 기준을 550~750자(3문단 \\n\\n)로 서술"),
+    career_palace: z.string().describe("관록궁(官祿宮) 분석: 조직/독립 적합성, 성과가 나는 업무 리듬, 올해~내년 흐름에서 주의할 번아웃·상사/동료 마찰 패턴과 돌파 기준을 550~750자(3문단 \\n\\n)로 서술"),
     wealth_style: z.string().describe("재백궁(財帛宮) 분석: 돈이 모이고 빠져나가는 패턴, 소비·계약·투자 시 조심해야 할 함정, 현실적 자산 방어 및 확장 기준을 550~750자(3문단 \\n\\n)로 서술"),
     love_style: z.string().describe("부처궁(夫妻宮) 분석: 끌리는 상대 결, 연애·결혼에서 반복되는 감정 소모와 말투 오해 구조, 오래 버티는 인연의 현실 조건을 550~750자(3문단 \\n\\n)로 서술"),
     lucky_items: z.array(z.object({
         name: z.string().describe("길성 또는 행운 요소 이름 (예: 문창성)"),
         meaning: z.string().describe("초심자도 바로 이해하고 일상·업무·관계에 적용할 수 있는 구체적 작용과 활용법 (180~260자)")
     })).describe("나를 돕는 길성 및 행운 요소 3가지"),
-    summary: z.string().describe("올해(2026년 병오년)~내년(2027년 정미년) 자미두수 명반 종합 총평: 현실적 전환점, 우선순위, 따뜻하고 단단한 응원 조언 (650~850자, 3~4문단 \\n\\n)")
+    summary: z.string().describe("[시간적 기준 정보]의 올해~내년 자미두수 명반 종합 총평: 현실적 전환점, 우선순위, 따뜻하고 단단한 응원 조언 (650~850자, 3~4문단 \\n\\n)")
 });
 
 // Special Analysis: Compatibility
@@ -193,7 +193,7 @@ export const compatibilitySchema = z.object({
     details: z.object({
         ideal_mbti: z.string().describe("성향·대화·생활 패턴 차원의 궁합 분석: 잘 맞는 결, 갈등이 터지는 말투·연락 빈도·생활 습관, 현실 대처법을 600~800자(3문단 \\n\\n)로 구체적 일상 장면으로 서술 (MBTI 미입력 시 사주 기질 기준)"),
         ideal_saju: z.string().describe("사주 일간·월지·오행·신살 기반 궁합 분석: 서로 채워주는 오행과 부딪히는 기운, 끌림과 피로의 원인을 한글·한자 병기로 600~800자(3문단 \\n\\n)로 상세히 서술"),
-        overall_compatibility: z.string().describe("관계 심층 종합 진단 및 향후 흐름(사주 정밀 진단, 올해 2026년 하반기/내년 2027년/향후 3년 변화 흐름, 관계 진전 판단 기준과 주의 신호, 갈등 해소 대화 매뉴얼과 따뜻한 조언)을 2,000~2,600자(여러 문단 \\n\\n, 글머리표 '-' 활용, 이모지 금지)로 깊이 있게 작성")
+        overall_compatibility: z.string().describe("관계 심층 종합 진단 및 향후 흐름(사주 정밀 진단, 올해/내년/향후 3년 변화 흐름, 관계 진전 판단 기준과 주의 신호, 갈등 해소 대화 매뉴얼과 따뜻한 조언)을 2,000~2,600자(여러 문단 \\n\\n, 글머리표 '-' 활용, 이모지 금지)로 깊이 있게 작성")
     })
 });
 
@@ -226,8 +226,8 @@ export const goldSchema = z.object({
         elementBalance: z.string().describe("오행 균형과 재물 공급력: '~~이 충분하여 ~~하나 ~~이 부족해 ~~한 일이 발생할 수 있다. 따라서 ~~가 필요하며 실행 예시는 ~~이다' 포맷을 포함해 450~600자(2~3문단 \\n\\n)로 서술"),
     }),
     timingAnalysis: z.object({
-        currentYear: z.string().describe("올해(2026년 병오년) 대운/세운 흐름: 명리학적 원인과 구체적 실행·자금 방어 플랜을 380~500자(2문단 \\n\\n)로 서술"),
-        nextYear: z.string().describe("내년(2027년 정미년) 대운/세운 흐름: 명리학적 원인과 구체적 기회·리스크 대비 전략을 380~500자(2문단 \\n\\n)로 서술"),
+        currentYear: z.string().describe("올해([시간적 기준 정보] 기준) 대운/세운 흐름: 명리학적 원인과 구체적 실행·자금 방어 플랜을 380~500자(2문단 \\n\\n)로 서술"),
+        nextYear: z.string().describe("내년([시간적 기준 정보] 기준) 대운/세운 흐름: 명리학적 원인과 구체적 기회·리스크 대비 전략을 380~500자(2문단 \\n\\n)로 서술"),
         peakPeriod: z.string().describe("재물 피크 시기: 최고 명리 기운 시점과 수익 확장·투자 승부 전략을 380~500자(2문단 \\n\\n)로 서술"),
         cautionPeriod: z.string().describe("주의가 필요한 위험기: 손실을 부르는 변수와 자산 방어 행동강령을 380~500자(2문단 \\n\\n)로 서술"),
     }),
@@ -303,7 +303,7 @@ export const sajuMateSchema = z.object({
         survivalGuide: z.string().describe("현실에서 이런 성향의 상대를 만났을 때 상처받지 않고 선을 긋는 실전 대화법, 피해야 할 주제, 에너지 회복 거리두기 기준을 280~400자(2문단 \\n\\n)로 구체적으로 제시"),
         redFlagSignals: z.string().describe("관계가 깊어지기 전에 상극 메이트 유형임을 미리 알아채는 3가지 현실 경보 신호를 '- ' 글머리표 3줄(\\n 구분, 총 200~280자)로 작성"),
     }),
-    realLifeAdvice: z.string().describe("연애·썸, 친구·지인, 직장·협업 영역별로 어떤 결의 사람을 가까이하고 어떤 패턴을 경계해야 하는지, 그리고 2026년 병오년 하반기~2027년 정미년 흐름 속에서 바로 적용할 대인관계 실행 지침까지 600~800자(3~4문단 \\n\\n)로 구체적이고 따뜻하게 서술"),
+    realLifeAdvice: z.string().describe("연애·썸, 친구·지인, 직장·협업 영역별로 어떤 결의 사람을 가까이하고 어떤 패턴을 경계해야 하는지, 그리고 올해~내년 흐름 속에서 바로 적용할 대인관계 실행 지침까지 600~800자(3~4문단 \\n\\n)로 구체적이고 따뜻하게 서술"),
     luckyItem: z.object({
         item: z.string().describe("부족한 오행을 보완해 주는 구체적 데일리 행운 아이템 1~2가지와 휴대·배치 방법, 명리적 이유 (120~180자)"),
         color: z.string().describe("기운의 균형을 맞춰 주는 행운 색감 톤과 옷차림·소품 활용 팁 및 이유 (100~160자)"),

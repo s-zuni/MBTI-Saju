@@ -144,10 +144,10 @@ const TodayFortunePage: React.FC<{ isEmbedded?: boolean }> = ({ isEmbedded }) =>
         if (activeDate && /^\d{4}-\d{2}-\d{2}$/.test(activeDate)) {
             const parsed = new Date(`${activeDate}T00:00:00+09:00`);
             if (!Number.isNaN(parsed.getTime())) {
-                return parsed.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+                return parsed.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long' });
             }
         }
-        return new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+        return new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long' });
     })();
 
     const handleRetryCurrent = () => {

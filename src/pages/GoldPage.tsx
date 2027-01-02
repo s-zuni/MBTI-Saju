@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Download, ChevronLeft, CreditCard } from 'lucide-react';
-import { generateReportImage } from '../utils/exportUtils';
-import { generatePDF } from '../utils/pdfGenerator';
 import { experimental_useObject as useObject } from '@ai-sdk/react';
 import { goldSchema } from '../config/schemas';
 import { SERVICE_COSTS } from '../config/creditConfig';
@@ -300,6 +298,7 @@ const GoldPage: React.FC<{ session?: any }> = () => {
     const handleSaveImage = async () => {
         if (!resultCardRef.current || !result) return;
         try {
+            const { generateReportImage } = await import('../utils/exportUtils');
             await generateReportImage(resultCardRef.current, `MBTIJU_재물사주_${activeTab}_${Date.now()}`, {
                 reportTitle: goldLabelMap[activeTab],
                 reportSubtitle: `${profile.name || '이용자'}${profile.mbti ? ` · ${profile.mbti}` : ''}`,
@@ -316,6 +315,7 @@ const GoldPage: React.FC<{ session?: any }> = () => {
     const handleSavePDF = async () => {
         if (!resultCardRef.current || !result) return;
         try {
+            const { generatePDF } = await import('../utils/pdfGenerator');
             await generatePDF(resultCardRef.current, `MBTIJU_재물사주_${activeTab}_${Date.now()}`, {
                 reportTitle: goldLabelMap[activeTab],
                 reportSubtitle: `${profile.name || '이용자'}${profile.mbti ? ` · ${profile.mbti}` : ''}`,
