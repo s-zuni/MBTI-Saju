@@ -1,45 +1,45 @@
 {
- "id": "whatif_solo_INTP",
- "title": "INTP가 짝사랑하면?",
+ "id": "whatif_solo_ENFJ",
+ "title": "ENFJ가 이별하면?",
  "titleLines": [
-  "INTP가",
-  "짝사랑하면?"
+  "ENFJ가",
+  "이별하면?"
  ],
- "endCard": "내 짝사랑·상대 속마음은? 프로필 링크",
+ "endCard": "내 사주·MBTI 미리보기 · 프로필 링크",
  "hero": {
-  "name": "INTP",
-  "gender": "♂",
-  "sub": "생각 먼저",
+  "name": "ENFJ",
+  "gender": "♀",
+  "sub": "마음부터 챙김",
   "traits": [
-   "상상",
-   "논리",
-   "즉흥"
+   "공감",
+   "정리",
+   "상상"
   ],
-  "palette": "water",
-  "color": "#a5d8ff"
+  "palette": "wood",
+  "color": "#8ce99a"
  },
  "partner": {
-  "name": "그 사람",
-  "gender": "♀",
-  "sub": "우산 빌려준 쪽",
+  "name": "전 애인",
+  "gender": "♂",
+  "sub": "마음이 무거움",
   "traits": [
-   "친절",
-   "무심",
-   "행동"
+   "미안",
+   "긴장",
+   "당황"
   ],
-  "palette": "earth",
-  "color": "#ffd8a8"
+  "palette": "metal",
+  "color": "#dee2e6"
  },
  "showGauge": false,
  "series": "couple",
- "gaugeTitle": "짝사랑 온도",
+ "gaugeTitle": "재회 온도",
  "startGauge": 36.5,
  "audioFile": "audio/voice_auto.wav",
- "duration": 38.694,
+ "duration": 36.393,
  "scenes": [
   {
    "id": "hook",
-   "text": "INTP가 짝사랑하면?",
+   "text": "ENFJ가 이별하면?",
    "chapter": null,
    "chip": null,
    "prop": null,
@@ -50,563 +50,573 @@
     "front"
    ],
    "solo": null,
-   "action": "idle",
-   "partnerAction": "idle",
-   "effect": "none",
-   "palette": "water",
-   "partnerPalette": "earth",
+   "action": "surprise",
+   "partnerAction": "think",
+   "effect": "question",
+   "palette": "wood",
+   "partnerPalette": "metal",
    "start": 0.0,
-   "end": 2.3,
+   "end": 1.724,
    "words": [
     {
-     "w": "INTP가",
+     "w": "ENFJ가",
      "s": 0.0,
-     "e": 1.32
+     "e": 0.8
     },
     {
-     "w": "짝사랑하면?",
-     "s": 1.32,
-     "e": 1.98
+     "w": "이별하면?",
+     "s": 0.8,
+     "e": 1.46
     }
    ]
   },
   {
    "id": "beat1",
-   "text": "INTP는 우산을 건넨 그 사람한테 반해요.",
-   "chapter": null,
-   "chip": null,
-   "prop": null,
-   "gauge": 36.5,
-   "gaugeLabel": null,
-   "backdrop": "cafe",
-   "cams": [
-    "push"
-   ],
-   "solo": null,
-   "action": "surprise",
-   "partnerAction": "lean",
-   "effect": "heart",
-   "palette": "water",
-   "partnerPalette": "earth",
-   "start": 2.3,
-   "end": 6.204,
-   "words": [
-    {
-     "w": "INTP는",
-     "s": 2.3,
-     "e": 3.66
-    },
-    {
-     "w": "우산을",
-     "s": 3.66,
-     "e": 4.42
-    },
-    {
-     "w": "건넨",
-     "s": 4.42,
-     "e": 4.66
-    },
-    {
-     "w": "그",
-     "s": 4.66,
-     "e": 4.84
-    },
-    {
-     "w": "사람한테",
-     "s": 4.84,
-     "e": 5.36
-    },
-    {
-     "w": "반해요.",
-     "s": 5.36,
-     "e": 5.94
-    }
-   ]
-  },
-  {
-   "id": "beat2",
-   "text": "INTP는 그 사람에게 할 말을 생각해요.",
-   "chapter": null,
-   "chip": null,
-   "prop": null,
-   "gauge": 36.5,
-   "gaugeLabel": null,
-   "backdrop": "office",
-   "cams": [
-    "orbitL"
-   ],
-   "solo": "water",
-   "action": "lean",
-   "partnerAction": "idle",
-   "effect": "none",
-   "palette": "water",
-   "partnerPalette": null,
-   "start": 6.204,
-   "end": 9.376,
-   "words": [
-    {
-     "w": "INTP는",
-     "s": 6.924,
-     "e": 7.484
-    },
-    {
-     "w": "그",
-     "s": 7.484,
-     "e": 7.724
-    },
-    {
-     "w": "사람에게",
-     "s": 7.724,
-     "e": 8.124
-    },
-    {
-     "w": "할",
-     "s": 8.124,
-     "e": 8.404
-    },
-    {
-     "w": "말을",
-     "s": 8.404,
-     "e": 8.584
-    },
-    {
-     "w": "생각해요.",
-     "s": 8.584,
-     "e": 9.124
-    }
-   ]
-  },
-  {
-   "id": "beat3",
-   "text": "다시 만나자 INTP는 우산을 깜빡했다고 해요.",
-   "chapter": null,
-   "chip": null,
-   "prop": null,
-   "gauge": 36.5,
-   "gaugeLabel": null,
-   "backdrop": "office",
-   "cams": [
-    "wide"
-   ],
-   "solo": null,
-   "action": "nod",
-   "partnerAction": "surprise",
-   "effect": "none",
-   "palette": "water",
-   "partnerPalette": "earth",
-   "start": 9.376,
-   "end": 13.591,
-   "words": [
-    {
-     "w": "다시",
-     "s": 9.376,
-     "e": 9.896
-    },
-    {
-     "w": "만나자",
-     "s": 9.896,
-     "e": 10.636
-    },
-    {
-     "w": "INTP는",
-     "s": 10.636,
-     "e": 11.876
-    },
-    {
-     "w": "우산을",
-     "s": 11.876,
-     "e": 12.476
-    },
-    {
-     "w": "깜빡했다고",
-     "s": 12.476,
-     "e": 13.116
-    },
-    {
-     "w": "해요.",
-     "s": 13.116,
-     "e": 13.336
-    }
-   ]
-  },
-  {
-   "id": "beat4",
-   "text": "INTP는 우산을 챙겨 언제 줄지 문자로 물어요.",
+   "text": "밤 12시가 넘어 전 애인이 카톡을 보내요.",
    "chapter": null,
    "chip": null,
    "prop": "phone",
    "gauge": 36.5,
    "gaugeLabel": null,
-   "backdrop": "office",
+   "backdrop": "mint",
+   "cams": [
+    "push"
+   ],
+   "solo": "wood",
+   "action": "surprise",
+   "partnerAction": "lean",
+   "effect": "exclaim",
+   "palette": "wood",
+   "partnerPalette": null,
+   "start": 1.724,
+   "end": 5.314,
+   "words": [
+    {
+     "w": "밤",
+     "s": 1.724,
+     "e": 2.044
+    },
+    {
+     "w": "12시가",
+     "s": 2.044,
+     "e": 3.024
+    },
+    {
+     "w": "넘어",
+     "s": 3.024,
+     "e": 3.564
+    },
+    {
+     "w": "전",
+     "s": 3.564,
+     "e": 3.784
+    },
+    {
+     "w": "애인이",
+     "s": 3.784,
+     "e": 4.164
+    },
+    {
+     "w": "카톡을",
+     "s": 4.164,
+     "e": 4.764
+    },
+    {
+     "w": "보내요.",
+     "s": 4.764,
+     "e": 5.084
+    }
+   ]
+  },
+  {
+   "id": "beat2",
+   "text": "전 애인은 다 자기 탓이라고 해요.",
+   "chapter": null,
+   "chip": null,
+   "prop": null,
+   "gauge": 36.5,
+   "gaugeLabel": null,
+   "backdrop": "ocean",
+   "cams": [
+    "orbitL"
+   ],
+   "solo": "metal",
+   "action": "think",
+   "partnerAction": "facepalm",
+   "effect": "drop",
+   "palette": "metal",
+   "partnerPalette": null,
+   "start": 5.314,
+   "end": 7.589,
+   "words": [
+    {
+     "w": "전",
+     "s": 5.314,
+     "e": 5.554
+    },
+    {
+     "w": "애인은",
+     "s": 5.554,
+     "e": 6.114
+    },
+    {
+     "w": "다",
+     "s": 6.114,
+     "e": 6.394
+    },
+    {
+     "w": "자기",
+     "s": 6.394,
+     "e": 6.674
+    },
+    {
+     "w": "탓이라고",
+     "s": 6.674,
+     "e": 7.074
+    },
+    {
+     "w": "해요.",
+     "s": 7.074,
+     "e": 7.314
+    }
+   ]
+  },
+  {
+   "id": "beat3",
+   "text": "ENFJ는 긴 답장을 썼다 지우길 반복해요.",
+   "chapter": null,
+   "chip": null,
+   "prop": "bubbles",
+   "gauge": 36.5,
+   "gaugeLabel": null,
+   "backdrop": "mint",
+   "cams": [
+    "wide"
+   ],
+   "solo": "wood",
+   "action": "think",
+   "partnerAction": "shrug",
+   "effect": "dots",
+   "palette": "wood",
+   "partnerPalette": null,
+   "start": 7.589,
+   "end": 11.303,
+   "words": [
+    {
+     "w": "ENFJ는",
+     "s": 7.589,
+     "e": 8.829
+    },
+    {
+     "w": "긴",
+     "s": 8.829,
+     "e": 9.149
+    },
+    {
+     "w": "답장을",
+     "s": 9.149,
+     "e": 9.629
+    },
+    {
+     "w": "썼다",
+     "s": 9.629,
+     "e": 10.029
+    },
+    {
+     "w": "지우길",
+     "s": 10.029,
+     "e": 10.469
+    },
+    {
+     "w": "반복해요.",
+     "s": 10.469,
+     "e": 11.069
+    }
+   ]
+  },
+  {
+   "id": "beat4",
+   "text": "결국 답장은 안 보내고 다시 사귀지 않기로 해요.",
+   "chapter": null,
+   "chip": null,
+   "prop": null,
+   "gauge": 36.5,
+   "gaugeLabel": null,
+   "backdrop": "mint",
    "cams": [
     "orbitR"
    ],
-   "solo": "water",
-   "action": "point",
-   "partnerAction": "idle",
+   "solo": "wood",
+   "action": "nod",
+   "partnerAction": "think",
    "effect": "none",
-   "palette": "water",
+   "palette": "wood",
    "partnerPalette": null,
-   "start": 13.591,
-   "end": 17.253,
+   "start": 11.303,
+   "end": 14.731,
    "words": [
     {
-     "w": "INTP는",
-     "s": 13.591,
-     "e": 14.671
+     "w": "결국",
+     "s": 11.303,
+     "e": 11.723
     },
     {
-     "w": "우산을",
-     "s": 14.671,
-     "e": 15.111
+     "w": "답장은",
+     "s": 11.723,
+     "e": 12.363
     },
     {
-     "w": "챙겨",
-     "s": 15.111,
-     "e": 15.471
+     "w": "안",
+     "s": 12.363,
+     "e": 12.503
     },
     {
-     "w": "언제",
-     "s": 15.471,
-     "e": 15.771
+     "w": "보내고",
+     "s": 12.503,
+     "e": 13.183
     },
     {
-     "w": "줄지",
-     "s": 15.771,
-     "e": 16.191
+     "w": "다시",
+     "s": 13.183,
+     "e": 13.543
     },
     {
-     "w": "문자로",
-     "s": 16.191,
-     "e": 16.671
+     "w": "사귀지",
+     "s": 13.543,
+     "e": 13.943
     },
     {
-     "w": "물어요.",
-     "s": 16.671,
-     "e": 16.971
+     "w": "않기로",
+     "s": 13.943,
+     "e": 14.263
+    },
+    {
+     "w": "해요.",
+     "s": 14.263,
+     "e": 14.483
     }
    ]
   },
   {
    "id": "crisis",
-   "text": "그 사람은 문자를 읽고도 답을 안 해요.",
-   "chapter": "읽고끝",
-   "chip": "#읽씹",
+   "text": "다음 날 마주친 전 애인이 답이 없냐고 해요.",
+   "chapter": "연락 D+1",
+   "chip": null,
    "prop": null,
    "gauge": 36.5,
    "gaugeLabel": null,
-   "backdrop": "office",
+   "backdrop": "sunset",
    "cams": [
     "push"
    ],
-   "solo": "water",
-   "action": "think",
-   "partnerAction": "idle",
-   "effect": "dots",
-   "palette": "water",
-   "partnerPalette": null,
-   "start": 17.253,
-   "end": 19.896,
+   "solo": null,
+   "action": "surprise",
+   "partnerAction": "surprise",
+   "effect": "exclaim",
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "start": 14.731,
+   "end": 17.998,
    "words": [
     {
-     "w": "그",
-     "s": 17.253,
-     "e": 17.433
+     "w": "다음",
+     "s": 14.731,
+     "e": 15.078
     },
     {
-     "w": "사람은",
-     "s": 17.433,
-     "e": 17.973
+     "w": "날",
+     "s": 15.078,
+     "e": 15.251
     },
     {
-     "w": "문자를",
-     "s": 17.973,
-     "e": 18.333
+     "w": "마주친",
+     "s": 15.251,
+     "e": 15.771
     },
     {
-     "w": "읽고도",
-     "s": 18.333,
-     "e": 19.093
+     "w": "전",
+     "s": 15.771,
+     "e": 16.031
     },
     {
-     "w": "답을",
-     "s": 19.093,
-     "e": 19.353
+     "w": "애인이",
+     "s": 16.031,
+     "e": 16.331
     },
     {
-     "w": "안",
-     "s": 19.353,
-     "e": 19.463
+     "w": "답이",
+     "s": 16.331,
+     "e": 17.191
+    },
+    {
+     "w": "없냐고",
+     "s": 17.191,
+     "e": 17.571
     },
     {
      "w": "해요.",
-     "s": 19.463,
-     "e": 19.613
+     "s": 17.571,
+     "e": 17.731
     }
    ]
   },
   {
    "id": "beat5",
-   "text": "답이 없자 INTP는 비 오는 날 찾아가요.",
+   "text": "ENFJ는 전 애인 탓은 아니라고 해요.",
    "chapter": null,
    "chip": null,
    "prop": null,
    "gauge": 36.5,
    "gaugeLabel": null,
-   "backdrop": "office",
+   "backdrop": "sunset",
    "cams": [
     "orbitL"
    ],
    "solo": null,
-   "action": "surprise",
-   "partnerAction": "walk",
-   "effect": "none",
-   "palette": "water",
-   "partnerPalette": "earth",
-   "start": 19.896,
-   "end": 23.412,
+   "action": "lean",
+   "partnerAction": "surprise",
+   "effect": "dots",
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "start": 17.998,
+   "end": 21.125,
    "words": [
     {
-     "w": "답이",
-     "s": 19.896,
-     "e": 20.356
+     "w": "ENFJ는",
+     "s": 17.998,
+     "e": 19.298
     },
     {
-     "w": "없자",
-     "s": 20.356,
-     "e": 20.856
+     "w": "전",
+     "s": 19.298,
+     "e": 19.558
     },
     {
-     "w": "INTP는",
-     "s": 20.856,
-     "e": 21.896
+     "w": "애인",
+     "s": 19.558,
+     "e": 19.878
     },
     {
-     "w": "비",
-     "s": 21.896,
-     "e": 22.056
+     "w": "탓은",
+     "s": 19.878,
+     "e": 20.278
     },
     {
-     "w": "오는",
-     "s": 22.056,
-     "e": 22.376
+     "w": "아니라고",
+     "s": 20.278,
+     "e": 20.638
     },
     {
-     "w": "날",
-     "s": 22.376,
-     "e": 22.616
-    },
-    {
-     "w": "찾아가요.",
-     "s": 22.616,
-     "e": 23.136
+     "w": "해요.",
+     "s": 20.638,
+     "e": 20.838
     }
    ]
   },
   {
    "id": "move",
-   "text": "INTP는 우산을 펴 같이 쓰고 마음을 전해요.",
+   "text": "ENFJ는 다시 만나진 않겠다고 해요.",
    "chapter": null,
-   "chip": "#불쑥",
-   "prop": "letter",
+   "chip": "붙잡지 않기",
+   "prop": null,
    "gauge": 36.5,
    "gaugeLabel": null,
-   "backdrop": "office",
+   "backdrop": "ocean",
    "cams": [
     "wide"
    ],
-   "solo": null,
-   "action": "lean",
-   "partnerAction": "surprise",
-   "effect": "none",
-   "palette": "water",
-   "partnerPalette": "earth",
-   "start": 23.412,
-   "end": 27.755,
+   "solo": "wood",
+   "action": "walk",
+   "partnerAction": "lean",
+   "effect": "drop",
+   "palette": "wood",
+   "partnerPalette": null,
+   "start": 21.125,
+   "end": 24.036,
    "words": [
     {
-     "w": "INTP는",
-     "s": 23.412,
-     "e": 24.672
+     "w": "ENFJ는",
+     "s": 21.125,
+     "e": 22.185
     },
     {
-     "w": "우산을",
-     "s": 24.672,
-     "e": 25.252
+     "w": "다시",
+     "s": 22.185,
+     "e": 22.545
     },
     {
-     "w": "펴",
-     "s": 25.252,
-     "e": 25.652
+     "w": "만나진",
+     "s": 22.545,
+     "e": 22.985
     },
     {
-     "w": "같이",
-     "s": 25.652,
-     "e": 26.052
+     "w": "않겠다고",
+     "s": 22.985,
+     "e": 23.565
     },
     {
-     "w": "쓰고",
-     "s": 26.052,
-     "e": 26.272
-    },
-    {
-     "w": "마음을",
-     "s": 26.272,
-     "e": 27.192
-    },
-    {
-     "w": "전해요.",
-     "s": 27.192,
-     "e": 27.492
+     "w": "해요.",
+     "s": 23.565,
+     "e": 23.745
     }
    ]
   },
   {
    "id": "reveal",
-   "text": "MBTI로 보면, 생각 끝에 고백한 INTP죠.",
-   "chapter": "생각끝",
-   "chip": null,
+   "text": "MBTI로 보면, ENFJ는 감정·공감이 먼저예요.",
+   "chapter": "진짜 이유",
+   "chip": "감정 먼저",
    "prop": null,
    "gauge": 36.5,
    "gaugeLabel": null,
-   "backdrop": "office",
+   "backdrop": "cafe",
    "cams": [
     "orbitR"
    ],
    "solo": null,
-   "action": "think",
-   "partnerAction": "idle",
-   "effect": "none",
-   "palette": "water",
-   "partnerPalette": "earth",
-   "start": 27.755,
-   "end": 31.913,
+   "action": "nod",
+   "partnerAction": "think",
+   "effect": "spark",
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "start": 24.036,
+   "end": 28.228,
    "words": [
     {
      "w": "MBTI로",
-     "s": 27.755,
-     "e": 28.595
+     "s": 24.036,
+     "e": 24.876
     },
     {
      "w": "보면,",
-     "s": 28.595,
-     "e": 28.935
+     "s": 24.876,
+     "e": 25.376
     },
     {
-     "w": "생각",
-     "s": 28.935,
-     "e": 29.715
+     "w": "ENFJ는",
+     "s": 25.376,
+     "e": 26.316
     },
     {
-     "w": "끝에",
-     "s": 29.715,
-     "e": 30.075
+     "w": "감정·공감이",
+     "s": 26.316,
+     "e": 27.436
     },
     {
-     "w": "고백한",
-     "s": 30.075,
-     "e": 30.835
-    },
-    {
-     "w": "INTP죠.",
-     "s": 30.835,
-     "e": 31.695
+     "w": "먼저예요.",
+     "s": 27.436,
+     "e": 27.996
     }
    ]
   },
   {
    "id": "verdict",
-   "text": "판정, 우산을 펴니 말문도 열렸어요.",
+   "text": "판정, 상대를 달래지만 다시 만나진 않아요.",
    "chapter": null,
    "chip": null,
    "prop": null,
    "gauge": 36.5,
    "gaugeLabel": null,
-   "backdrop": "office",
+   "backdrop": "sunset",
    "cams": [
     "push"
    ],
    "solo": null,
-   "action": "idle",
-   "partnerAction": "lean",
+   "action": "walk",
+   "partnerAction": "nod",
    "effect": "none",
-   "palette": "water",
-   "partnerPalette": "earth",
-   "start": 31.913,
-   "end": 35.325,
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "start": 28.228,
+   "end": 31.983,
    "words": [
     {
      "w": "판정,",
-     "s": 31.913,
-     "e": 32.433
+     "s": 28.228,
+     "e": 28.988
     },
     {
-     "w": "우산을",
-     "s": 32.973,
-     "e": 33.413
+     "w": "상대를",
+     "s": 29.368,
+     "e": 29.668
     },
     {
-     "w": "펴니",
-     "s": 33.413,
-     "e": 33.933
+     "w": "달래지만",
+     "s": 29.668,
+     "e": 30.328
     },
     {
-     "w": "말문도",
-     "s": 33.933,
-     "e": 34.553
+     "w": "다시",
+     "s": 30.328,
+     "e": 30.988
     },
     {
-     "w": "열렸어요.",
-     "s": 34.553,
-     "e": 35.113
+     "w": "만나진",
+     "s": 30.988,
+     "e": 31.483
+    },
+    {
+     "w": "않아요.",
+     "s": 31.483,
+     "e": 31.708
     }
    ]
   },
   {
    "id": "tag",
-   "text": "두 사람이 잘될지 댓글로 골라요.",
-   "chapter": null,
-   "chip": null,
+   "text": "위로와 다시 만나자는 말이 헷갈릴 때 저장해요.",
+   "chapter": "저장 추천",
+   "chip": "미안함과 미련",
    "prop": null,
    "gauge": 36.5,
    "gaugeLabel": null,
-   "backdrop": "office",
+   "backdrop": "mint",
    "cams": [
     "orbitL"
    ],
    "solo": null,
-   "action": "idle",
-   "partnerAction": "idle",
-   "effect": "none",
-   "palette": "water",
-   "partnerPalette": "earth",
-   "start": 35.325,
-   "end": 38.194,
+   "action": "point",
+   "partnerAction": "nod",
+   "effect": "heart",
+   "palette": "wood",
+   "partnerPalette": "metal",
+   "start": 31.983,
+   "end": 35.893,
    "words": [
     {
-     "w": "두",
-     "s": 35.325,
-     "e": 35.585
+     "w": "위로와",
+     "s": 31.983,
+     "e": 32.843
     },
     {
-     "w": "사람이",
-     "s": 35.585,
-     "e": 35.865
+     "w": "다시",
+     "s": 32.843,
+     "e": 33.283
     },
     {
-     "w": "잘될지",
-     "s": 35.865,
-     "e": 36.625
+     "w": "만나자는",
+     "s": 33.283,
+     "e": 33.743
     },
     {
-     "w": "댓글로",
-     "s": 36.625,
-     "e": 37.485
+     "w": "말이",
+     "s": 33.743,
+     "e": 33.983
     },
     {
-     "w": "골라요.",
-     "s": 37.485,
-     "e": 37.965
+     "w": "헷갈릴",
+     "s": 33.983,
+     "e": 34.483
+    },
+    {
+     "w": "때",
+     "s": 34.483,
+     "e": 35.063
+    },
+    {
+     "w": "저장해요.",
+     "s": 35.063,
+     "e": 35.643
     }
    ]
   }

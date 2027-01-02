@@ -20,6 +20,7 @@ export type FunnelEvent =
     | 'checkout_resume_click'
     | 'kakao_consult_click'
     | 'kakao_consult_form_click'
+    | 'kakao_consult_form_view'
     | 'kakao_consult_online_submit'
     | 'hero_free_preview_click'
     | 'hero_today_fortune_free_click'

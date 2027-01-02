@@ -58,6 +58,13 @@ const KakaoConsultFormPage: React.FC = () => {
 
     const eventActive = isYearEndEventActive();
 
+    useEffect(() => {
+        track('kakao_consult_form_view', {
+            hasPromoPass: Boolean(verified && canUseKakaoConsult),
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     // 990원 사주 이용 고객 반값 패스가 있으면 자동 입력·적용
     useEffect(() => {
         if (verified && canUseKakaoConsult && pass?.code && !verifiedPromo) {
@@ -175,7 +182,7 @@ const KakaoConsultFormPage: React.FC = () => {
     };
 
     const inputClass =
-        'w-full px-3.5 py-3 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:border-violet-500';
+        'w-full px-3.5 py-3 bg-white border border-slate-200 rounded-xl text-[16px] sm:text-sm font-medium text-slate-900 focus:outline-none focus:border-violet-500';
     const labelClass = 'block text-xs font-black text-slate-500 mb-1.5';
 
     if (receipt) {
@@ -436,7 +443,7 @@ const KakaoConsultFormPage: React.FC = () => {
                                         if (promoMsg) setPromoMsg(null);
                                     }}
                                     placeholder="할인코드 입력"
-                                    className="flex-1 px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold uppercase focus:outline-none focus:border-violet-500"
+                                    className="flex-1 px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[16px] sm:text-sm font-bold uppercase focus:outline-none focus:border-violet-500"
                                 />
                                 <button
                                     type="button"
