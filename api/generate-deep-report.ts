@@ -56,6 +56,6 @@ export default async function handler(req: Request) {
         return new Response(JSON.stringify(report), { status: 200, headers: reqCorsHeaders });
     } catch (error: any) {
         console.error('generate-deep-report error:', error);
-        return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: reqCorsHeaders });
+        return new Response(JSON.stringify({ error: '심층 리포트 생성 중 오류가 발생했습니다.' }), { status: 500, headers: reqCorsHeaders });
     }
 }

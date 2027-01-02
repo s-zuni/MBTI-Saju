@@ -21,19 +21,15 @@ const VALID_MBTI = new Set([
     'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ',
 ]);
 
-/** '09:00-11:00' 같은 시간대 문자열을 중앙 시각 '10:00'으로 변환한다. */
+/** 시진 구간('09:00-11:00', '23:30~01:30' 등)을 보존해 DST 오보정을 막고 단일 시각('HH:MM')은 그대로 허용한다. */
 function normalizeBirthTime(raw: unknown): string | null {
     const s = String(raw || '').trim();
-    if (!s) return null;
-    if (/^\d{2}:\d{2}$/.test(s)) return s;
-    const m = s.match(/^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/);
-    if (m) {
-        const sh = Number(m[1]);
-        const eh = Number(m[3]);
-        if (sh === 23 && eh === 1) return '00:00';
-        const mid = Math.floor((sh + eh) / 2) % 24;
-        return `${String(mid).padStart(2, '0')}:00`;
-    }
+    if (!s || s === 'unknown' || s.includes('모름') || s.includes('미상')) return null;
+    if (/^\d{1,2}:\d{2}$/.test(s)) return s;
+    const range = s.match(/^(\d{1,2}:\d{2})\s*[-~]\s*(\d{1,2}:\d{2})$/);
+    if (range) return `${range[1]}-${range[2]}`;
+    const sijin = s.match(/^([자축인묘진사오미신유술해])시/);
+    if (sijin) return s.slice(0, 40);
     return null;
 }
 
@@ -173,7 +169,8 @@ export default async function handler(req: Request) {
                     headers: jsonHeaders,
                 });
             }
-            if (coupon.event_id !== YEAR_END_EVENT.id) {
+            const eventIdStr = String(coupon.event_id || '');
+            if (eventIdStr !== YEAR_END_EVENT.id && !eventIdStr.startsWith('admin_')) {
                 return new Response(JSON.stringify({ success: false, error: '이 이벤트에서 사용할 수 없는 할인코드입니다.' }), {
                     status: 400,
                     headers: jsonHeaders,
@@ -243,14 +240,16 @@ export default async function handler(req: Request) {
 
         // 접수 행이 생성된 뒤 쿠폰을 원자적으로 소진(실패 시 접수 행 롤백)
         if (appliedPromoCode) {
+            const nowIso = new Date().toISOString();
             const { data: claimed, error: claimErr } = await supabaseAdmin
                 .from('promo_coupons')
                 .update({
-                    kakao_consult_used_at: new Date().toISOString(),
+                    kakao_consult_used_at: nowIso,
                     kakao_receipt_code: inserted.receipt_code,
                 })
                 .eq('code', appliedPromoCode)
                 .is('kakao_consult_used_at', null)
+                .gt('expires_at', nowIso)
                 .select('code')
                 .maybeSingle();
 

@@ -8,7 +8,7 @@ import {
     DEEP_REPORT_COUPLE_SALE_PRICE,
     DEEP_REPORT_TYPE_LABEL,
 } from '../src/config/deepReportConfig';
-import { REFUND_PERIOD_DAYS, SERVICE_NAMES } from '../src/config/creditConfig';
+import { REFUND_PERIOD_DAYS, SERVICE_NAMES, SERVICE_TOTAL_USES } from '../src/config/creditConfig';
 import {
     YEAR_END_EVENT,
     isYearEndEventActive,
@@ -317,7 +317,8 @@ async function handleValidatePromo(req: VercelRequest, res: VercelResponse) {
     try {
         supabaseAdmin = getSupabaseAdmin();
     } catch (envError: any) {
-        return res.status(500).json({ success: false, valid: false, message: envError.message });
+        console.error('[handleValidatePromo] config error:', envError?.message);
+        return res.status(500).json({ success: false, valid: false, message: '서버 설정이 올바르지 않습니다.' });
     }
 
     const rawCode = (req.body?.code ?? req.query?.code) as string | undefined;
@@ -353,7 +354,6 @@ async function handleValidatePromo(req: VercelRequest, res: VercelResponse) {
                     : YEAR_END_EVENT.coupleDeepReportEventPrice,
             kakaoPrices: YEAR_END_EVENT.kakaoEventPrices,
             sourceServiceType: check.coupon.source_service_type,
-            customerName: check.coupon.customer_name || check.sourceOrder?.customer_name || null,
         },
     });
 }
@@ -363,7 +363,8 @@ async function handleUsePromoKakao(req: VercelRequest, res: VercelResponse) {
     try {
         supabaseAdmin = getSupabaseAdmin();
     } catch (envError: any) {
-        return res.status(500).json({ success: false, message: envError.message });
+        console.error('[handleUsePromoKakao] config error:', envError?.message);
+        return res.status(500).json({ success: false, message: '서버 설정이 올바르지 않습니다.' });
     }
 
     const token = extractBearerToken(req);
@@ -391,19 +392,22 @@ async function handleUsePromoKakao(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ success: false, message: check.reason || '유효하지 않은 할인코드입니다.' });
     }
 
+    const nowIso = new Date().toISOString();
     const { data: updated, error: updateError } = await supabaseAdmin
         .from('promo_coupons')
         .update({
-            kakao_consult_used_at: new Date().toISOString(),
+            kakao_consult_used_at: nowIso,
             kakao_receipt_code: receiptCode ? String(receiptCode).trim() : null,
         })
         .eq('code', check.coupon.code)
         .is('kakao_consult_used_at', null)
+        .gt('expires_at', nowIso)
         .select('id, code, kakao_consult_used_at')
         .maybeSingle();
 
     if (updateError) {
-        return res.status(500).json({ success: false, message: updateError.message || '쿠폰 사용 처리 실패' });
+        console.error('[handleUsePromoKakao] update error:', updateError);
+        return res.status(500).json({ success: false, message: '쿠폰 사용 처리에 실패했습니다.' });
     }
     if (!updated) {
         return res.status(409).json({ success: false, message: '이미 카톡 상담에 사용된 할인코드입니다.' });
@@ -417,7 +421,8 @@ async function handleAdminCreateCoupon(req: VercelRequest, res: VercelResponse) 
     try {
         supabaseAdmin = getSupabaseAdmin();
     } catch (envError: any) {
-        return res.status(500).json({ success: false, message: envError.message });
+        console.error('[handleAdminCreateCoupon] config error:', envError?.message);
+        return res.status(500).json({ success: false, message: '서버 설정이 올바르지 않습니다.' });
     }
 
     const token = extractBearerToken(req);
@@ -493,7 +498,7 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
         encryptedSecretKey = getTossAuthHeader();
     } catch (envError: any) {
         console.error('[confirmPayment] Configuration Error:', envError.message);
-        return res.status(500).json({ success: false, message: envError.message });
+        return res.status(500).json({ success: false, message: '결제 서버 설정이 올바르지 않습니다.' });
     }
 
     const token = extractBearerToken(req);
@@ -650,7 +655,12 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
         const approvedAmount = Number(tossData.totalAmount || amount);
         // 테스트 키 결제는 매출 집계에서 제외하기 위해 표시한다(라이브 결제에는 컬럼을 쓰지 않는다).
         const isTestPayment = String(process.env.TOSS_SECRET_KEY || '').startsWith('test_') || tossData.mId === 'tosstest';
-        const productId = tossData.metadata?.productId || (isSingleServiceOrder ? 'single_service' : 'credit_custom');
+        // productId는 클라이언트 metadata가 아니라 서버가 검증한 orderId 접두사를 우선 강제한다.
+        const productId = isSingleServiceOrder
+            ? 'single_service'
+            : isDeepReportOrder
+            ? 'deep_report'
+            : (tossData.metadata?.productId || 'credit_custom');
         const metadataUserId = tossData.metadata?.userId || tossData.customerKey || tossData.metadata?.customerKey;
         const isNamedUser = (val?: string | null) => Boolean(val && val !== 'ANONYMOUS' && !val.startsWith('GUEST_'));
 
@@ -674,12 +684,7 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
                 });
             }
 
-            const totalUses =
-                serviceType === 'AI_CHAT_5' || serviceType === 'BUNDLE_NEWYEAR_2027'
-                    ? 5
-                    : serviceType === 'BUNDLE_LOVE_3'
-                    ? 3
-                    : 1;
+            const totalUses = SERVICE_TOTAL_USES[serviceType] ?? 1;
             const receiptToken = crypto.randomBytes(24).toString('hex');
             const serviceName = SERVICE_NAMES[serviceType] || tossData.orderName || '운세 분석 서비스';
 
@@ -810,14 +815,16 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
             }
 
             if (appliedDeepPromoCode) {
+                const nowIso = new Date().toISOString();
                 const { data: consumedCoupon, error: couponUseError } = await supabaseAdmin
                     .from('promo_coupons')
                     .update({
-                        deep_report_used_at: new Date().toISOString(),
+                        deep_report_used_at: nowIso,
                         deep_report_order_id: String(orderId),
                     })
                     .eq('code', appliedDeepPromoCode)
                     .is('deep_report_used_at', null)
+                    .gt('expires_at', nowIso)
                     .select('id')
                     .maybeSingle();
 
@@ -986,50 +993,13 @@ async function confirmPayment(req: VercelRequest, res: VercelResponse) {
             });
         }
 
-        // 쇼핑몰 주문 결제 처리
+        // 쇼핑몰 주문 결제 처리 (현재 굿즈 상점 오픈 전 — 금액 위변조 방지를 위해 승인 즉시 자동 취소)
         if (productId === 'shop_order') {
-            if (isGuestUser) {
-                return res.status(400).json({ success: false, message: '로그인이 필요합니다.' });
-            }
-
-            try {
-                const itemsRaw = tossData.metadata?.items;
-                const items = typeof itemsRaw === 'string' ? JSON.parse(itemsRaw) : itemsRaw;
-
-                if (!items || !Array.isArray(items) || items.length === 0) {
-                    return res.status(400).json({ success: false, message: '주문 상품 정보가 없습니다.' });
-                }
-
-                const { data: orderResult, error: orderError } = await supabaseAdmin.rpc('process_shop_order', {
-                    p_user_id: userId,
-                    p_order_number: orderId,
-                    p_total_amount: approvedAmount,
-                    p_payment_key: paymentKey,
-                    p_shipping_name: tossData.metadata?.shippingName || '',
-                    p_shipping_phone: tossData.metadata?.shippingPhone || '',
-                    p_shipping_address: tossData.metadata?.shippingAddress || '',
-                    p_shipping_memo: tossData.metadata?.shippingMemo || '',
-                    p_items: items,
-                    p_shipping_fee: Number(tossData.metadata?.shippingFee || 0)
-                });
-
-                if (orderError) {
-                    console.error('Shop order processing failed:', orderError);
-                    throw orderError;
-                }
-
-                return res.status(200).json({
-                    success: true,
-                    message: '쇼핑몰 주문 결제가 완료되었습니다.',
-                    data: { orderId: orderResult, toss: tossData }
-                });
-            } catch (shopError: any) {
-                console.error('Shop order error:', shopError);
-                return res.status(500).json({
-                    success: false,
-                    message: '주문 처리 중 오류가 발생했습니다.'
-                });
-            }
+            await compensateTossCancel(encryptedSecretKey, String(paymentKey), '굿즈 상점 오픈 전 결제 자동 취소');
+            return res.status(400).json({
+                success: false,
+                message: '굿즈 상점은 현재 준비 중입니다. 결제가 자동 취소되었습니다.'
+            });
         }
 
         if (isGuestUser) {
@@ -1158,7 +1128,7 @@ async function cancelPayment(req: VercelRequest, res: VercelResponse) {
         encryptedSecretKey = getTossAuthHeader();
     } catch (envError: any) {
         console.error('[cancelPayment] Configuration Error:', envError.message);
-        return res.status(500).json({ success: false, message: envError.message });
+        return res.status(500).json({ success: false, message: '결제 서버 설정이 올바르지 않습니다.' });
     }
 
     // 1. 요청자 인증 및 인가 검증 (Security Hardening: 소유자 또는 admin만 환불 가능)
@@ -1204,11 +1174,15 @@ async function cancelPayment(req: VercelRequest, res: VercelResponse) {
                 return res.status(403).json({ success: false, message: '해당 결제 건을 취소할 권한이 없습니다.' });
             }
 
+            if (request.status === 'refunded' || request.status === 'pending_payment') {
+                return res.status(400).json({ success: false, message: '취소 가능한 결제 상태가 아닙니다.' });
+            }
+
             if (!request.payment_id) {
                 return res.status(400).json({ success: false, message: '결제 정보(payment_id)가 없는 요청입니다.' });
             }
 
-            const tossResponse = await fetch(new URL(`https://api.tosspayments.com/v1/payments/${request.payment_id}/cancel`), {
+            const tossResponse = await fetch(new URL(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(request.payment_id)}/cancel`), {
                 method: 'POST',
                 body: JSON.stringify({ cancelReason: cancelReason || (isAdmin ? '관리자에 의한 환불' : '사용자 요청 환불') }),
                 headers: {
@@ -1312,7 +1286,7 @@ async function cancelPayment(req: VercelRequest, res: VercelResponse) {
                 return res.status(400).json({ success: false, message: '결제 정보(payment_id)가 없는 구매 건입니다.' });
             }
 
-            const tossResponse = await fetch(new URL(`https://api.tosspayments.com/v1/payments/${purchase.payment_id}/cancel`), {
+            const tossResponse = await fetch(new URL(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(purchase.payment_id)}/cancel`), {
                 method: 'POST',
                 body: JSON.stringify({ cancelReason: cancelReason || (isAdmin ? '관리자에 의한 환불' : '사용자 요청 환불') }),
                 headers: {
@@ -1357,7 +1331,7 @@ async function getPaymentInfo(req: VercelRequest, res: VercelResponse) {
         encryptedSecretKey = getTossAuthHeader();
     } catch (envError: any) {
         console.error('[getPaymentInfo] Configuration Error:', envError.message);
-        return res.status(500).json({ success: false, message: envError.message });
+        return res.status(500).json({ success: false, message: '결제 서버 설정이 올바르지 않습니다.' });
     }
 
     const token = extractBearerToken(req);
@@ -1389,8 +1363,8 @@ async function getPaymentInfo(req: VercelRequest, res: VercelResponse) {
 
     try {
         const url = (paymentKey && paymentKey !== '-') 
-            ? `https://api.tosspayments.com/v1/payments/${paymentKey}`
-            : `https://api.tosspayments.com/v1/payments/orders/${orderId}`;
+            ? `https://api.tosspayments.com/v1/payments/${encodeURIComponent(String(paymentKey))}`
+            : `https://api.tosspayments.com/v1/payments/orders/${encodeURIComponent(String(orderId))}`;
 
         const tossResponse = await fetch(url, {
             method: 'GET',
@@ -1425,7 +1399,7 @@ async function requestRefund(req: VercelRequest, res: VercelResponse) {
         supabaseAdmin = getSupabaseAdmin();
     } catch (envError: any) {
         console.error('[requestRefund] Configuration Error:', envError.message);
-        return res.status(500).json({ success: false, message: envError.message });
+        return res.status(500).json({ success: false, message: '결제 서버 설정이 올바르지 않습니다.' });
     }
 
     const token = extractBearerToken(req);

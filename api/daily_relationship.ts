@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { getPreciseSajuData, SajuInputError } from './_utils/saju';
 import { handleCors, getCorsHeaders } from './_utils/cors';
 import {
@@ -11,6 +10,7 @@ import {
 } from './_utils/ai-provider';
 import { authenticateUser, releaseServiceReceipt } from './_utils/auth';
 import { getRequestLocale } from './_utils/locale';
+import { relationshipSchema } from '../src/config/schemas';
 
 export const config = {
     runtime: 'edge',
@@ -42,7 +42,7 @@ export default async (req: Request) => {
     // 데일리 인연 궁합 단건 결제 티켓 검증 및 Rate Limit
     const authResult = await authenticateUser(req, {
         serviceType: 'COMPATIBILITY',
-        allowedServiceTypes: ['COMPATIBILITY', 'RELATIONSHIP_ADD'],
+        allowedServiceTypes: ['COMPATIBILITY'],
         requirePaymentReceipt: true,
         allowAnonymous: true,
     });
@@ -54,9 +54,9 @@ export default async (req: Request) => {
         const body = await req.json();
         const { myProfile, partners } = body;
 
-        if (!myProfile || !partners || !Array.isArray(partners)) {
+        if (!myProfile || !partners || !Array.isArray(partners) || partners.length === 0 || partners.length > 10) {
             await releaseServiceReceipt(authResult.supabaseAdmin, authResult.receiptToken);
-            return new Response(JSON.stringify({ error: 'Invalid input. myProfile and partners array are required.' }), { 
+            return new Response(JSON.stringify({ error: 'Invalid input. myProfile and partners (1~10) are required.' }), { 
                 status: 400, 
                 headers: responseHeaders 
             });
@@ -71,9 +71,9 @@ export default async (req: Request) => {
             partnersData = partners.map((p: any) => {
                 const pSaju = getPreciseSajuData({ birthDate: p.birthDate, birthTime: p.birthTime, gender: p.gender });
                 return {
-                    id: p.id,
-                    name: p.name,
-                    relation: p.relation,
+                    id: String(p.id || '').slice(0, 64),
+                    name: String(p.name || '상대방').slice(0, 30),
+                    relation: String(p.relation || '').slice(0, 30),
                     mbti: formatMbtiForPrompt(p.mbti),
                     saju: {
                         dayMaster: `${pSaju.dayMaster.korean}(${pSaju.dayMaster.chinese})`,
@@ -119,13 +119,7 @@ ${myLockBlock}
 
         const stream = await streamObjectWithFallback({
             locale: getRequestLocale(req, body),
-            schema: z.object({
-                results: z.array(z.object({
-                    id: z.string(),
-                    score: z.number(),
-                    msg: z.string()
-                }))
-            }),
+            schema: relationshipSchema,
             system: STATIC_DAILY_RELATIONSHIP_SYSTEM_PROMPT,
             prompt: userQuery,
             label: 'daily_relationship',

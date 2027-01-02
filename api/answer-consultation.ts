@@ -83,7 +83,7 @@ export default async function handler(req: Request) {
     } catch (error: any) {
         console.error('[answer-consultation] Error:', error);
         return new Response(
-            JSON.stringify({ error: error.message || '서버 오류가 발생했습니다.' }),
+            JSON.stringify({ error: '서버 오류가 발생했습니다.' }),
             { status: 500, headers: reqCorsHeaders }
         );
     }

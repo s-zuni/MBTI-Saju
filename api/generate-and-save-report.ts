@@ -38,12 +38,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let claimedStatus: string | null = null;
     try {
-        // 원자적 생성 락 획득: 미생성('generated_data IS NULL') & 결제 완료 상태만 'generating'으로 전이
+        // 원자적 생성 락 획득: 미생성('generated_data IS NULL') & 결제 완료 & payment_id 존재 상태만 'generating'으로 전이
         const { data: claimed, error: claimError } = await supabase
             .from('deep_report_requests')
             .update({ status: 'generating' })
             .eq('order_id', orderId)
             .in('status', ['paid', 'active'])
+            .not('payment_id', 'is', null)
             .is('generated_data', null)
             .select('*, profiles:user_id(name)')
             .maybeSingle();

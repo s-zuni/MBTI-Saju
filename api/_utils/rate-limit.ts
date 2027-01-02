@@ -18,27 +18,37 @@ export interface RateLimitResult {
 
 /**
  * Edge Request 및 Node VercelRequest 양쪽에서 클라이언트 IP를 추출한다.
+ * 스푸핑 방지를 위해 Vercel이 단일 홉으로 덮어쓰는 헤더(x-vercel-forwarded-for, x-real-ip)를 우선 사용한다.
  */
 export function getClientIp(req: Request | any): string {
-    let forwarded: string | null = null;
+    let vercelForwarded: string | null = null;
     let realIp: string | null = null;
+    let forwarded: string | null = null;
 
     if (typeof (req as Request)?.headers?.get === 'function') {
-        forwarded = (req as Request).headers.get('x-forwarded-for');
+        vercelForwarded = (req as Request).headers.get('x-vercel-forwarded-for');
         realIp = (req as Request).headers.get('x-real-ip');
+        forwarded = (req as Request).headers.get('x-forwarded-for');
     } else if (req?.headers) {
-        const xff = req.headers['x-forwarded-for'];
-        forwarded = Array.isArray(xff) ? xff[0] : xff || null;
+        const vxf = req.headers['x-vercel-forwarded-for'];
+        vercelForwarded = Array.isArray(vxf) ? vxf[0] : vxf || null;
         const xri = req.headers['x-real-ip'];
         realIp = Array.isArray(xri) ? xri[0] : xri || null;
+        const xff = req.headers['x-forwarded-for'];
+        forwarded = Array.isArray(xff) ? xff[0] : xff || null;
     }
 
-    if (forwarded) {
-        const first = forwarded.split(',')[0]?.trim();
+    if (vercelForwarded) {
+        const first = vercelForwarded.split(',')[0]?.trim();
         if (first) return first.slice(0, 64);
     }
     if (realIp) {
         return realIp.trim().slice(0, 64);
+    }
+    if (forwarded) {
+        const parts = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
+        const last = parts[parts.length - 1];
+        if (last) return last.slice(0, 64);
     }
     const remoteAddr = req?.socket?.remoteAddress;
     if (typeof remoteAddr === 'string' && remoteAddr.trim()) {

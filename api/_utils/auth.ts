@@ -1,71 +1,22 @@
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 import { getCorsHeaders } from './cors';
 import { checkRateLimit, createRateLimitEdgeResponse, getClientIp } from './rate-limit';
+import {
+    SERVICE_COSTS,
+    type ServiceType,
+    getBundlesCoveringService,
+} from '../../src/config/creditConfig';
 
-export const SERVICE_COSTS = {
-    FORTUNE_TODAY: 0,
-    FORTUNE_TOMORROW: 490,
-    MBTI_SAJU: 990,
-    COMPATIBILITY_TRIP: 490,
-    COMPATIBILITY: 990,
-    TRIP: 490,
-    JAMIDUSU: 990,
-    KBO: 490,
-    RELATIONSHIP_ADD: 490,
-    AI_CHAT_5: 490,
-    TAROT: 490,
-    REGENERATE_MBTI_SAJU: 990,
-    GOLD_WEALTH: 990,
-    GOLD_BUSINESS: 990,
-    GOLD_JOB: 990,
-    GOLD_JOBCHANGE: 990,
-    LOVE_COUPLE: 990,
-    LOVE_MARRIED: 990,
-    LOVE_MARRIAGE: 990,
-    LOVE_REUNION: 990,
-    LOVE_CRUSH: 990,
-    SAJU_MATE: 990,
-    BUNDLE_NEWYEAR_2027: 3900,
-    BUNDLE_LOVE_3: 2500
-} as const;
-
-export type ServiceType = keyof typeof SERVICE_COSTS;
-
-const BUNDLE_NEWYEAR_COVERED = new Set<string>([
-    'MBTI_SAJU',
-    'REGENERATE_MBTI_SAJU',
-    'JAMIDUSU',
-    'COMPATIBILITY',
-    'SAJU_MATE',
-    'GOLD_WEALTH',
-    'GOLD_BUSINESS',
-    'GOLD_JOB',
-    'GOLD_JOBCHANGE',
-    'LOVE_COUPLE',
-    'LOVE_MARRIED',
-    'LOVE_MARRIAGE',
-    'LOVE_REUNION',
-    'LOVE_CRUSH',
-]);
-
-const BUNDLE_LOVE_COVERED = new Set<string>([
-    'COMPATIBILITY',
-    'LOVE_COUPLE',
-    'LOVE_MARRIED',
-    'LOVE_MARRIAGE',
-    'LOVE_REUNION',
-    'LOVE_CRUSH',
-    'SAJU_MATE',
-]);
+export { SERVICE_COSTS };
+export type { ServiceType };
 
 function expandAllowedServiceTypes(allowed: string[] | null): string[] | null {
     if (!allowed || allowed.length === 0) return allowed;
     const expanded = new Set<string>(allowed);
-    if (allowed.some((t) => BUNDLE_NEWYEAR_COVERED.has(t))) {
-        expanded.add('BUNDLE_NEWYEAR_2027');
-    }
-    if (allowed.some((t) => BUNDLE_LOVE_COVERED.has(t))) {
-        expanded.add('BUNDLE_LOVE_3');
+    for (const svc of allowed) {
+        for (const bundleType of getBundlesCoveringService(svc)) {
+            expanded.add(bundleType);
+        }
     }
     return Array.from(expanded);
 }

@@ -84,13 +84,25 @@ export function savePendingServiceOrder(order: PendingServiceOrder): void {
   }
 }
 
+export function sanitizeReturnPath(path: unknown, fallback = '/myluck?type=today'): string {
+  if (typeof path !== 'string') return fallback;
+  const trimmed = path.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 export function getPendingServiceOrder(): PendingServiceOrder | null {
   try {
     const raw = localStorage.getItem(PENDING_ORDER_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.orderId || !parsed?.serviceType) return null;
-    return parsed;
+    return {
+      ...parsed,
+      returnPath: sanitizeReturnPath(parsed.returnPath, DEFAULT_RETURN_PATHS[parsed.serviceType as ServiceType] || '/pricing'),
+    };
   } catch {
     return null;
   }
@@ -365,7 +377,7 @@ export async function startServicePayment<T = any>(params: {
         };
         savePaidServiceTicket(childTicket);
         track('bundle_pass_use', { bundleType: bundle.serviceType, targetService: serviceType });
-        window.location.assign(returnPath);
+        window.location.assign(sanitizeReturnPath(returnPath));
         return { success: true };
       }
     }

@@ -146,7 +146,7 @@ export default async function handler(req: Request) {
     } catch (error: any) {
         console.error('[generate-consultation-draft] Error:', error);
         return new Response(
-            JSON.stringify({ error: error.message || 'AI 초안 생성 중 오류가 발생했습니다.' }),
+            JSON.stringify({ error: 'AI 초안 생성 중 오류가 발생했습니다.' }),
             { status: 500, headers: reqCorsHeaders }
         );
     }

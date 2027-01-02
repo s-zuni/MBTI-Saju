@@ -172,7 +172,7 @@ export async function startStreamObjectWithFallback<T extends z.ZodType<any>>({
     label?: string;
     /** 'zh-CN' | 'zh-TW' 이면 결과 텍스트를 중국어로 생성 (기본: 한국어) */
     locale?: OutputLocale;
-}): Promise<{ textStream: AsyncIterable<string>; object: Promise<z.infer<T>>; providerName: string }> {
+}): Promise<{ textStream: AsyncIterable<string>; object: Promise<z.infer<T>>; providerName: string; abort: () => void }> {
     const { system, prompt } = applyLocaleToPrompts(rawSystem, rawPrompt, locale);
     let lastError: any;
 
@@ -230,6 +230,7 @@ export async function startStreamObjectWithFallback<T extends z.ZodType<any>>({
                 textStream: replayableStream,
                 object: result.object as Promise<z.infer<T>>,
                 providerName,
+                abort: () => controller.abort(),
             };
         } catch (error) {
             clearTimeout(timer);
@@ -282,11 +283,12 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
         (error) => ({ ok: false as const, error })
     );
 
-    // 클라이언트 이탈(모바일 앱 전환·탭 닫기 등)과 AI 실패를 구분한다.
-    // - AI 생성이 끝나기 전에 클라이언트가 끊으면: 결과를 못 받았으므로 영수증을 복구(재시도 가능).
-    // - AI 생성이 이미 끝난 뒤에 끊으면: 결과를 전달받았을 수 있으므로 복구하지 않는다(무료 재사용 방지).
+    // 클라이언트 이탈(중간 abort) 악용 방지:
+    // - 실제 스트림 본문 청크가 클라이언트로 전송되기 전 서버/AI 오류가 난 경우에만 영수증을 복구한다.
+    // - 클라이언트 이탈(clientCancelled) 또는 청크 전송 이후 중단 시에는 영수증을 복구하지 않고 상위 스트림도 abort한다.
     let clientCancelled = false;
     let aiCompleted = false;
+    let chunksSent = 0;
 
     return new ReadableStream<Uint8Array>({
         async start(streamController) {
@@ -297,6 +299,7 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
                     }
                     if (chunk) {
                         streamController.enqueue(encoder.encode(chunk));
+                        chunksSent += 1;
                     }
                 }
                 const objRes = await objPromise;
@@ -310,14 +313,12 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
                 streamController.close();
             } catch (err) {
                 if (clientCancelled) {
-                    console.warn(`[${label}] client disconnected (aiCompleted=${aiCompleted})`);
-                    if (!aiCompleted && onFailure) {
-                        await onFailure();
-                    }
+                    console.warn(`[${label}] client disconnected (aiCompleted=${aiCompleted}, chunksSent=${chunksSent})`);
+                    started.abort();
                     return;
                 }
                 console.error(`[${label}] mid-stream error (${started.providerName}):`, err);
-                if (onFailure) {
+                if (onFailure && chunksSent === 0) {
                     await onFailure();
                 }
                 streamController.error(err);
@@ -325,6 +326,7 @@ export async function streamObjectWithFallback<T extends z.ZodType<any>>({
         },
         cancel() {
             clientCancelled = true;
+            started.abort();
         },
     });
 }
@@ -390,14 +392,16 @@ export async function streamTextWithFallback({
             clearTimeout(timer);
             const encoder = new TextEncoder();
 
-            // 클라이언트 이탈과 AI 실패 구분: 생성 완료 전 이탈만 영수증 복구, 완료 후 이탈은 복구하지 않음
+            // 클라이언트 이탈(중간 abort) 악용 방지: 청크가 전송된 뒤 clientCancelled면 영수증을 복구하지 않고 상위 스트림도 abort한다.
             let clientCancelled = false;
             let aiCompleted = false;
+            let chunksSent = 0;
 
             return new ReadableStream<Uint8Array>({
                 async start(streamController) {
                     try {
                         streamController.enqueue(encoder.encode(first.value));
+                        chunksSent += 1;
                         while (true) {
                             if (clientCancelled) {
                                 throw new Error(`[${label}] client disconnected mid-stream`);
@@ -406,20 +410,19 @@ export async function streamTextWithFallback({
                             if (next.done) break;
                             if (next.value) {
                                 streamController.enqueue(encoder.encode(next.value));
+                                chunksSent += 1;
                             }
                         }
                         aiCompleted = true;
                         streamController.close();
                     } catch (err) {
                         if (clientCancelled) {
-                            console.warn(`[${label}] client disconnected (aiCompleted=${aiCompleted})`);
-                            if (!aiCompleted && onFailure) {
-                                await onFailure();
-                            }
+                            console.warn(`[${label}] client disconnected (aiCompleted=${aiCompleted}, chunksSent=${chunksSent})`);
+                            controller.abort();
                             return;
                         }
                         console.error(`[${label}] mid-stream error (${providerName}):`, err);
-                        if (onFailure) {
+                        if (onFailure && chunksSent === 0) {
                             await onFailure();
                         }
                         streamController.error(err);
@@ -427,6 +430,7 @@ export async function streamTextWithFallback({
                 },
                 cancel() {
                     clientCancelled = true;
+                    controller.abort();
                 },
             });
         } catch (error) {

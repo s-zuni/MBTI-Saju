@@ -9,13 +9,15 @@ const ALLOWED_ORIGINS = [
     'http://localhost:5173',
 ];
 
+const VERCEL_PREVIEW_RE = /^https:\/\/(mbtiju|mbti-saju)(-[a-z0-9-]+)?\.vercel\.app$/i;
+
 export function getAllowedOrigin(originHeader: string | null | undefined): string {
     if (!originHeader) return 'https://www.mbtiju.com';
     if (ALLOWED_ORIGINS.includes(originHeader)) {
         return originHeader;
     }
-    // mbtiju.com 서브도메인 (zh.mbtiju.com, tw.mbtiju.com 등) 및 Vercel Preview Deployments 허용
-    if (originHeader.endsWith('.mbtiju.com') || originHeader.endsWith('.vercel.app')) {
+    // mbtiju.com 서브도메인 (zh.mbtiju.com, tw.mbtiju.com 등) 및 본 프로젝트 Vercel Preview만 허용
+    if (originHeader.endsWith('.mbtiju.com') || VERCEL_PREVIEW_RE.test(originHeader)) {
         return originHeader;
     }
     return 'https://www.mbtiju.com';
